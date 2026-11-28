@@ -25,6 +25,7 @@ import (
 	"github.com/shinobo4478/aowjing/backend/internal/settings"
 	"github.com/shinobo4478/aowjing/backend/internal/videos"
 	"github.com/shinobo4478/aowjing/backend/internal/voice"
+	"github.com/shinobo4478/aowjing/backend/internal/workflows"
 	"github.com/shinobo4478/aowjing/backend/internal/youtube"
 )
 
@@ -67,6 +68,8 @@ func New(db *pgxpool.Pool, cfg config.Config, q *queue.Client) http.Handler {
 		r.Mount("/videos", videos.NewHandler(db, queries, q, scriptwriter.New(queries, cfg.FakeFal), cfg.FakeFal).Routes())
 		// POST only enqueues; cmd/worker makes the pictures.
 		r.Mount("/keyframes", keyframes.NewHandler(queries, q).Routes())
+		// The steps after a draft (cast, scene, shot pictures): stores the workflow and proposes.
+		r.Mount("/workflows", workflows.NewHandler(queries, scriptwriter.New(queries, cfg.FakeFal)).Routes())
 		r.Mount("/products", products.NewHandler(queries).Routes())
 		// Thai voice samples: the owner listens to candidates before choosing one.
 		r.Mount("/voice", voice.NewHandler(queries, cfg.FakeFal).Routes())

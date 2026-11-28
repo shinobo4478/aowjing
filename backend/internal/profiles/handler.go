@@ -48,6 +48,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Patch("/{id}/cast/{castId}", h.updateCast)
 	r.Delete("/{id}/cast/{castId}", h.deleteCast)
 	r.Post("/{id}/cast/{castId}/images", h.addCastImage)
+	r.Post("/{id}/cast/{castId}/images/existing", h.addExistingCastImage)
 	r.Delete("/{id}/cast/{castId}/images/{imageId}", h.removeCastImage)
 	return r
 }

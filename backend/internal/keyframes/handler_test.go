@@ -36,6 +36,11 @@ func TestContextRE(t *testing.T) {
 		{"shot:not-a-uuid:start", false},
 		{"shot:" + id + ":start%", false},
 		{"x shot:" + id + ":start", false},
+		{"wf:" + id + ":cast:0", true},
+		{"wf:" + id + ":scene:12", true},
+		{"wf:" + id + ":scene:123", false},
+		{"wf:" + id + ":other:1", false},
+		{"wf:" + id + ":cast:", false},
 	}
 	for _, c := range cases {
 		if got := contextRE.MatchString(c.in); got != c.want {

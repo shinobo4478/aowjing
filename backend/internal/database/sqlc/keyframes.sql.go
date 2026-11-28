@@ -262,11 +262,14 @@ func (q *Queries) ListOlderKeyframesByContext(ctx context.Context, arg ListOlder
 
 const listOrphanKeyframes = `-- name: ListOrphanKeyframes :many
 SELECT k.id FROM keyframes k
-WHERE k.context LIKE 'shot:%'
-  AND NOT EXISTS (SELECT 1 FROM video_shots s WHERE s.id::text = split_part(k.context, ':', 2))
+WHERE (k.context LIKE 'shot:%'
+       AND NOT EXISTS (SELECT 1 FROM video_shots s WHERE s.id::text = split_part(k.context, ':', 2)))
+   OR (k.context LIKE 'wf:%'
+       AND NOT EXISTS (SELECT 1 FROM workflows w WHERE w.id::text = split_part(k.context, ':', 2)))
 `
 
-// Kept requests whose shot is gone ('shot:<id>:start|end'), to be swept away.
+// Kept requests whose shot ('shot:<id>:start|end') or workflow ('wf:<id>:cast|scene:<n>') is
+// gone, to be swept away.
 func (q *Queries) ListOrphanKeyframes(ctx context.Context) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, listOrphanKeyframes)
 	if err != nil {

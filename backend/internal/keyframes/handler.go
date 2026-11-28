@@ -431,8 +431,9 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// contextRE is what a context may look like: "shot:<uuid>:start" or ":end".
-var contextRE = regexp.MustCompile(`^shot:[0-9a-f-]{36}:(start|end)$`)
+// contextRE is what a context may look like: "shot:<uuid>:start" or ":end" (a shot's pictures), or
+// "wf:<uuid>:cast:<n>" / "wf:<uuid>:scene:<n>" (the candidates of a workflow's cast member or scene option).
+var contextRE = regexp.MustCompile(`^(shot:[0-9a-f-]{36}:(start|end)|wf:[0-9a-f-]{36}:(cast|scene):[0-9]{1,2})$`)
 
 // discard deletes a request and then every picture of it that nothing else
 // uses; it returns how many requests were deleted (0 = there was none).
