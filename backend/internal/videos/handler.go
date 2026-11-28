@@ -55,6 +55,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Post("/translate", h.translate)
 	r.Get("/{id}", h.get)
 	r.Patch("/{id}", h.rename)
+	r.Get("/{id}/export.zip", h.exportZip)
 	r.Delete("/{id}", h.delete)
 
 	r.Post("/{id}/shots", h.addShot)

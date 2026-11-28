@@ -120,7 +120,7 @@ function Player({ videoId, shots, skipped }: { videoId: string; shots: Shot[]; s
           ◀ ก่อนหน้า
         </Button>
         <Button size="small" type="primary" onClick={toggle}>
-          {playing ? "หยุด" : "เล่น"}
+          {playing ? "⏸ หยุด" : "▶ เล่น"}
         </Button>
         <Button size="small" disabled={i === shots.length - 1} onClick={() => go(i + 1)}>
           ถัดไป ▶

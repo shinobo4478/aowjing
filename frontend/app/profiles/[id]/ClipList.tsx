@@ -1,7 +1,7 @@
 "use client";
 
 import { App, Button, Space, Typography } from "antd";
-import { shotVoiceSrc } from "@/lib/api";
+import { shotVoiceSrc, videoExportSrc } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type { Shot } from "@/lib/types";
 import PlayAll from "./PlayAll";
@@ -126,6 +126,17 @@ export default function ClipList({
         </Button>
         <Button size="small" onClick={downloadPlan}>
           Download plan (.txt)
+        </Button>
+        {/* One zip with a video/ and an audio/ folder (and plan.txt). The server reads
+            each clip from fal while it writes it, so the download starts at once and
+            runs as long as the clips take. */}
+        <Button
+          size="small"
+          type="primary"
+          disabled={ready.length === 0 && !shots.some((s) => s.voice)}
+          href={videoExportSrc(videoId)}
+        >
+          ⬇ Download all (.zip)
         </Button>
       </Space>
     </div>

@@ -973,9 +973,21 @@ Frontend only, no API or schema change.
   served with the session cookie, so it is downloaded here, not linked from text; its length and whether the narration changed
   since are shown), flags a narration with no voice-over, and has **"Copy plan"** and **"Download plan (.txt)"**: title, shots made,
   and per shot the seconds, clip link, voice-over length and narration, in order. "Copy all links" stays.
+- **"⬇ Download all (.zip)"** (`GET /videos/{id}/export.zip`, `videos/export.go`): one zip with a **`video/`** folder
+  (`shot-01.mp4` …, the take in use), an **`audio/`** folder (`shot-01.mp3` …, the voice-overs) and a **`plan.txt`** (order, seconds,
+  narration, and a NOTE for anything that could not be downloaded). It is built by the Go backend with the standard library
+  (`archive/zip`, no new dependency) and **streamed**: each clip is read from fal as it is written out, so nothing is stored (the
+  "never store full videos" rule holds) and nothing is held in memory but the small audio files. Media are stored, not re-compressed.
+  A clip fal no longer serves (links last at least 7 days) is skipped and noted in `plan.txt`, so the zip stays valid; a shot
+  with no clip and no voice-over has no entry; 404 when nothing at all can be downloaded. The browser downloads it by opening
+  the link (session cookie), so it starts at once and takes as long as the clips take. Spends nothing.
+  **Verified:** unit tests (folders, contents, stored method, plan text, failed clip skipped, write error stops) and against
+  the real dev stack: 200, `application/zip`, ~3.7 MB for the 2-shot video with `video/shot-01.mp4`, `audio/shot-01.mp3`, … and `plan.txt`.
+  Not checked: the saved file name in a browser's download dialog (the header carries the video title, Thai-safe), and a very large video.
+- The play/pause button shows **⏸ หยุด / ▶ เล่น**.
 - **Verified on screen** (2 real shots with voice-overs): the dialog plays shot 1 with its voice, moves to shot 2 by itself, ends
   paused; the plan text is right. **Not verified:** Safari/iOS autoplay rules, and the gap between shots on a slow connection.
-  **Not built:** captions (SRT) from the narration, a single joined file (joining needs ffmpeg: ask first).
+  **Not built:** captions (SRT) from the narration, a single JOINED video file (joining needs ffmpeg: ask first).
 
 ## Explicitly OUT of scope for Phase 2 (do not build yet)
 
