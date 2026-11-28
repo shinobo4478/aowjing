@@ -71,6 +71,9 @@ export interface Profile {
   /** The cover picture shown beside the colour stripe in the Profiles list and cards
    *  (GET /images/{id}); "" when none. Changed by its own call, not with ProfileInput. */
   coverImageId: string;
+  /** Shown as the cover when none was uploaded: the starting picture of shot 1 of the profile's
+   *  latest video that has one ("" = none). Filled in the Profiles list only. */
+  autoCoverImageId: string;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }

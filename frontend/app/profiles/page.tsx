@@ -82,7 +82,7 @@ function Cover({ id, imageId }: { id: string; imageId: string }) {
       <div style={{ height: 132, overflow: "hidden" }}>
         {/* The API serves it with the session cookie and it is the owner's own picture of unknown size, so next/image cannot optimize it. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={imageSrc(imageId)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+        <img src={imageSrc(imageId)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 25%", display: "block" }} />
       </div>
       <Stripe color={tapeColor(id)} size={8} style={{ width: "100%", height: 10 }} />
     </div>
@@ -226,7 +226,7 @@ export default function ProfilesPage() {
                   <li key={p.id}>
                     <div className="acmp-roster-row" onClick={open(p.id)}>
                       <Stripe color={tapeColor(p.id)} size={6} />
-                      <RowCover id={p.id} imageId={p.coverImageId} />
+                      <RowCover id={p.id} imageId={p.coverImageId || p.autoCoverImageId} />
                       <div className="acmp-roster-main">
                         <Link href={`/profiles/${p.id}`} className="acmp-roster-name">
                           {p.name}
@@ -270,7 +270,7 @@ export default function ProfilesPage() {
                     <Card
                       hoverable
                       onClick={open(p.id)}
-                      cover={<Cover id={p.id} imageId={p.coverImageId} />}
+                      cover={<Cover id={p.id} imageId={p.coverImageId || p.autoCoverImageId} />}
                       styles={{ body: { padding: 16 } }}
                       style={{ height: "100%", overflow: "hidden" }}
                     >

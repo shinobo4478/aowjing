@@ -99,6 +99,40 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (Profile, erro
 	return i, err
 }
 
+const listProfileAutoCovers = `-- name: ListProfileAutoCovers :many
+SELECT DISTINCT ON (v.profile_id) v.profile_id, s.image_id
+FROM videos v
+JOIN video_shots s ON s.video_id = v.id AND s.position = 1 AND s.image_id IS NOT NULL
+ORDER BY v.profile_id, v.created_at DESC
+`
+
+type ListProfileAutoCoversRow struct {
+	ProfileID pgtype.UUID `json:"profile_id"`
+	ImageID   pgtype.UUID `json:"image_id"`
+}
+
+// For each profile that has one: the starting picture of shot 1 of its most recent video
+// whose shot 1 has a stored picture. Shown as the profile's cover when none was uploaded.
+func (q *Queries) ListProfileAutoCovers(ctx context.Context) ([]ListProfileAutoCoversRow, error) {
+	rows, err := q.db.Query(ctx, listProfileAutoCovers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProfileAutoCoversRow
+	for rows.Next() {
+		var i ListProfileAutoCoversRow
+		if err := rows.Scan(&i.ProfileID, &i.ImageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProfiles = `-- name: ListProfiles :many
 SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id FROM profiles
 ORDER BY created_at DESC

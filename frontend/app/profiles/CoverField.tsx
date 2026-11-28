@@ -96,7 +96,7 @@ export default function CoverField({
             <img src={shown} alt="Cover preview" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           ) : (
             <Typography.Text type="secondary" style={{ fontSize: 12, textAlign: "center", padding: 8 }}>
-              No cover: the colour stripe is shown alone
+              No cover: the first picture of the latest video is used, else the stripe alone
             </Typography.Text>
           )}
         </div>
@@ -120,7 +120,7 @@ export default function CoverField({
         </div>
       </div>
       <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 6 }}>
-        JPG or PNG, up to 4 MB, at least 300 px a side. Shown next to the colour stripe in the Profiles list and cards.
+        JPG or PNG, up to 4 MB, at least 300 px a side. Shown next to the colour stripe in the Profiles list and cards. Without one, the starting picture of shot 1 of the latest video is used.
       </Typography.Text>
     </div>
   );
