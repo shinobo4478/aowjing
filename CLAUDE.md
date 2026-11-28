@@ -781,7 +781,7 @@ scale) sat in every shot and fixing it meant editing every shot. Now:
   is deleted when replaced or removed, and with the profile, only if nothing else uses it (`DeleteImageIfUnused` and
   `ListProfileImageIDs` know about covers). Set it in the profile form (`CoverField.tsx`, both New and Edit): a picked file is
   previewed and sent when the form is saved, after the profile itself (a failed cover leaves the profile saved and says so).
-- **Where it shows:** Cards: the picture with a band of the profile's stripe under it (no cover: the stripe alone, as before).
+- **Where it shows:** Cards: a **portrait 3:4** cover (tall enough to show most of a 9:16 shot picture without a too-thin card; a wide uploaded cover is cropped to it) with a band of the profile's stripe under it (no cover: the stripe alone).
   List: the left spine stripe stays and each row gets a 112×72 cover tile (the picture, or a small piece of the stripe so rows line up);
   on a phone the tile sits above the name.
 - **No uploaded cover → the first picture of the latest video:** `GET /profiles` also returns `autoCoverImageId` for each profile
