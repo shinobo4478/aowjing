@@ -37,6 +37,10 @@ func (h *Handler) Routes() http.Handler {
 	r.Patch("/{id}", h.update)
 	r.Delete("/{id}", h.delete)
 
+	// The cover picture shown in the Profiles list and cards (see cover.go).
+	r.Put("/{id}/cover", h.setCover)
+	r.Delete("/{id}/cover", h.removeCover)
+
 	// The cast: recurring characters, objects and places (see cast.go).
 	r.Get("/{id}/cast", h.listCast)
 	r.Post("/{id}/cast", h.createCast)

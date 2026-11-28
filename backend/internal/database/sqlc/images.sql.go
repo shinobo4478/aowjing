@@ -50,6 +50,7 @@ WHERE i.id = $1
   AND NOT EXISTS (SELECT 1 FROM product_images pi WHERE pi.image_id = i.id)
   AND NOT EXISTS (SELECT 1 FROM keyframe_images k WHERE k.image_id = i.id)
   AND NOT EXISTS (SELECT 1 FROM video_shots s WHERE s.image_id = i.id OR s.end_image_id = i.id)
+  AND NOT EXISTS (SELECT 1 FROM profiles p WHERE p.cover_image_id = i.id)
 `
 
 // Removes an image once nothing uses it: not a clip's starting or ending image,
@@ -121,6 +122,10 @@ SELECT s.end_image_id
 FROM video_shots s
 JOIN videos v ON v.id = s.video_id
 WHERE v.profile_id = $1 AND s.end_image_id IS NOT NULL
+UNION
+SELECT p.cover_image_id
+FROM profiles p
+WHERE p.id = $1 AND p.cover_image_id IS NOT NULL
 `
 
 // Every picture a profile owns, collected BEFORE the profile is deleted so the

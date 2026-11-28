@@ -124,6 +124,7 @@ type Profile struct {
 	NarratorVoice string             `json:"narrator_voice"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	CoverImageID  pgtype.UUID        `json:"cover_image_id"`
 }
 
 type PromptTemplate struct {

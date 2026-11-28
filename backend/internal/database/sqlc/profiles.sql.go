@@ -14,7 +14,7 @@ import (
 const createProfile = `-- name: CreateProfile :one
 INSERT INTO profiles (name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at
+RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id
 `
 
 type CreateProfileParams struct {
@@ -55,6 +55,7 @@ func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (P
 		&i.NarratorVoice,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CoverImageID,
 	)
 	return i, err
 }
@@ -73,7 +74,7 @@ func (q *Queries) DeleteProfile(ctx context.Context, id pgtype.UUID) (int64, err
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at FROM profiles
+SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id FROM profiles
 WHERE id = $1
 `
 
@@ -93,12 +94,13 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (Profile, erro
 		&i.NarratorVoice,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CoverImageID,
 	)
 	return i, err
 }
 
 const listProfiles = `-- name: ListProfiles :many
-SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at FROM profiles
+SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id FROM profiles
 ORDER BY created_at DESC
 `
 
@@ -124,6 +126,7 @@ func (q *Queries) ListProfiles(ctx context.Context) ([]Profile, error) {
 			&i.NarratorVoice,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CoverImageID,
 		); err != nil {
 			return nil, err
 		}
@@ -133,6 +136,41 @@ func (q *Queries) ListProfiles(ctx context.Context) ([]Profile, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const setProfileCover = `-- name: SetProfileCover :one
+UPDATE profiles
+SET cover_image_id = $2
+WHERE id = $1
+RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id
+`
+
+type SetProfileCoverParams struct {
+	ID           pgtype.UUID `json:"id"`
+	CoverImageID pgtype.UUID `json:"cover_image_id"`
+}
+
+// Sets (or, with NULL, clears) the cover picture. Does not touch updated_at: a
+// new cover is not an edit of the profile's settings.
+func (q *Queries) SetProfileCover(ctx context.Context, arg SetProfileCoverParams) (Profile, error) {
+	row := q.db.QueryRow(ctx, setProfileCover, arg.ID, arg.CoverImageID)
+	var i Profile
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Niche,
+		&i.Description,
+		&i.Provider,
+		&i.VideoStyle,
+		&i.VideoModel,
+		&i.VideoAudio,
+		&i.LookNotes,
+		&i.NarratorVoice,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CoverImageID,
+	)
+	return i, err
 }
 
 const updateProfile = `-- name: UpdateProfile :one
@@ -148,7 +186,7 @@ SET name = $2,
     narrator_voice = $10,
     updated_at = now()
 WHERE id = $1
-RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at
+RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id
 `
 
 type UpdateProfileParams struct {
@@ -191,6 +229,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		&i.NarratorVoice,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CoverImageID,
 	)
 	return i, err
 }

@@ -6,11 +6,12 @@ import { useRouter } from "next/navigation";
 import { App, Button, Card, Col, Modal, Row, Segmented, Select, Spin, Typography } from "antd";
 import Stripe from "@/components/Stripe";
 import Tally from "@/components/Tally";
-import { createProfile, listProfiles } from "@/lib/api";
+import { createProfile, imageSrc, listProfiles } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { tapeColor } from "@/lib/tape";
 import { providerShort, type Profile } from "@/lib/types";
 import { mobileModal, pageLede, pageTitle } from "@/lib/ui";
+import { applyCover, coverErrorMessage } from "./CoverField";
 import ProfileForm from "./ProfileForm";
 import { clipsByProfile, useRunning } from "../useRunning";
 
@@ -66,16 +67,37 @@ function Rendering({ profileId, count }: { profileId: string; count: number }) {
   );
 }
 
-/** The picture of a profile card. Profiles have no picture yet, so it shows the
- *  profile's tape stripe; when a profile gets one, pass its address as `imageUrl`. */
-function Cover({ id, imageUrl }: { id: string; imageUrl?: string }) {
-  return (
-    <div style={{ height: 132, overflow: "hidden" }}>
-      {imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a user's own picture of unknown size
-        <img src={imageUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-      ) : (
+/** The picture of a profile card. With a cover picture it shows the picture and, under
+ *  it, a band of the profile's tape stripe; without one the stripe fills the cover. */
+function Cover({ id, imageId }: { id: string; imageId: string }) {
+  if (!imageId) {
+    return (
+      <div style={{ height: 132, overflow: "hidden" }}>
         <Stripe color={tapeColor(id)} size={14} style={{ width: "100%", height: "100%" }} />
+      </div>
+    );
+  }
+  return (
+    <div>
+      <div style={{ height: 132, overflow: "hidden" }}>
+        {/* The API serves it with the session cookie and it is the owner's own picture of unknown size, so next/image cannot optimize it. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={imageSrc(imageId)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+      </div>
+      <Stripe color={tapeColor(id)} size={8} style={{ width: "100%", height: 10 }} />
+    </div>
+  );
+}
+
+/** The cover of a list row: the picture, or a small piece of the stripe so rows line up. */
+function RowCover({ id, imageId }: { id: string; imageId: string }) {
+  return (
+    <div className="acmp-roster-cover">
+      {imageId ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={imageSrc(imageId)} alt="" />
+      ) : (
+        <Stripe color={tapeColor(id)} size={8} />
       )}
     </div>
   );
@@ -89,7 +111,7 @@ export default function ProfilesPage() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [view, setViewState] = useState<View>(() => stored(VIEW_KEY, ["list", "cards"], "list"));
+  const [view, setViewState] = useState<View>(() => stored(VIEW_KEY, ["list", "cards"], "cards"));
   const [sort, setSortState] = useState<SortKey>(() =>
     stored(SORT_KEY, SORT_OPTIONS.map((o) => o.value), "updated"),
   );
@@ -204,6 +226,7 @@ export default function ProfilesPage() {
                   <li key={p.id}>
                     <div className="acmp-roster-row" onClick={open(p.id)}>
                       <Stripe color={tapeColor(p.id)} size={6} />
+                      <RowCover id={p.id} imageId={p.coverImageId} />
                       <div className="acmp-roster-main">
                         <Link href={`/profiles/${p.id}`} className="acmp-roster-name">
                           {p.name}
@@ -247,7 +270,7 @@ export default function ProfilesPage() {
                     <Card
                       hoverable
                       onClick={open(p.id)}
-                      cover={<Cover id={p.id} />}
+                      cover={<Cover id={p.id} imageId={p.coverImageId} />}
                       styles={{ body: { padding: 16 } }}
                       style={{ height: "100%", overflow: "hidden" }}
                     >
@@ -303,10 +326,20 @@ export default function ProfilesPage() {
       >
         <ProfileForm
           submitLabel="Create profile"
-          onSubmit={async (input) => {
-            await createProfile(input);
+          onSubmit={async (input, cover) => {
+            const created = await createProfile(input);
+            let coverError = "";
+            try {
+              await applyCover(created.id, created, cover);
+            } catch (err) {
+              coverError = coverErrorMessage(err);
+            }
             setCreating(false);
-            message.success("Profile created.");
+            if (coverError) {
+              message.warning(`Profile created, but the cover was not saved: ${coverError} You can add it with Edit.`, 8);
+            } else {
+              message.success("Profile created.");
+            }
             await reload();
           }}
         />

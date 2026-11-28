@@ -29,3 +29,11 @@ RETURNING *;
 -- name: DeleteProfile :execrows
 DELETE FROM profiles
 WHERE id = $1;
+
+-- Sets (or, with NULL, clears) the cover picture. Does not touch updated_at: a
+-- new cover is not an edit of the profile's settings.
+-- name: SetProfileCover :one
+UPDATE profiles
+SET cover_image_id = $2
+WHERE id = $1
+RETURNING *;

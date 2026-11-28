@@ -78,6 +78,13 @@ CREATE TABLE IF NOT EXISTS images (
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 
+-- The cover picture of a profile, shown beside the colour stripe in the Profiles list
+-- and cards (a stored picture; NULL = none). Added here because profiles comes before
+-- images in this file. The picture is deleted when replaced or removed, and with the
+-- profile, only if nothing else uses it.
+ALTER TABLE profiles
+    ADD COLUMN IF NOT EXISTS cover_image_id uuid REFERENCES images (id) ON DELETE SET NULL;
+
 -- A profile's cast: the recurring characters, objects and places its pictures
 -- keep the same (the "Look" tab). Each member has a role, a name (used in the
 -- prompt so the image model knows which picture is who), an optional note

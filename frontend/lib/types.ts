@@ -68,6 +68,9 @@ export interface Profile {
   /** The voice that speaks this profile's narration: a voice key or "custom:<name>"
    *  ("" = none chosen). Can be changed at any time. */
   narratorVoice: string;
+  /** The cover picture shown beside the colour stripe in the Profiles list and cards
+   *  (GET /images/{id}); "" when none. Changed by its own call, not with ProfileInput. */
+  coverImageId: string;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }
@@ -476,6 +479,8 @@ export interface ProductWithUse extends Product {
   usedCount: number;
   /** How many pictures of the product itself are kept. */
   pictureCount: number;
+  /** The first picture (GET /images/{id}), "" when the product has none. */
+  thumbImageId: string;
 }
 
 /** One picture of a product as it really looks (an angle or a state). The label

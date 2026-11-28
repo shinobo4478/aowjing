@@ -1,6 +1,8 @@
 package profiles
 
 import (
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 )
@@ -19,8 +21,10 @@ type profileDTO struct {
 	VideoAudio    bool   `json:"videoAudio"`
 	LookNotes     string `json:"lookNotes"`
 	NarratorVoice string `json:"narratorVoice"`
-	CreatedAt     string `json:"createdAt"`
-	UpdatedAt     string `json:"updatedAt"`
+	// CoverImageID is the stored cover picture (GET /images/{id}), "" when none.
+	CoverImageID string `json:"coverImageId"`
+	CreatedAt    string `json:"createdAt"`
+	UpdatedAt    string `json:"updatedAt"`
 }
 
 func toDTO(p sqlc.Profile) profileDTO {
@@ -35,6 +39,7 @@ func toDTO(p sqlc.Profile) profileDTO {
 		VideoAudio:    p.VideoAudio,
 		LookNotes:     p.LookNotes,
 		NarratorVoice: p.NarratorVoice,
+		CoverImageID:  coverID(p.CoverImageID),
 		CreatedAt:     pgconv.TimeString(p.CreatedAt),
 		UpdatedAt:     pgconv.TimeString(p.UpdatedAt),
 	}
@@ -46,4 +51,12 @@ func toDTOs(ps []sqlc.Profile) []profileDTO {
 		out[i] = toDTO(p)
 	}
 	return out
+}
+
+// coverID is the string form of the optional cover picture id, "" when none.
+func coverID(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return pgconv.UUIDString(id)
 }

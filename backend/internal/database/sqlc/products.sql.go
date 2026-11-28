@@ -168,7 +168,8 @@ func (q *Queries) ListProductUsage(ctx context.Context, productID pgtype.UUID) (
 const listProducts = `-- name: ListProducts :many
 SELECT p.id, p.name, p.shopee_url, p.shopee_shop_id, p.shopee_item_id, p.affiliate_url, p.price_thb, p.note, p.created_at, p.updated_at,
        (SELECT count(*) FROM generation_products gp WHERE gp.product_id = p.id) AS used_count,
-       (SELECT count(*) FROM product_images pi WHERE pi.product_id = p.id) AS picture_count
+       (SELECT count(*) FROM product_images pi WHERE pi.product_id = p.id) AS picture_count,
+       (SELECT pi.image_id FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.position LIMIT 1) AS thumb_image_id
 FROM products p
 WHERE $1::text = '' OR p.name ILIKE '%' || $1::text || '%'
 ORDER BY p.created_at DESC
@@ -187,6 +188,7 @@ type ListProductsRow struct {
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 	UsedCount    int64              `json:"used_count"`
 	PictureCount int64              `json:"picture_count"`
+	ThumbImageID pgtype.UUID        `json:"thumb_image_id"`
 }
 
 // Optional name search: pass ” for everything.
@@ -212,6 +214,7 @@ func (q *Queries) ListProducts(ctx context.Context, dollar_1 string) ([]ListProd
 			&i.UpdatedAt,
 			&i.UsedCount,
 			&i.PictureCount,
+			&i.ThumbImageID,
 		); err != nil {
 			return nil, err
 		}
