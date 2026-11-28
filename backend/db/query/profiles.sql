@@ -37,3 +37,11 @@ UPDATE profiles
 SET cover_image_id = $2
 WHERE id = $1
 RETURNING *;
+
+-- For each profile that has one: the starting picture of shot 1 of its most recent video
+-- whose shot 1 has a stored picture. Shown as the profile's cover when none was uploaded.
+-- name: ListProfileAutoCovers :many
+SELECT DISTINCT ON (v.profile_id) v.profile_id, s.image_id
+FROM videos v
+JOIN video_shots s ON s.video_id = v.id AND s.position = 1 AND s.image_id IS NOT NULL
+ORDER BY v.profile_id, v.created_at DESC;

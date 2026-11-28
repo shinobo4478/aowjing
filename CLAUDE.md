@@ -784,6 +784,12 @@ scale) sat in every shot and fixing it meant editing every shot. Now:
 - **Where it shows:** Cards: the picture with a band of the profile's stripe under it (no cover: the stripe alone, as before).
   List: the left spine stripe stays and each row gets a 112×72 cover tile (the picture, or a small piece of the stripe so rows line up);
   on a phone the tile sits above the name.
+- **No uploaded cover → the first picture of the latest video:** `GET /profiles` also returns `autoCoverImageId` for each profile
+  (`ListProfileAutoCovers`): the starting picture of **shot 1** of the profile's most recent video whose shot 1 has a stored picture
+  (a shot with only a pasted link has none, so an older video's is used). The cards and list show `coverImageId || autoCoverImageId`,
+  cropped toward the top (`object-position: 50% 25%`) because shot pictures are tall. It is filled in the list only, not in
+  `GET /profiles/{id}`, and nothing is stored: a new video or a changed shot 1 picture changes the cover by itself; uploading a cover
+  overrides it, removing the upload brings it back. The form's cover box says so.
 - **Product thumbnails:** the Products table shows the product's first picture (56 px, click to enlarge; a dashed box when it has
   none); `GET /products` returns `thumbImageId`; the list reloads when the pictures dialog closes so a new first picture appears.
 - Existing DBs need `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS cover_image_id uuid REFERENCES images (id) ON DELETE SET NULL;`

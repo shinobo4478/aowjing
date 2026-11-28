@@ -23,8 +23,11 @@ type profileDTO struct {
 	NarratorVoice string `json:"narratorVoice"`
 	// CoverImageID is the stored cover picture (GET /images/{id}), "" when none.
 	CoverImageID string `json:"coverImageId"`
-	CreatedAt    string `json:"createdAt"`
-	UpdatedAt    string `json:"updatedAt"`
+	// AutoCoverImageID is shown as the cover when none was uploaded: the starting picture of shot 1
+	// of the profile's latest video that has one. "" when there is none (and only filled in the list).
+	AutoCoverImageID string `json:"autoCoverImageId"`
+	CreatedAt        string `json:"createdAt"`
+	UpdatedAt        string `json:"updatedAt"`
 }
 
 func toDTO(p sqlc.Profile) profileDTO {

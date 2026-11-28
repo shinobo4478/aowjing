@@ -4,6 +4,7 @@ package profiles
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -140,7 +141,21 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to list profiles.")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"profiles": toDTOs(rows)})
+	profiles := toDTOs(rows)
+	// A profile with no uploaded cover shows the first picture of its latest video. A failure
+	// here only leaves the stripe alone, so it does not fail the list.
+	if covers, err := h.q.ListProfileAutoCovers(r.Context()); err != nil {
+		log.Printf("profiles: auto covers: %v", err)
+	} else {
+		byProfile := make(map[string]string, len(covers))
+		for _, c := range covers {
+			byProfile[pgconv.UUIDString(c.ProfileID)] = pgconv.UUIDString(c.ImageID)
+		}
+		for i := range profiles {
+			profiles[i].AutoCoverImageID = byProfile[profiles[i].ID]
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": profiles})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
