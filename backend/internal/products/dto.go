@@ -1,6 +1,8 @@
 package products
 
 import (
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 )
@@ -41,6 +43,8 @@ type listItemDTO struct {
 	UsedCount int `json:"usedCount"`
 	// PictureCount is how many pictures of the product itself are kept.
 	PictureCount int `json:"pictureCount"`
+	// ThumbImageID is the id of the first picture (GET /images/{id}), "" when none.
+	ThumbImageID string `json:"thumbImageId"`
 }
 
 func listRowDTOs(rows []sqlc.ListProductsRow) []listItemDTO {
@@ -55,6 +59,7 @@ func listRowDTOs(rows []sqlc.ListProductsRow) []listItemDTO {
 			}),
 			UsedCount:    int(r.UsedCount),
 			PictureCount: int(r.PictureCount),
+			ThumbImageID: thumbID(r.ThumbImageID),
 		}
 	}
 	return out
@@ -120,4 +125,12 @@ func generationRowDTO(r sqlc.ListPlacementsByGenerationRow) placementDTO {
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		}),
 	}
+}
+
+// thumbID is the string form of an optional image id, "" when there is none.
+func thumbID(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return pgconv.UUIDString(id)
 }
