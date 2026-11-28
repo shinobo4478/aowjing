@@ -34,9 +34,9 @@ import {
 import { refreshCredits } from "../../CreditsBadge";
 import PictureModal, { type PictureChoice } from "./PictureModal";
 import ClipList from "./ClipList";
-import SceneBox from "./SceneBox";
 import ShotCard, { type ShotDraft } from "./ShotCard";
 import Storyboard, { isReadyToMake } from "./Storyboard";
+import SceneBox from "./SceneBox";
 import TakesModal from "./TakesModal";
 
 const POLL_EVERY_MS = 5000;
@@ -527,17 +527,17 @@ export default function VideoEditor({
         in your editor afterwards.
       </Typography.Paragraph>
 
+      <SceneBox
+        video={video}
+        onSaved={(v) => setVideo((cur) => (cur ? { ...cur, scene: v.scene, sceneTh: v.sceneTh } : cur))}
+      />
+
       <Storyboard
         shots={shots}
         perSecond={perSecond}
         busy={busy}
         onApprove={(s, a) => void approve(s, a)}
         onMakeApproved={confirmMakeApproved}
-      />
-
-      <SceneBox
-        video={video}
-        onSaved={(v) => setVideo((cur) => (cur ? { ...cur, scene: v.scene, sceneTh: v.sceneTh } : cur))}
       />
 
       <Space orientation="vertical" size={16} style={{ width: "100%" }}>
