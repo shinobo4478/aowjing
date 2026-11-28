@@ -1,28 +1,61 @@
 "use client";
 
-import { App, Button, Typography } from "antd";
+import { App, Button, Space, Typography } from "antd";
+import { shotVoiceSrc } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type { Shot } from "@/lib/types";
+import PlayAll from "./PlayAll";
 
 /**
- * The clips to take into the editor, in the video's order: for each shot the
- * take in use (the one chosen, else the newest successful). A fal link is kept
- * at least 7 days, so download what is wanted soon. Shots not made yet are
- * listed so a gap is visible.
+ * What to take into the editor, in the video's order: for each shot the clip in
+ * use (the one chosen, else the newest successful), its voice-over to download,
+ * and the narration text. A fal link is kept at least 7 days, so download what is
+ * wanted soon. Shots not made yet are listed so a gap is visible. "Copy plan" and
+ * "Download plan" give the same list as plain text (clip links and narration, in
+ * order) to keep next to the editor; the voice-overs are files in this app, so they
+ * are downloaded here, not linked from the text.
  */
-export default function ClipList({ shots }: { shots: Shot[] }) {
+export default function ClipList({
+  videoId,
+  title,
+  shots,
+}: {
+  videoId: string;
+  title: string;
+  shots: Shot[];
+}) {
   const { message } = App.useApp();
   const ready = shots.filter((s) => s.take?.output);
   const totalSeconds = ready.reduce((n, s) => n + (s.take?.seconds ?? 0), 0);
 
-  async function copyLinks() {
-    const text = ready.map((s) => s.take!.output).join("\n");
+  async function copy(text: string, done: string) {
     try {
       await navigator.clipboard.writeText(text);
-      message.success("Links copied, one per line, in order.");
+      message.success(done);
     } catch {
       message.error("Couldn't copy — your browser blocked clipboard access.");
     }
+  }
+
+  /** The video as plain text: one block per shot, in order. */
+  function planText(): string {
+    const blocks = shots.map((s) => {
+      const lines = [`Shot ${s.position} · ${s.take?.seconds ?? s.seconds} s`];
+      lines.push(s.take?.output ? `clip: ${s.take.output}` : "clip: (not made yet)");
+      if (s.voice) lines.push(`voice-over: ${(s.voice.durationMs / 1000).toFixed(1)} s (download it from the app)`);
+      if (s.narrationTh.trim() !== "") lines.push(`narration: ${s.narrationTh.trim()}`);
+      return lines.join("\n");
+    });
+    return `${title}\n${ready.length} of ${shots.length} shots made · ${totalSeconds} s\n\n${blocks.join("\n\n")}\n`;
+  }
+
+  function downloadPlan() {
+    const url = URL.createObjectURL(new Blob([planText()], { type: "text/plain;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "video"}-plan.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -52,13 +85,49 @@ export default function ClipList({ shots }: { shots: Shot[] }) {
             ) : (
               <Typography.Text type="secondary">not made yet</Typography.Text>
             )}
+            {s.voice && (
+              <>
+                {" · "}
+                <a
+                  href={shotVoiceSrc(videoId, s.id, s.voice.createdAt)}
+                  target="_blank"
+                  rel="noreferrer"
+                  download={`shot-${s.position}-voice.mp3`}
+                >
+                  Voice-over
+                </a>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {" "}
+                  ({(s.voice.durationMs / 1000).toFixed(1)} s{s.voice.current ? "" : ", the narration has changed since"})
+                </Typography.Text>
+              </>
+            )}
+            {s.narrationTh.trim() !== "" && !s.voice && (
+              <Typography.Text type="warning" style={{ fontSize: 12 }}>
+                {" "}
+                · narration has no voice-over yet
+              </Typography.Text>
+            )}
           </li>
         ))}
       </ol>
 
-      <Button size="small" style={{ marginTop: 8 }} disabled={ready.length === 0} onClick={() => void copyLinks()}>
-        Copy all links
-      </Button>
+      <Space size={8} wrap style={{ marginTop: 8 }}>
+        <PlayAll videoId={videoId} shots={shots} />
+        <Button
+          size="small"
+          disabled={ready.length === 0}
+          onClick={() => void copy(ready.map((s) => s.take!.output).join("\n"), "Links copied, one per line, in order.")}
+        >
+          Copy all links
+        </Button>
+        <Button size="small" onClick={() => void copy(planText(), "Plan copied: clip links and narration, in order.")}>
+          Copy plan
+        </Button>
+        <Button size="small" onClick={downloadPlan}>
+          Download plan (.txt)
+        </Button>
+      </Space>
     </div>
   );
 }

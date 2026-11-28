@@ -880,8 +880,8 @@ and joined in the editor. Order: write the narration → speak it → set the sh
   shot_audio …` (see `db/schema.sql`). Restart the api.
 - **Not done / unverified:** a real voice made from a narration (the first one also tests that fal returns an
   https MP3 link that `FetchAudio` can read, and that the 128 kbps duration is right), the characters-per-second
-  guess, Draft writing the narration (an "Explainer" format is the next step), an audio link in "Clips for your
-  editor", and voices longer than ~1500 characters. Voice-over costs are not in the daily spend or the dashboard
+  guess, (Draft writing the narration and the voice link in the editor list were built later, see their sections),
+  and voices longer than ~1500 characters. Voice-over costs are not in the daily spend or the dashboard
   (like the Draft and translations), though the daily limit is checked before speaking.
 
 ## Explainer draft — the Thai narration written with the shots (built 2026-11-28)
@@ -926,7 +926,7 @@ owner wrote the Thai by hand and the shot lengths were guessed.
   on screen: audio within ~3 ms of the video after a seek). Without a voice-over it is the plain clip player. If the
   narration changed after the audio was made, it says the old audio is what is heard. The clip's own sound (a profile
   with sound on) is muted on purpose: it is Chinese/English, not the narration. Drift is not tracked after a start, only
-  re-aligned at each play/seek. **Not built:** playing every shot of the video in a row.
+  re-aligned at each play/seek. Playing every shot in a row is built too (see "Play the whole video and hand the clips to the editor").
 
 ## Tooltips and the credit popover (built 2026-11-29)
 
@@ -960,6 +960,22 @@ editing three prompts by hand. A button at the top of the shot card's Prompts bo
 - **Verified:** unit tests (request, prompt, parser, retry), and on screen with the fake model: boxes updated, Save lit, undo
   restored the exact texts, nothing saved. **Not verified with a real model:** that it follows the instruction and the 2D rules
   (the owner's case: the character stands on the scale with a stomach icon on it and a food icon on that).
+
+## Play the whole video and hand the clips to the editor (built 2026-11-29)
+
+Frontend only, no API or schema change.
+- **"▶ เล่นทั้งวิดีโอ"** (`PlayAll.tsx`, beside "Clips for your editor"): a dialog plays every shot's take in order, each with its
+  voice-over (the clip is muted while a voice-over plays), moves on when both the clip and the voice have finished, shows the
+  narration, "Shot n / N", the total seconds, and has previous / play-pause / next / restart. Shots with no take yet are skipped
+  (it says how many); a shot with narration but no voice-over says so. Nothing is joined or saved: it is the clips' own fal links
+  plus the stored narration audio one after the other, so a short gap between shots (the next clip loading) is expected.
+- **"Clips for your editor"** (`ClipList.tsx`) now also lists each shot's **voice-over download** (the MP3 is a file in this app,
+  served with the session cookie, so it is downloaded here, not linked from text; its length and whether the narration changed
+  since are shown), flags a narration with no voice-over, and has **"Copy plan"** and **"Download plan (.txt)"**: title, shots made,
+  and per shot the seconds, clip link, voice-over length and narration, in order. "Copy all links" stays.
+- **Verified on screen** (2 real shots with voice-overs): the dialog plays shot 1 with its voice, moves to shot 2 by itself, ends
+  paused; the plan text is right. **Not verified:** Safari/iOS autoplay rules, and the gap between shots on a slow connection.
+  **Not built:** captions (SRT) from the narration, a single joined file (joining needs ffmpeg: ask first).
 
 ## Explicitly OUT of scope for Phase 2 (do not build yet)
 
