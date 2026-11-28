@@ -1,0 +1,191 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Typography } from "antd";
+import SecondsField from "@/components/SecondsField";
+import { ApiError, createWorkflow, draftVideo, getStudioPricing } from "@/lib/api";
+import { formatUsd } from "@/lib/format";
+import { pricingFor, type StudioPricing, type Workflow } from "@/lib/types";
+import { mobileModal } from "@/lib/ui";
+import { refreshCredits } from "../../CreditsBadge";
+
+type Mode = "general" | "film";
+
+const MODES: { value: Mode; label: string; hint: string }[] = [
+  { value: "general", label: "ทั่วไป · General", hint: "เรื่องสั้นจากไอเดียที่ให้" },
+  {
+    value: "film",
+    label: "หนังสั้น · Film",
+    hint: "เรื่องสั้นตลกเสียดสี เล่าด้วยภาพ ไม่มีบทพูด: ตั้งเรื่อง → ตึงขึ้น → ตบมุก → ปิดท้าย",
+  },
+];
+
+/**
+ * Starts a workflow: the owner gives an idea (a topic, an idea or a synopsis), and the AI drafts
+ * the video; then the workflow page takes over (cast, scene, pictures, clips). The draft costs a
+ * few cents of AI writing, asked first; nothing else is spent here.
+ */
+export default function WorkflowModal({
+  open,
+  profileId,
+  videoModel,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  profileId: string;
+  videoModel: string;
+  onClose: () => void;
+  onCreated: (workflow: Workflow) => void;
+}) {
+  return (
+    <Modal
+      title="New workflow (realistic)"
+      open={open}
+      onCancel={onClose}
+      footer={null}
+      width={640}
+      destroyOnHidden
+      {...mobileModal}
+    >
+      {open && <WorkflowForm profileId={profileId} videoModel={videoModel} onCreated={onCreated} />}
+    </Modal>
+  );
+}
+
+function WorkflowForm({
+  profileId,
+  videoModel,
+  onCreated,
+}: {
+  profileId: string;
+  videoModel: string;
+  onCreated: (workflow: Workflow) => void;
+}) {
+  const { message, modal } = App.useApp();
+  const [idea, setIdea] = useState("");
+  const [shots, setShots] = useState(5);
+  const [seconds, setSeconds] = useState(5);
+  const [mode, setMode] = useState<Mode>("general");
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const [pricing, setPricing] = useState<StudioPricing | null>(null);
+  useEffect(() => {
+    getStudioPricing()
+      .then(setPricing)
+      .catch(() => {
+        /* the length box falls back to Kling's range */
+      });
+  }, []);
+  const secondsOptions = pricingFor(pricing, videoModel)?.seconds ?? Array.from({ length: 13 }, (_, i) => i + 3);
+
+  function confirm() {
+    modal.confirm({
+      title: "เริ่ม workflow และให้ AI เขียนร่าง?",
+      content: (
+        <>
+          <p style={{ margin: "0 0 8px" }}>
+            AI เขียนร่าง {shots} ช็อต (ฉาก พรอมต์ภาพ พรอมต์การเคลื่อนไหว) ค่าใช้จ่ายเป็นค่า token ของ AI เขียนข้อความ{" "}
+            <strong>ประมาณไม่กี่เซ็นต์ที่สุด</strong> ราคาจริงแสดงหลังเสร็จ
+          </p>
+          <p style={{ margin: 0, fontSize: 13 }}>
+            ยังไม่สร้างรูปหรือคลิป ขั้นต่อไป (ตัวละคร ฉาก รูปของแต่ละช็อต คลิป) จะถามราคาก่อนทุกขั้น
+          </p>
+        </>
+      ),
+      okText: "เริ่ม (ไม่กี่เซ็นต์ที่สุด)",
+      cancelText: "ยกเลิก",
+      onOk: () => start(),
+    });
+  }
+
+  async function start() {
+    setBusy(true);
+    setErrors({});
+    let drafted: { id: string } | null = null;
+    try {
+      const r = await draftVideo({ profileId, topic: idea, shots, seconds, mode });
+      drafted = r.video;
+      refreshCredits();
+      message.success(`AI เขียนร่างแล้ว (${r.model}) ราคา ${formatUsd(r.costUsd)}`);
+      onCreated(await createWorkflow({ profileId, videoId: r.video.id, idea }));
+    } catch (err) {
+      if (err instanceof ApiError && err.fieldErrors) {
+        setErrors(err.fieldErrors as Record<string, string>);
+      } else if (drafted) {
+        message.error(
+          `เขียนร่างแล้ว แต่เริ่ม workflow ไม่สำเร็จ: ${err instanceof Error ? err.message : "error"} (วิดีโอร่างอยู่ในรายการ Videos)`,
+          8,
+        );
+      } else {
+        message.error(err instanceof Error ? err.message : "The draft could not be written.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Typography.Paragraph type="secondary">
+        ใส่หัวข้อ ไอเดีย หรือเรื่องย่อ (ภาษาไทยหรืออังกฤษ) AI เขียนร่างให้ แล้วคุณพาไปต่อทีละขั้น: ตัวละคร → ฉาก → รูปของทุกช็อต → กดสร้างคลิป
+      </Typography.Paragraph>
+
+      <Typography.Text>Idea</Typography.Text>
+      <Input.TextArea
+        value={idea}
+        onChange={(e) => setIdea(e.target.value)}
+        autoSize={{ minRows: 4, maxRows: 10 }}
+        maxLength={1000}
+        showCount
+        status={errors.topic || errors.idea ? "error" : undefined}
+        placeholder="เช่น นักแบดมินตันวัยเก๋านั่งพักข้างสนาม ดื่มน้ำจากกระติกสีเขียวอย่างสดชื่น แล้วลุกขึ้นไปตบลูกอย่างมั่นใจ"
+      />
+      {(errors.topic || errors.idea) && (
+        <Typography.Text type="danger" style={{ display: "block", marginTop: 4 }}>
+          {errors.topic || errors.idea}
+        </Typography.Text>
+      )}
+
+      <div style={{ marginTop: 20 }}>
+        <Typography.Text>รูปแบบ · Format</Typography.Text>
+        <div style={{ marginTop: 4 }}>
+          <Segmented<Mode> value={mode} onChange={setMode} options={MODES.map((m) => ({ value: m.value, label: m.label }))} />
+        </div>
+        <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
+          {MODES.find((m) => m.value === mode)?.hint}
+        </Typography.Text>
+      </div>
+
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 20 }}>
+        <div>
+          <Typography.Text>Shots</Typography.Text>
+          <div>
+            <InputNumber min={1} max={12} precision={0} value={shots} onChange={(v) => setShots(typeof v === "number" ? v : 5)} />
+          </div>
+          {errors.shots && <Typography.Text type="danger">{errors.shots}</Typography.Text>}
+        </div>
+        <div>
+          <Typography.Text>Seconds per shot</Typography.Text>
+          <div>
+            <SecondsField options={secondsOptions} value={seconds} onChange={setSeconds} />
+          </div>
+          {errors.seconds && <Typography.Text type="danger">{errors.seconds}</Typography.Text>}
+        </div>
+      </div>
+
+      {errors.profileId && <Alert style={{ marginTop: 16 }} type="error" showIcon title={errors.profileId} />}
+
+      <Button
+        type="primary"
+        style={{ marginTop: 24 }}
+        loading={busy}
+        disabled={idea.trim().length < 3}
+        onClick={confirm}
+      >
+        เริ่ม workflow
+      </Button>
+    </>
+  );
+}

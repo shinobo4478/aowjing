@@ -40,6 +40,9 @@ import type {
   YouTubeStatus,
   YouTubeUpload,
   RunningItem,
+  Workflow,
+  WorkflowCastProposal,
+  WorkflowState,
 } from "./types";
 
 export const API_BASE =
@@ -805,3 +808,62 @@ export const shotVoiceSrc = (videoId: string, shotId: string, version: string) =
  *  address to open to download it. The server reads each clip from fal as it writes
  *  the zip, so it can take a while for many shots. */
 export const videoExportSrc = (videoId: string) => `${API_BASE}/videos/${videoId}/export.zip`;
+
+// --- Workflows ---
+
+export function listWorkflows(profileId: string) {
+  return request<{ workflows: Workflow[] }>(`/workflows?profileId=${encodeURIComponent(profileId)}`).then(
+    (r) => r.workflows,
+  );
+}
+
+export function getWorkflow(id: string) {
+  return request<{ workflow: Workflow }>(`/workflows/${id}`).then((r) => r.workflow);
+}
+
+/** Starts a workflow around a video that was just drafted (see draftVideo). */
+export function createWorkflow(input: { profileId: string; videoId: string; idea: string }) {
+  return request<{ workflow: Workflow }>("/workflows", {
+    method: "POST",
+    body: JSON.stringify(input),
+  }).then((r) => r.workflow);
+}
+
+/** Saves the state the screen keeps for a workflow (the server does not read it). */
+export function saveWorkflowState(id: string, state: Partial<WorkflowState>) {
+  return request<{ workflow: Workflow }>(`/workflows/${id}/state`, {
+    method: "PUT",
+    body: JSON.stringify({ state }),
+  }).then((r) => r.workflow);
+}
+
+export function deleteWorkflow(id: string) {
+  return request<void>(`/workflows/${id}`, { method: "DELETE" });
+}
+
+/** Asks the AI which cast the story needs. Saves nothing and makes no picture; the cost is
+ *  the model's reply (`costUsd`). */
+export function proposeWorkflowCast(id: string) {
+  return request<{
+    members: { role: WorkflowCastProposal["role"]; name: string; note: string; pictureEn: string; pictureTh: string }[];
+    costUsd: number;
+    model: string;
+    room: number;
+  }>(`/workflows/${id}/propose-cast`, { method: "POST" });
+}
+
+/** Asks the AI for alternative scenes. Saves nothing and makes no picture. */
+export function proposeWorkflowScenes(id: string) {
+  return request<{ scenes: { scene: string; sceneTh: string }[]; costUsd: number; model: string }>(
+    `/workflows/${id}/propose-scenes`,
+    { method: "POST" },
+  );
+}
+
+/** Puts a picture that is already stored (a candidate the image model made) on a cast member. */
+export function attachCastImage(profileId: string, castId: string, imageId: string) {
+  return request<{ imageId: string }>(`/profiles/${profileId}/cast/${castId}/images/existing`, {
+    method: "POST",
+    body: JSON.stringify({ imageId }),
+  }).then((r) => r.imageId);
+}

@@ -1,0 +1,364 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { App, Button, Select, Space, Tag, Typography } from "antd";
+import { ZoomableImage } from "@/components/ZoomableImage";
+import { createKeyframe, getKeyframe, imageSrc, listCast, updateShot } from "@/lib/api";
+import { formatUsd } from "@/lib/format";
+import {
+  countPictures,
+  isChained,
+  needsEnd,
+  pickCastIds,
+  planPictures,
+  slotKey,
+  type PlanShot,
+  type SlotInfo,
+  type SlotKind,
+} from "@/lib/workflowPictures";
+import type { Shot, ShotInput } from "@/lib/types";
+import { refreshCredits } from "../../../../CreditsBadge";
+import FlowStep, { type StepStatus } from "./FlowStep";
+import type { WfCtx } from "./useWorkflow";
+
+const POLL_MS = 3000;
+
+const planShot = (s: Shot): PlanShot => ({
+  id: s.id,
+  picturePrompt: s.picturePrompt,
+  endPicturePrompt: s.endPicturePrompt,
+  imageId: s.imageId,
+  endImageId: s.endImageId,
+  hasImageUrl: s.imageUrl !== "",
+});
+
+/** A shot's whole plan as the server wants it, with the stored pictures given. */
+function shotInput(s: Shot, imageId: string, endImageId: string): ShotInput {
+  return {
+    prompt: s.prompt,
+    picturePrompt: s.picturePrompt,
+    endPicturePrompt: s.endPicturePrompt,
+    promptTh: s.promptTh,
+    picturePromptTh: s.picturePromptTh,
+    endPicturePromptTh: s.endPicturePromptTh,
+    narrationTh: s.narrationTh,
+    seconds: s.seconds,
+    imageUrl: s.imageUrl,
+    imageId,
+    endImageId,
+  };
+}
+
+/**
+ * Step: the pictures of every shot. When the owner confirms the price, this makes the starting
+ * picture of each shot and, for the shots the draft chains into the next one, the end picture,
+ * in the order they can be made (an end picture needs its starting picture; a chained shot
+ * starts from the end picture before it, at no cost). Every picture is made with the scene's
+ * picture and the cast as references. It works while this page is open: a timer asks for
+ * what is ready, assigns finished pictures to their shots and makes the next requests.
+ */
+export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: StepStatus }) {
+  const { message, modal } = App.useApp();
+  const { state, patch } = ctx;
+  const approved = state.pictures?.approved ?? false;
+  const slots = useMemo(() => state.pictures?.slots ?? {}, [state.pictures?.slots]);
+
+  // The newest data for the timer, which outlives a render.
+  const ctxRef = useRef(ctx);
+  useEffect(() => {
+    ctxRef.current = ctx;
+  });
+  const [infos, setInfos] = useState<Record<string, SlotInfo>>({});
+  const [working, setWorking] = useState(false);
+  const busy = useRef(false);
+
+  const planShots = ctx.shots.map(planShot);
+  const plan = planPictures(planShots, infos);
+  const toMake = countPictures(planShots);
+  const allDone = ctx.shots.length > 0 && plan.done;
+
+  function setModel(model: string) {
+    patch((s) => ({ ...s, pictureModel: model }));
+  }
+
+  function confirmStart() {
+    const total = ctx.pricePerPicture * toMake;
+    modal.confirm({
+      title: `สร้างรูปของทุกช็อต (${toMake} รูป)?`,
+      content: (
+        <>
+          <p style={{ margin: "0 0 8px" }}>
+            {toMake} รูป × {formatUsd(ctx.pricePerPicture)} ≈ <strong>{formatUsd(total)}</strong> หักจากเครดิต fal.ai
+          </p>
+          <p style={{ margin: 0, fontSize: 13 }}>
+            นับเฉพาะรูปเริ่มต้นของช็อตที่ไม่ได้ต่อจากภาพจบก่อนหน้า และภาพจบของช็อตที่ร่างกำหนดไว้ ช็อตที่ต่อกันใช้ภาพจบของช็อตก่อนเป็นภาพเริ่มต้น
+            ไม่เสียเพิ่ม ระบบทำต่อเองทีละรอบขณะหน้านี้เปิดอยู่ และหยุดได้ตลอด
+          </p>
+        </>
+      ),
+      okText: `สร้างรูป (≈ ${formatUsd(total)})`,
+      cancelText: "ยกเลิก",
+      onOk: () => patch((s) => ({ ...s, pictures: { approved: true, slots: s.pictures?.slots ?? {} } })),
+    });
+  }
+
+  function pause() {
+    patch((s) => ({ ...s, pictures: { approved: false, slots: s.pictures?.slots ?? {} } }));
+  }
+
+  /** Asks for the slot again, after a failure: it costs a picture again, so it asks first. */
+  function confirmRetry(shotId: string, kind: SlotKind) {
+    modal.confirm({
+      title: "ลองสร้างรูปนี้อีกครั้ง?",
+      content: `ใช้ ${formatUsd(ctx.pricePerPicture)} ต่อรูป หักจากเครดิต fal.ai`,
+      okText: `ลองอีกครั้ง (≈ ${formatUsd(ctx.pricePerPicture)})`,
+      cancelText: "ยกเลิก",
+      onOk: () => {
+        patch((s) => {
+          const next = { ...(s.pictures?.slots ?? {}) };
+          delete next[slotKey(shotId, kind)];
+          return { ...s, pictures: { approved: true, slots: next } };
+        });
+        setInfos((cur) => {
+          const next = { ...cur };
+          delete next[slotKey(shotId, kind)];
+          return next;
+        });
+      },
+    });
+  }
+
+  // One round of work: look at the requests made, assign what is finished, ask for what is ready.
+  async function round() {
+    const c = ctxRef.current;
+    const shots = await c.reloadVideo();
+    const current = c.state.pictures?.slots ?? {};
+
+    // 1. Where each request stands.
+    const nextInfos: Record<string, SlotInfo> = {};
+    for (const [key, id] of Object.entries(current)) {
+      try {
+        const k = await getKeyframe(id);
+        nextInfos[key] = { status: k.status, imageId: k.status === "succeeded" ? (k.imageIds[0] ?? "") : "" };
+      } catch {
+        nextInfos[key] = { status: "failed", imageId: "" }; // the request is gone
+      }
+    }
+    setInfos(nextInfos);
+
+    // 2. What to do now.
+    const next = planPictures(shots.map(planShot), nextInfos);
+    if (next.actions.length === 0) return;
+    const byId = new Map(shots.map((s) => [s.id, s]));
+
+    // The cast and the scene picture that go into every starting picture.
+    const requests = next.actions.filter((a) => a.type === "request");
+    let castIds: string[] = [];
+    if (requests.length > 0) {
+      const list = await listCast(c.profile.id);
+      const sceneImage = c.state.scene?.imageId ?? "";
+      const budget = c.models.maxPictures - (sceneImage ? 1 : 0);
+      const preferred = c.state.cast?.done ? c.state.cast.castIds : null;
+      castIds = pickCastIds(
+        list.cast.map((m) => ({ id: m.id, role: m.role, pictureCount: m.imageIds.length })),
+        preferred,
+        budget,
+      );
+    }
+
+    for (const a of next.actions) {
+      const shot = byId.get(a.shotId);
+      if (!shot) continue;
+      if (a.type === "assign") {
+        const updated = await updateShot(
+          c.video.id,
+          shot.id,
+          a.kind === "start" ? shotInput(shot, a.imageId, shot.endImageId) : shotInput(shot, shot.imageId, a.imageId),
+        );
+        byId.set(updated.id, updated);
+      } else if (a.kind === "start") {
+        const scene = c.video.scene.trim();
+        const k = await createKeyframe({
+          profileId: c.profile.id,
+          prompt: scene ? `${scene} ${shot.picturePrompt}` : shot.picturePrompt,
+          model: c.model,
+          count: 1,
+          castIds,
+          sceneImageIds: c.state.scene?.imageId ? [c.state.scene.imageId] : [],
+          context: slotKey(shot.id, "start"),
+        });
+        remember(slotKey(shot.id, "start"), k.id);
+      } else {
+        // An end picture is made from the starting picture: only the pose changes.
+        const k = await createKeyframe({
+          profileId: c.profile.id,
+          prompt: shot.endPicturePrompt,
+          model: c.model,
+          count: 1,
+          castIds: [],
+          sceneImageIds: [shot.imageId],
+          sameCamera: true,
+          context: slotKey(shot.id, "end"),
+        });
+        remember(slotKey(shot.id, "end"), k.id);
+      }
+    }
+    refreshCredits();
+    await c.reloadVideo();
+  }
+
+  function remember(key: string, keyframeId: string) {
+    patch((s) => ({
+      ...s,
+      pictures: { approved: s.pictures?.approved ?? true, slots: { ...(s.pictures?.slots ?? {}), [key]: keyframeId } },
+    }));
+    // The timer's next round reads the state through ctxRef, which updates on render.
+    setInfos((cur) => ({ ...cur, [key]: { status: "pending", imageId: "" } }));
+  }
+
+  // Everything is made: the approval is used up. (If shots are changed later, asking again is a new price.)
+  useEffect(() => {
+    if (allDone && approved) pause();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allDone, approved]);
+
+  // The timer: while the owner has approved, and until everything is made.
+  useEffect(() => {
+    if (!approved || allDone) return;
+    const run = async () => {
+      if (busy.current) return;
+      busy.current = true;
+      setWorking(true);
+      try {
+        await round();
+      } catch (err) {
+        // A refusal (the daily limit, a bad request) stops the work; nothing is retried by itself.
+        message.error(err instanceof Error ? err.message : "The pictures could not be made.");
+        pause();
+      } finally {
+        busy.current = false;
+        setWorking(false);
+      }
+    };
+    void run();
+    const iv = setInterval(() => void run(), POLL_MS);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [approved, allDone]);
+
+  const stateOf = (shot: Shot, kind: SlotKind): { label: string; tone: "done" | "work" | "wait" | "fail" | "none" } => {
+    const has = kind === "start" ? shot.imageId !== "" || shot.imageUrl !== "" : shot.endImageId !== "";
+    if (has) return { label: "เสร็จ", tone: "done" };
+    const i = ctx.shots.findIndex((s) => s.id === shot.id);
+    if (kind === "start" && isChained(planShots, i)) return { label: "ใช้ภาพจบของช็อตก่อน", tone: "wait" };
+    const info = infos[slotKey(shot.id, kind)];
+    if (info?.status === "pending") return { label: "กำลังสร้าง…", tone: "work" };
+    if (info?.status === "failed") return { label: "ไม่สำเร็จ", tone: "fail" };
+    return { label: approved ? "รอคิว" : "ยังไม่เริ่ม", tone: "none" };
+  };
+
+  return (
+    <FlowStep
+      n={4}
+      title="รูปของแต่ละช็อต · Shot pictures"
+      subtitle="สร้างรูปเริ่มต้นและรูปจบตามร่าง โดยใช้รูปฉากและตัวละครเป็นต้นแบบ"
+      status={status}
+      extra={
+        <Space wrap>
+          <Select
+            aria-label="Picture model"
+            size="small"
+            value={ctx.model}
+            onChange={setModel}
+            disabled={approved}
+            style={{ minWidth: 220 }}
+            options={ctx.models.models.map((m) => ({ value: m.key, label: `${m.label} — ${formatUsd(m.priceUsd)} per picture` }))}
+          />
+        </Space>
+      }
+    >
+      <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))" }}>
+        {ctx.shots.map((shot) => (
+          <div key={shot.id} style={{ border: "1px solid var(--acmp-rule)", borderRadius: 12, padding: 10, background: "var(--acmp-inset)" }}>
+            <Typography.Text strong>Shot {shot.position}</Typography.Text>
+            <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+              <Slot ctxShots={ctx.shots} shot={shot} kind="start" state={stateOf(shot, "start")} onRetry={confirmRetry} />
+              {needsEnd(planShots, ctx.shots.indexOf(shot)) && (
+                <Slot ctxShots={ctx.shots} shot={shot} kind="end" state={stateOf(shot, "end")} onRetry={confirmRetry} />
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <Space wrap style={{ marginTop: 16 }}>
+        {!approved && !allDone && (
+          <Button type="primary" disabled={status === "todo" || toMake === 0} onClick={confirmStart}>
+            สร้างรูปทุกช็อต ({toMake} รูป ≈ {formatUsd(ctx.pricePerPicture * toMake)})
+          </Button>
+        )}
+        {approved && !allDone && (
+          <>
+            <Button onClick={pause}>หยุดชั่วคราว</Button>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {working ? "กำลังทำงาน… " : ""}
+              กำลังสร้าง {Object.values(infos).filter((i) => i.status === "pending").length} รูป · ปล่อยหน้านี้ไว้เปิดอยู่
+            </Typography.Text>
+          </>
+        )}
+        {allDone && <Tag color="green">รูปครบทุกช็อตแล้ว</Tag>}
+        {plan.failed.length > 0 && <Tag color="red">{plan.failed.length} รูปไม่สำเร็จ ลองใหม่ที่ช็อตนั้น</Tag>}
+      </Space>
+    </FlowStep>
+  );
+}
+
+function Slot({
+  shot,
+  kind,
+  state,
+  ctxShots,
+  onRetry,
+}: {
+  shot: Shot;
+  kind: SlotKind;
+  state: { label: string; tone: "done" | "work" | "wait" | "fail" | "none" };
+  ctxShots: Shot[];
+  onRetry: (shotId: string, kind: SlotKind) => void;
+}) {
+  void ctxShots;
+  const id = kind === "start" ? shot.imageId : shot.endImageId;
+  return (
+    <div style={{ width: 82 }}>
+      <Typography.Text type="secondary" style={{ fontSize: 11, display: "block" }}>
+        {kind === "start" ? "เริ่มต้น" : "จบ"}
+      </Typography.Text>
+      {id ? (
+        <ZoomableImage src={imageSrc(id)} alt={`${kind} picture of shot ${shot.position}`} width={82} height={146} />
+      ) : (
+        <div
+          style={{
+            width: 82,
+            height: 146,
+            border: "1px dashed var(--acmp-dashed)",
+            borderRadius: 10,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            textAlign: "center",
+            padding: 4,
+          }}
+        >
+          <Typography.Text type={state.tone === "fail" ? "danger" : state.tone === "work" ? "warning" : "secondary"} style={{ fontSize: 11 }}>
+            {state.label}
+          </Typography.Text>
+        </div>
+      )}
+      {state.tone === "fail" && (
+        <Button size="small" type="link" style={{ padding: 0, fontSize: 11 }} onClick={() => onRetry(shot.id, kind)}>
+          ลองอีกครั้ง
+        </Button>
+      )}
+    </div>
+  );
+}
