@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Alert, App, Button, Empty, Flex, Form, Input, Modal, Popconfirm, Space, Table } from "antd";
+import { Alert, App, Button, Card, Col, Empty, Flex, Form, Input, Modal, Popconfirm, Row, Segmented, Space, Table, Typography } from "antd";
 import type { TableColumnsType } from "antd";
+import PortraitCover from "@/components/PortraitCover";
 import Stripe from "@/components/Stripe";
 import { ApiError, createVideo, deleteVideo, imageSrc, listVideos } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -12,6 +13,10 @@ import type { ProviderKey, Video } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
 import DraftModal from "./DraftModal";
 import VideoEditor from "./VideoEditor";
+
+// The layout is remembered in this browser (like the Profiles page); Cards by default.
+const VIEW_KEY = "acmp.videos.view";
+type View = "list" | "cards";
 
 /**
  * A profile's videos: each an ordered list of shots with its own prompts,
@@ -45,6 +50,24 @@ export default function VideosSection({
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [view, setViewState] = useState<View>("cards");
+  // Read the remembered layout after mount (the first render must match the server's).
+  useEffect(() => {
+    try {
+      const v = window.localStorage.getItem(VIEW_KEY);
+      if (v === "list" || v === "cards") setViewState(v);
+    } catch {
+      /* no storage: keep the default */
+    }
+  }, []);
+  const setView = (v: View) => {
+    setViewState(v);
+    try {
+      window.localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* the choice just is not remembered */
+    }
+  };
 
   // Reloads the list whenever it is shown again (it comes back from an open video).
   useEffect(() => {
@@ -199,32 +222,82 @@ export default function VideosSection({
         />
       )}
 
-      <Flex justify="end" gap={8}>
+      <Flex justify="space-between" align="center" gap={8} wrap>
+        <Segmented<View>
+          aria-label="Layout"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "list", label: "List" },
+            { value: "cards", label: "Cards" },
+          ]}
+        />
+        <Flex gap={8}>
         <Button disabled={provider !== "fal"} onClick={() => setDrafting(true)}>
           Draft with AI
         </Button>
         <Button disabled={provider !== "fal"} onClick={() => setCreating(true)}>
           New video
         </Button>
+        </Flex>
       </Flex>
 
-      <Table<Video>
-        rowKey="id"
-        columns={columns}
-        dataSource={videos}
-        loading={loading}
-        pagination={false}
-        style={{ marginTop: 12 }}
-        scroll={{ x: "max-content" }}
-        locale={{
-          emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="No videos yet. A video is a list of shots, each with its own prompt, length and starting picture."
-            />
-          ),
-        }}
-      />
+      {view === "list" || (!loading && videos.length === 0) ? (
+        <Table<Video>
+          rowKey="id"
+          columns={columns}
+          dataSource={videos}
+          loading={loading}
+          pagination={false}
+          style={{ marginTop: 12 }}
+          scroll={{ x: "max-content" }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="No videos yet. A video is a list of shots, each with its own prompt, length and starting picture."
+              />
+            ),
+          }}
+        />
+      ) : (
+        <Row gutter={[16, 16]} style={{ marginTop: 12 }}>
+          {videos.map((v) => (
+            <Col key={v.id} xs={24} sm={12} lg={8} xl={6}>
+              <Card
+                hoverable
+                onClick={() => open(v.id)}
+                cover={<PortraitCover id={profileId} imageId={v.thumbImageId} />}
+                styles={{ body: { padding: 16 } }}
+                style={{ height: "100%", overflow: "hidden" }}
+              >
+                <Typography.Text strong style={{ fontSize: 17, display: "block", overflowWrap: "anywhere" }}>
+                  {v.title}
+                </Typography.Text>
+                <Typography.Text type="secondary" style={{ display: "block", fontSize: 13, marginTop: 4 }}>
+                  {v.shotCount} shot{v.shotCount === 1 ? "" : "s"} · {v.totalSeconds} s · {formatDateTime(v.createdAt)}
+                </Typography.Text>
+                <Space style={{ marginTop: 12 }} onClick={(e) => e.stopPropagation()}>
+                  <Button size="small" onClick={() => open(v.id)}>
+                    Open
+                  </Button>
+                  <Popconfirm
+                    title="Delete this video?"
+                    description="Its shots are deleted. Clips already made stay in the Generations tab."
+                    okText="Delete"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => remove(v.id)}
+                  >
+                    <Button size="small" danger>
+                      Delete
+                    </Button>
+                  </Popconfirm>
+                </Space>
+              </Card>
+            </Col>
+          ))}
+        </Row>
+      )}
 
       <DraftModal
         open={drafting}

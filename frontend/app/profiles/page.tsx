@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { App, Button, Card, Col, Modal, Row, Segmented, Select, Spin, Typography } from "antd";
+import PortraitCover from "@/components/PortraitCover";
 import Stripe from "@/components/Stripe";
 import Tally from "@/components/Tally";
 import { createProfile, imageSrc, listProfiles } from "@/lib/api";
@@ -64,32 +65,6 @@ function Rendering({ profileId, count }: { profileId: string; count: number }) {
     >
       <Tally status="pending" label={`${count} rendering`} />
     </Link>
-  );
-}
-
-/** The cover of a profile card is PORTRAIT, 3:4: tall enough to show most of a shot's picture
- *  (9:16, which would make the card too thin) and the person in it. With a cover picture it
- *  shows the picture and, under it, a band of the profile's tape stripe; without one the
- *  stripe fills the cover. */
-const COVER_ASPECT = "3 / 4";
-
-function Cover({ id, imageId }: { id: string; imageId: string }) {
-  if (!imageId) {
-    return (
-      <div style={{ aspectRatio: COVER_ASPECT, overflow: "hidden" }}>
-        <Stripe color={tapeColor(id)} size={14} style={{ width: "100%", height: "100%" }} />
-      </div>
-    );
-  }
-  return (
-    <div>
-      <div style={{ aspectRatio: COVER_ASPECT, overflow: "hidden" }}>
-        {/* The API serves it with the session cookie and it is the owner's own picture of unknown size, so next/image cannot optimize it. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={imageSrc(imageId)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 25%", display: "block" }} />
-      </div>
-      <Stripe color={tapeColor(id)} size={8} style={{ width: "100%", height: 10 }} />
-    </div>
   );
 }
 
@@ -274,7 +249,7 @@ export default function ProfilesPage() {
                     <Card
                       hoverable
                       onClick={open(p.id)}
-                      cover={<Cover id={p.id} imageId={p.coverImageId || p.autoCoverImageId} />}
+                      cover={<PortraitCover id={p.id} imageId={p.coverImageId || p.autoCoverImageId} />}
                       styles={{ body: { padding: 16 } }}
                       style={{ height: "100%", overflow: "hidden" }}
                     >

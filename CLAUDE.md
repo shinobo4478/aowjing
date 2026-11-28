@@ -794,6 +794,9 @@ scale) sat in every shot and fixing it meant editing every shot. Now:
   of **shot 1's starting picture** per video (`GET /videos?profileId=` returns `thumbImageId`, a subquery on shot position 1); a video
   whose shot 1 has no stored picture (nothing yet, or only a pasted link) shows a piece of the profile's own stripe instead.
   Verified on the dev stack with a throwaway empty video (deleted).
+- **The Videos list has a List / Cards switch** like Profiles (Cards by default, remembered in `localStorage` `acmp.videos.view`): the same
+  portrait 3:4 cover (`components/PortraitCover.tsx`, shared with the Profiles page) with shot 1's picture or the stripe, title, shots ·
+  seconds · date, Open / Delete.
 - **Product thumbnails:** the Products table shows the product's first picture (56 px, click to enlarge; a dashed box when it has
   none); `GET /products` returns `thumbImageId`; the list reloads when the pictures dialog closes so a new first picture appears.
 - Existing DBs need `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS cover_image_id uuid REFERENCES images (id) ON DELETE SET NULL;`
