@@ -22,6 +22,8 @@ Editor/export → "Shot card sections…", "Play the whole video and hand the cl
 ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new database from `db/schema.sql` has them all.
 
 **Open items (the one list):**
+- *To review (open PR, deliberately NOT merged): the Workflow* (see its section): try it on a realistic profile with real money (the app asks at
+  every paid step): is the proposed cast sensible, do the cast and scene pictures keep the shots consistent, what does one whole run cost.
 - *Owner to try, with real money, the app asks first:* a real Explainer draft (Thai-only narration, starts with a Thai word, within the
   budget) with source material; "ให้ AI แก้ช็อตนี้" on a bad shot (e.g. shot 3 of "ลดน้ำหนักแต่น้ำหนักขึ้น"); "ตรวจด้วย AI" on a real draft
   (does it find real problems or invent them?); a real voice-over, to measure real seconds against the 11 characters/second guess
@@ -1107,6 +1109,47 @@ Frontend only, no API or schema change.
 - **Verified on screen** (2 real shots with voice-overs): the dialog plays shot 1 with its voice, moves to shot 2 by itself, ends
   paused; the plan text is right. **Not verified:** Safari/iOS autoplay rules, and the gap between shots on a slow connection.
   **Not built:** captions (SRT) from the narration, a single JOINED video file (joining needs ffmpeg: ask first).
+
+## Workflow: idea → draft → cast → scene → shot pictures → (owner presses) clips (built 2026-11-29, realistic profiles first)
+
+A semi-manual pipeline around a draft, meant to be automated later. **Only fal profiles with the realistic style** can start one (the API
+refuses others). Not merged on purpose: the owner wanted to look at it first.
+- **Start:** Videos tab → "New workflow" (realistic profiles only): an idea / topic / synopsis, format (general or film), shots, seconds →
+  confirm (a few cents of AI writing) → `POST /videos/draft` (an ordinary video) then `POST /workflows {profileId, videoId, idea}` → the
+  page `/profiles/{id}/workflow/{wid}`. Videos made by a workflow show a "Workflow" button in the list and cards.
+- **The page** is five numbered steps; the first unfinished one is **current** and its frame has a light running round it
+  (`.acmp-flow-step.is-current`, a conic gradient animated with `@property`; steady for `prefers-reduced-motion`). Each paid step asks
+  with the price first; nothing runs unless pressed. Everything is saved on the server, so the page can be left and reopened.
+  1. **Idea & draft** (done at creation).
+  2. **Caster:** `POST /workflows/{id}/propose-cast` (LLM, `scriptwriter/proposals.go`) proposes 1–4 subjects (hero / costar / prop / place,
+     name, an English note, an English picture prompt + Thai) that the story needs and the profile does not already have; "make pictures" =
+     2 candidates per member via `POST /keyframes` (context `wf:<wid>:cast:<i>`); the owner ticks members and picks one candidate each;
+     "add to cast" creates the members on the profile and attaches the chosen picture
+     (`POST /profiles/{id}/cast/{castId}/images/existing`, a picture that is already stored); or skip (the profile's own cast is used).
+  3. **Scene:** options = the draft's own scene + (optionally) 2 AI-proposed places (`propose-scenes`); 1 picture each (context
+     `wf:<wid>:scene:<i>`, the place only); the owner picks one: its text becomes the video's scene (`PUT /videos/{id}/scene`) and its
+     picture is kept as the reference of the same place for every shot.
+  4. **Shot pictures:** after the price is confirmed, the page works while it is open (a 3 s timer, `PicturesStep.tsx`): each round
+     reads the requests, assigns finished pictures to their shots (`PATCH` shot) and asks for what is ready. The order is the pure planner
+     `lib/workflowPictures.ts` (smoke test `scripts/workflowPictures.smoke.mjs`): a starting picture per shot made from scene text + shot prompt
+     with the scene picture and the cast as references; a shot the draft **chains** (the previous shot has an end prompt) starts from that end
+     picture and costs nothing; an end picture is made from its shot's starting picture (`sameCamera`); a failed request is never retried by
+     itself (a retry asks again). Requests use contexts `shot:<id>:start|end`, so the per-shot picture dialog shows them too. The approval is
+     used up when everything is made or on "pause"; a refusal (the daily limit) pauses it.
+  5. **Generate all shots:** the end of the workflow, **waits for the owner**: after the clip price it marks every shot that has a prompt and a
+     starting picture OK and queues one attempt each (`POST /videos/{id}/generate`); progress is followed in the video itself.
+- **Storage:** table `workflows` (profile, video (UNIQUE, SET NULL), idea, `state jsonb`); the server only stores the state (≤ 64 KB, an
+  object) and does the LLM proposals; the screen is the state machine (`WorkflowState` in `lib/types.ts`). `keyframes.context` also allows
+  `wf:<uuid>:cast|scene:<n>` and the orphan sweep drops those of a deleted workflow. Deleting a workflow keeps its video and pictures.
+- Existing DBs need `CREATE TABLE workflows …` and its index (see `db/schema.sql`), and the api restarted.
+- **Verified** only with the fake model and fake image generator (nothing spent): the whole path on a throwaway realistic profile (draft, cast
+  proposed, pictures made and chosen, members added with their pictures, scene options and pictures, a scene chosen and saved on the video, five
+  shot pictures with shot 2 starting from shot 1's end picture, the clips queued); unit tests for the proposals' parsing and the planner.
+  The test profile was deleted (nothing left in the DB). **Not verified with real models:** the quality of the proposals (does the cast fit the
+  story, do the reference pictures look like one person across shots), whether the scene picture and cast references keep the shots consistent,
+  the real prices, and the timer on a slow connection. Known limits: the picture step only advances while its page is open (moving it into the
+  worker is the step to full automation); the scene and cast pictures are made without an end-to-end review step; a shot that starts from a pasted
+  link gets no end picture; non-realistic styles and product videos are not wired.
 
 ## Explicitly OUT of scope (still not built)
 
