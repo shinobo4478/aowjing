@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Alert, Button, Form, Input, Select, Switch } from "antd";
 import { ApiError } from "@/lib/api";
+import CoverField, { NO_COVER_CHANGE, type CoverChange } from "./CoverField";
 import NarratorField from "./NarratorField";
 import {
   DEFAULT_VIDEO_MODEL,
@@ -15,8 +16,12 @@ import {
 
 interface Props {
   initial?: ProfileInput;
+  /** The stored cover picture of the profile being edited ("" or left out = none). */
+  coverImageId?: string;
   submitLabel: string;
-  onSubmit: (input: ProfileInput) => Promise<void>;
+  /** `cover` is what the owner did with the cover picture: the caller applies it after
+   *  the profile is saved (it is a separate call). */
+  onSubmit: (input: ProfileInput, cover: CoverChange) => Promise<void>;
 }
 
 const EMPTY: ProfileInput = {
@@ -31,8 +36,9 @@ const EMPTY: ProfileInput = {
   narratorVoice: "",
 };
 
-export default function ProfileForm({ initial, submitLabel, onSubmit }: Props) {
+export default function ProfileForm({ initial, coverImageId = "", submitLabel, onSubmit }: Props) {
   const [form] = Form.useForm<ProfileInput>();
+  const [cover, setCover] = useState<CoverChange>(NO_COVER_CHANGE);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -53,7 +59,7 @@ export default function ProfileForm({ initial, submitLabel, onSubmit }: Props) {
         videoAudio: !!form.getFieldValue("videoAudio"),
         lookNotes: String(form.getFieldValue("lookNotes") ?? "").trim(),
         narratorVoice: String(form.getFieldValue("narratorVoice") ?? "").trim(),
-      });
+      }, cover);
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors) {
         form.setFields(
@@ -117,6 +123,8 @@ export default function ProfileForm({ initial, submitLabel, onSubmit }: Props) {
           placeholder="Tone, audience, pacing, do/don't…"
         />
       </Form.Item>
+
+      <CoverField coverImageId={coverImageId} onChange={setCover} />
 
       <Form.Item
         label="Generator"

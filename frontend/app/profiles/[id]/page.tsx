@@ -17,6 +17,7 @@ import {
 import { deleteProfile, getProfile, updateProfile } from "@/lib/api";
 import type { Profile } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
+import { applyCover, coverErrorMessage } from "../CoverField";
 import ProfileForm from "../ProfileForm";
 import ChannelsSection from "./ChannelsSection";
 import GenerationsSection from "./GenerationsSection";
@@ -196,9 +197,17 @@ export default function ProfileDetailPage({
             lookNotes: profile.lookNotes,
             narratorVoice: profile.narratorVoice,
           }}
+          coverImageId={profile.coverImageId}
           submitLabel="Save changes"
-          onSubmit={async (input) => {
-            setProfile(await updateProfile(id, input));
+          onSubmit={async (input, cover) => {
+            const saved = await updateProfile(id, input);
+            setProfile(saved);
+            try {
+              setProfile(await applyCover(id, saved, cover));
+            } catch (err) {
+              // The profile itself is saved; the dialog stays open to say the cover was not.
+              throw new Error(`Profile saved, but the cover was not changed: ${coverErrorMessage(err)}`);
+            }
             setEditing(false);
             message.success("Profile updated.");
           }}

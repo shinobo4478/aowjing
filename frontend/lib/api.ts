@@ -125,6 +125,23 @@ export function updateProfile(id: string, input: ProfileInput) {
   }).then((r) => r.profile);
 }
 
+/** Sets the profile's cover picture (JPG or PNG, up to 4 MB, at least 300 px a side).
+ *  Returns the profile; the old cover picture is deleted by the server. */
+export function setProfileCover(id: string, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  return request<{ profile: Profile }>(`/profiles/${id}/cover`, {
+    method: "PUT",
+    body: form,
+    headers: {},
+  }).then((r) => r.profile);
+}
+
+/** Removes the profile's cover picture. */
+export function removeProfileCover(id: string) {
+  return request<{ profile: Profile }>(`/profiles/${id}/cover`, { method: "DELETE" }).then((r) => r.profile);
+}
+
 export function deleteProfile(id: string) {
   return request<void>(`/profiles/${id}`, { method: "DELETE" });
 }

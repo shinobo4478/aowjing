@@ -17,9 +17,11 @@ import type { TableColumnsType } from "antd";
 import {
   createProduct,
   deleteProduct,
+  imageSrc,
   listProducts,
   updateProduct,
 } from "@/lib/api";
+import { ZoomableImage } from "@/components/ZoomableImage";
 import { formatDate } from "@/lib/format";
 import { INK, STATUS } from "@/lib/tape";
 import type { ProductWithUse } from "@/lib/types";
@@ -72,7 +74,23 @@ export default function ProductsPage() {
       title: "Product",
       dataIndex: "name",
       render: (name: string, row) => (
-        <div style={{ minWidth: 200 }}>
+        <div style={{ display: "flex", gap: 12, alignItems: "flex-start", minWidth: 200 }}>
+          {/* The first picture of the product, click to enlarge; a dashed box when it has none. */}
+          {row.thumbImageId ? (
+            <ZoomableImage
+              src={imageSrc(row.thumbImageId)}
+              alt={`Picture of ${name}`}
+              width={56}
+              height={56}
+              style={{ objectFit: "contain", background: "var(--acmp-inset)", border: "1px solid var(--acmp-rule)", borderRadius: 8 }}
+            />
+          ) : (
+            <div
+              aria-label="No picture yet"
+              style={{ flex: "0 0 56px", width: 56, height: 56, border: "1px dashed var(--acmp-dashed)", borderRadius: 8 }}
+            />
+          )}
+          <div style={{ minWidth: 0 }}>
           <a href={row.shopeeUrl} target="_blank" rel="noreferrer">
             {name}
           </a>
@@ -88,6 +106,7 @@ export default function ProductsPage() {
               </Typography.Text>
             </div>
           )}
+          </div>
         </div>
       ),
     },
@@ -237,8 +256,9 @@ export default function ProductsPage() {
         product={picturesFor}
         onClose={(id, count) => {
           setPicturesFor(null);
-          // Update the count in the list without reloading it.
+          // Show the new count at once, then reload so the thumbnail (the first picture) is current.
           setProducts((ps) => ps.map((p) => (p.id === id ? { ...p, pictureCount: count } : p)));
+          void load(query);
         }}
       />
 

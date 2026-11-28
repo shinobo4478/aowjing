@@ -161,7 +161,7 @@ body {
 }
 .acmp-roster-row {
   display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) 11rem 7.5rem;
+  grid-template-columns: 12px 112px minmax(0, 1fr) 11rem 7.5rem;
   align-items: center;
   column-gap: 28px;
   padding-right: 24px;
@@ -179,6 +179,22 @@ body {
 }
 .acmp-roster-row > .acmp-stripe {
   align-self: stretch;
+}
+/* The profile's cover, beside the colour stripe: its picture, or (no cover yet) a small
+   piece of the stripe so the rows still line up. */
+.acmp-roster-cover {
+  width: 112px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 12px 0;
+}
+.acmp-roster-cover > img,
+.acmp-roster-cover > .acmp-stripe {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
 }
 .acmp-roster-main {
   padding: 16px 0;
@@ -213,7 +229,13 @@ body {
     padding-right: 16px;
   }
   .acmp-roster-row > .acmp-stripe {
-    grid-row: 1 / span 3;
+    grid-row: 1 / span 4;
+  }
+  .acmp-roster-cover {
+    grid-column: 2;
+    width: 100%;
+    height: 120px;
+    margin: 14px 0 0;
   }
   .acmp-roster-name {
     font-size: 22px;

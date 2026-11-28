@@ -747,8 +747,8 @@ against the source by eye) and what a long source adds to the cost (input tokens
 - **Profiles page:** a List / Cards switch and a sort (Recently updated, Newest first, Name A–Z, Rendering first), both
   remembered in the browser (`localStorage` `acmp.profiles.view` / `.sort`). A profile with clips rendering shows a pulsing
   "N rendering" tag that links to its Generations tab (from the shared poll `app/useRunning.ts`; picture requests are not
-  counted). The card has a cover for the profile's picture: profiles have no picture yet, so it shows the tape stripe;
-  `Cover` in `app/profiles/page.tsx` already takes an `imageUrl` (upload + a `profiles` column are still to do).
+  counted). The card has a cover: the profile's cover picture with the tape stripe under it, or the stripe alone (see "Profile cover
+  pictures and product thumbnails"). The default layout is **Cards** (a remembered choice wins; the key is only set once the owner toggles).
   A profile's tabs are now Generations, Videos, Prompt templates, Look, Channels, and Generations is the default.
 - No schema change for any of this.
 
@@ -772,6 +772,24 @@ scale) sat in every shot and fixing it meant editing every shot. Now:
   and the api restarted. **Verified:** unit tests (parser, revise prompt, Thai-scene refusal) and, on the fake model, a draft whose
   scene shows in the Scene box while the shots' picture prompts hold no scene, and a picture confirm that shows scene + shot prompt.
   Not tried on a real model. The reviewer ("ตรวจด้วย AI") is told the scene apart and reports a stray object in it as a `scene` finding.
+
+## Profile cover pictures and product thumbnails (built 2026-11-29)
+
+- **Profile cover:** `profiles.cover_image_id` (a stored picture, `ON DELETE SET NULL`; the `ALTER` sits after the `images` table in
+  `schema.sql` because profiles comes first). `PUT /profiles/{id}/cover` (multipart `file`; JPG/PNG, ≤ 4 MB, the usual 300 px /
+  ratio 0.4–2.5 checks) and `DELETE /profiles/{id}/cover` (`profiles/cover.go`); the profile DTO has `coverImageId`. The old cover
+  is deleted when replaced or removed, and with the profile, only if nothing else uses it (`DeleteImageIfUnused` and
+  `ListProfileImageIDs` know about covers). Set it in the profile form (`CoverField.tsx`, both New and Edit): a picked file is
+  previewed and sent when the form is saved, after the profile itself (a failed cover leaves the profile saved and says so).
+- **Where it shows:** Cards: the picture with a band of the profile's stripe under it (no cover: the stripe alone, as before).
+  List: the left spine stripe stays and each row gets a 112×72 cover tile (the picture, or a small piece of the stripe so rows line up);
+  on a phone the tile sits above the name.
+- **Product thumbnails:** the Products table shows the product's first picture (56 px, click to enlarge; a dashed box when it has
+  none); `GET /products` returns `thumbImageId`; the list reloads when the pictures dialog closes so a new first picture appears.
+- Existing DBs need `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS cover_image_id uuid REFERENCES images (id) ON DELETE SET NULL;`
+  and the api restarted. **Verified** against the dev stack: create with a cover, replace (old picture 404), remove, a 100 px picture
+  refused (422 with the reason), deleting the profile removes the cover picture; the cards, list (desktop and phone) and the product
+  thumbnail on screen. Test profile deleted.
 
 ## Dashboard (built 2026-11-27)
 
