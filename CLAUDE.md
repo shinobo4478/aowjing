@@ -3,6 +3,56 @@
 Personal-use content management system for creating and distributing AI-generated
 video content across multiple channels/profiles and social platforms. Deployed to cloud.
 
+## Current state & how we work (read this first; updated 2026-11-29)
+
+**What exists:** profiles with a video style (3d / 2d / realistic), a cast and product pictures; a Videos tab where a video is an
+ordered list of shots, each with a Thai/English prompt pair, a starting and an end picture, a Thai narration, a voice-over, a
+length, and clips made on fal (Kling / Veo); "Draft with AI" (general / product / film / explainer, optionally from the owner's
+source material), "ให้ AI แก้ช็อตนี้", "ตรวจด้วย AI", the scene kept once on the video, pictures kept when a dialog closes,
+play-the-whole-video, and one-click zip export. Posting to YouTube, the Shopee catalog, the dashboard, the daily spending limit and
+the credit pill are done. Each feature has its own section below with what is VERIFIED and what is NOT (the "Not verified" lines are
+the real to-do for the owner: most were only tried with the fake model).
+
+**Where to look:** Draft / modes / prompts → "Realistic style and the Cast", "Prompt rules…", "Explainer draft", "2D drafts…",
+"Draft from the owner's source material", "The scene is kept once…", "ให้ AI แก้ช็อตนี้", "ตรวจด้วย AI". Voice → "The 2D style and Thai
+voice-over", "Thai voice samples", "Narration and the voice-over of a shot". Pictures → "Phase 4" items 4 and "Pictures made for a shot…".
+Editor/export → "Shot card sections…", "Play the whole video and hand the clips to the editor". Money → "Price check, daily limit…".
+
+**Dev database:** (the app runs every feature against it) every `ALTER TABLE` / `CREATE TABLE` named in the sections below has been applied to the owner's dev DB (the last
+ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new database from `db/schema.sql` has them all.
+
+**Open items (the one list):**
+- *Owner to try, with real money, the app asks first:* a real Explainer draft (Thai-only narration, starts with a Thai word, within the
+  budget) with source material; "ให้ AI แก้ช็อตนี้" on a bad shot (e.g. shot 3 of "ลดน้ำหนักแต่น้ำหนักขึ้น"); "ตรวจด้วย AI" on a real draft
+  (does it find real problems or invent them?); a real voice-over, to measure real seconds against the 11 characters/second guess
+  (`studio.SpeechCharsPerSecond` in Go and `SPEECH_CHARS_PER_SECOND` in `lib/narration.ts`: change BOTH); a real 2D clip (does Kling keep
+  the picture flat? about $1–3); Kling `elements` A/B (about $0.84).
+- *Decision:* the profile "Calorie Deficit" has **sound on** (Kling with audio ≈ 1.5× the price, audio only Chinese/English); a narrated
+  profile should normally have it off (profile form).
+- *Deadline:* ElevenLabs "Default" voices (Rachel, Sarah, Roger, Chris) expire **2026-12-31**; test an Infinity/library voice through the
+  custom voice field and keep the narrator a setting.
+- *Follow-up I owe:* the reviewer ("ตรวจด้วย AI") does not yet know the scene is kept apart (`ReviewRequest` has no scene; add it and a
+  `scene` finding kind for a stray object in the scene).
+- *Backlog, nobody asked yet:* pronunciation dictionary per profile and an ElevenLabs `stability` option (only if voices stay off);
+  captions (SRT; check whether fal has a speech-to-text endpoint first); LLM and voice costs are not in the daily limit or the dashboard;
+  YouTube statistics (Phase 2 item 4); Shopee Phase 3B (blocked on an Affiliate account); a single joined video file (needs ffmpeg: ask).
+- *Before go-live (owner postponed it):* clear the dev test rows (targeted, by id), rotate the leaked Google OAuth secret, login rate
+  limiting, DEPLOY.md is stale on "thumbnails in R2" (images are in Postgres).
+
+**How we work (the owner's standing rules):**
+- Reply to the owner in Thai; explain Go idioms in a line. Never ask for or paste secrets in chat (the owner enters keys in the app).
+- **Nothing that spends fal credits without the owner's yes.** To test a paid flow run the api (and worker) with `AI_FAKE_FAL=1`, then
+  restart them normally. Delete only your own TMP test rows, by id; keep the owner's dev data.
+- PRs target `main`, cut from fresh `origin/main`, small, never stacked (if a feature needs an unmerged PR, add commits to that PR).
+  Put a PR's new section of THIS file before a different heading than other open PRs use, and keep lines added to shared files (route
+  lists, import blocks, `VideoEditor.tsx`) apart from other open PRs', then test every merge order in a throwaway branch.
+- **The owner lets the assistant merge its own PRs (since 2026-11-29):** only when GitHub says MERGEABLE/CLEAN and `go test ./...` and
+  `tsc` pass; `gh pr merge <n> --merge`; never force or bypass; then sync main and tell the owner what merged and what needs them
+  (a DB `ALTER`, an api + worker restart). Ask before adding a dependency.
+- Restart BOTH api and worker after Go or schema changes. No Python on the owner's Windows machine; files are CRLF in the working tree
+  and LF in git (`sed -i 's/\r$//'` before multi-line edits); `sqlc generate` leaves CRLF-only noise on other generated files (commit only
+  what `git diff --stat` shows really changed). `local/integration` is a local-only branch (main + open PR branches) the dev app may run from.
+
 ## Stack
 
 - **Frontend**: Next.js (App Router), TypeScript
@@ -67,7 +117,7 @@ video content across multiple channels/profiles and social platforms. Deployed t
    (placeholder `MockGenerator`, replaced in Phase 2 item 1b)
 6. ✅ Next.js UI for all of the above (antd, Sukhumvit font)
 
-## Phase 2 scope (current focus — do not go beyond this list)
+## Phase 2 scope (history: items 1–3 done, 4 not started; the work since is in Phase 3/4 and the sections below)
 
 1. Generator system — ✅ **done**
    a. ✅ `Generator` interface
@@ -120,7 +170,7 @@ conversion stats. Also not built because nothing consumes it yet: a Facebook
 caption renderer (sits beside `internal/youtube/block.go` when Facebook is
 connected).
 
-## Phase 4 scope — Video studio (3 styles) — PROPOSED, awaiting owner approval
+## Phase 4 scope — Video studio (3 styles) — approved and largely built (items below; later sections hold the newer work)
 
 How a clip actually gets made. A **separate module** (`internal/studio`), not
 tied to Shopee: each Profile picks a **video style** — `3d` (Pixar-like),
@@ -1028,12 +1078,12 @@ Frontend only, no API or schema change.
   paused; the plan text is right. **Not verified:** Safari/iOS autoplay rules, and the gap between shots on a slow connection.
   **Not built:** captions (SRT) from the narration, a single JOINED video file (joining needs ffmpeg: ask first).
 
-## Explicitly OUT of scope for Phase 2 (do not build yet)
+## Explicitly OUT of scope (still not built)
 
 - TikTok / Instagram integration — after YouTube is solid
-- AI-automated prompt suggestions (auto-picking which provider/prompt to run
+- AI-automated prompt suggestions that act on their own (auto-picking which provider/prompt to run
   — item 1e only stores the *setting*, it does not trigger anything
-  automatically yet)
+  automatically yet). **The script helper is the owner-approved exception** (2026-11-27): Draft, rewrite one shot and the reviewer only suggest, the owner decides, nothing is saved or spent without a click)
 - Multi-language pipeline
 
 ## Conventions
