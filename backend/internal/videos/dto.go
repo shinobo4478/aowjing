@@ -15,10 +15,13 @@ type videoDTO struct {
 	TotalSeconds int    `json:"totalSeconds"`
 	// Scene (English) and SceneTh: the place every shot happens in, put in front of the
 	// picture prompt of each shot when its picture is made. "" on older videos.
-	Scene     string `json:"scene"`
-	SceneTh   string `json:"sceneTh"`
-	CreatedAt string `json:"createdAt"`
-	UpdatedAt string `json:"updatedAt"`
+	Scene   string `json:"scene"`
+	SceneTh string `json:"sceneTh"`
+	// ThumbImageID is the starting picture of shot 1 (GET /images/{id}), "" when it has none
+	// (or only a pasted link). Filled in the list only.
+	ThumbImageID string `json:"thumbImageId"`
+	CreatedAt    string `json:"createdAt"`
+	UpdatedAt    string `json:"updatedAt"`
 }
 
 // attemptDTO is the newest attempt at a shot (a row of generations).

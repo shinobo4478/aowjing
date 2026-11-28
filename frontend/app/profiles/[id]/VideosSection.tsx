@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Alert, App, Button, Empty, Flex, Form, Input, Modal, Popconfirm, Space, Table } from "antd";
 import type { TableColumnsType } from "antd";
-import { ApiError, createVideo, deleteVideo, listVideos } from "@/lib/api";
+import Stripe from "@/components/Stripe";
+import { ApiError, createVideo, deleteVideo, imageSrc, listVideos } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { tapeColor } from "@/lib/tape";
 import type { ProviderKey, Video } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
 import DraftModal from "./DraftModal";
@@ -109,6 +111,34 @@ export default function VideosSection({
   }
 
   const columns: TableColumnsType<Video> = [
+    {
+      // The starting picture of shot 1, or (none yet) a piece of the profile's stripe.
+      title: "",
+      key: "thumb",
+      width: 72,
+      render: (_, row) => (
+        <button
+          type="button"
+          aria-label={`Open ${row.title}`}
+          onClick={() => open(row.id)}
+          style={{ padding: 0, border: 0, background: "none", cursor: "pointer", display: "block" }}
+        >
+          <div style={{ width: 48, height: 64, borderRadius: 8, overflow: "hidden" }}>
+            {row.thumbImageId ? (
+              // The API serves it with the session cookie and it is a picture of unknown size, so next/image cannot optimize it.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={imageSrc(row.thumbImageId)}
+                alt=""
+                style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 25%", display: "block" }}
+              />
+            ) : (
+              <Stripe color={tapeColor(profileId)} size={8} style={{ width: "100%", height: "100%" }} />
+            )}
+          </div>
+        </button>
+      ),
+    },
     {
       title: "Title",
       dataIndex: "title",

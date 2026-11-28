@@ -509,7 +509,8 @@ func (q *Queries) ListVideoImageIDs(ctx context.Context, videoID pgtype.UUID) ([
 const listVideosByProfile = `-- name: ListVideosByProfile :many
 SELECT v.id, v.profile_id, v.title, v.created_at, v.updated_at,
        COUNT(s.id)::int AS shot_count,
-       COALESCE(SUM(s.seconds), 0)::int AS total_seconds
+       COALESCE(SUM(s.seconds), 0)::int AS total_seconds,
+       (SELECT s1.image_id FROM video_shots s1 WHERE s1.video_id = v.id AND s1.position = 1) AS thumb_image_id
 FROM videos v
 LEFT JOIN video_shots s ON s.video_id = v.id
 WHERE v.profile_id = $1
@@ -525,6 +526,7 @@ type ListVideosByProfileRow struct {
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 	ShotCount    int32              `json:"shot_count"`
 	TotalSeconds int32              `json:"total_seconds"`
+	ThumbImageID pgtype.UUID        `json:"thumb_image_id"`
 }
 
 func (q *Queries) ListVideosByProfile(ctx context.Context, profileID pgtype.UUID) ([]ListVideosByProfileRow, error) {
@@ -544,6 +546,7 @@ func (q *Queries) ListVideosByProfile(ctx context.Context, profileID pgtype.UUID
 			&i.UpdatedAt,
 			&i.ShotCount,
 			&i.TotalSeconds,
+			&i.ThumbImageID,
 		); err != nil {
 			return nil, err
 		}
