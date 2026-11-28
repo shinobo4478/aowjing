@@ -37,6 +37,7 @@ import ClipList from "./ClipList";
 import ReviewPanel from "./ReviewPanel";
 import ShotCard, { type ShotDraft } from "./ShotCard";
 import Storyboard, { isReadyToMake } from "./Storyboard";
+import SceneBox from "./SceneBox";
 import TakesModal from "./TakesModal";
 
 const POLL_EVERY_MS = 5000;
@@ -529,6 +530,11 @@ export default function VideoEditor({
         in your editor afterwards.
       </Typography.Paragraph>
 
+      <SceneBox
+        video={video}
+        onSaved={(v) => setVideo((cur) => (cur ? { ...cur, scene: v.scene, sceneTh: v.sceneTh } : cur))}
+      />
+
       <Storyboard
         shots={shots}
         perSecond={perSecond}
@@ -606,6 +612,7 @@ export default function VideoEditor({
         open={choosing !== null}
         profileId={profileId}
         end={choosing?.end ?? false}
+        scenePrefix={video.scene}
         context={choosing ? `shot:${choosing.shot.id}:${choosing.end ? "end" : "start"}` : undefined}
         initialPrompt={
           choosing
