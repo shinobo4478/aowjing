@@ -31,8 +31,6 @@ ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new datab
   profile should normally have it off (profile form).
 - *Deadline:* ElevenLabs "Default" voices (Rachel, Sarah, Roger, Chris) expire **2026-12-31**; test an Infinity/library voice through the
   custom voice field and keep the narrator a setting.
-- *Follow-up I owe:* the reviewer ("ตรวจด้วย AI") does not yet know the scene is kept apart (`ReviewRequest` has no scene; add it and a
-  `scene` finding kind for a stray object in the scene).
 - *Backlog, nobody asked yet:* pronunciation dictionary per profile and an ElevenLabs `stability` option (only if voices stay off);
   captions (SRT; check whether fal has a speech-to-text endpoint first); LLM and voice costs are not in the daily limit or the dashboard;
   YouTube statistics (Phase 2 item 4); Shopee Phase 3B (blocked on an Affiliate account); a single joined video file (needs ffmpeg: ask).
@@ -656,7 +654,8 @@ LLM route, told to act as a strict reviewer under the studio's rules, and lists 
 - Kinds (`scriptwriter/review.go`): picture-shows-action, too-many-beats, stray-object (an object/icon/negative from e.g. the scene
   sentence that fights the shot's own picture), picture-vs-narration, chain (end picture vs next shot's start), camera, character,
   and two narration kinds: narration-loanword (starts with a loanword written in Thai letters, which the regex cannot see) and
-  narration-claim (a number or absolute claim to check). Unusable findings (no such shot, unknown kind, no Thai message) are dropped;
+  narration-claim (a number or absolute claim to check), plus `scene` (shot 0: the video's scene holds an object, icon, character or a
+  negative; the reviewer is given the scene apart, and the owner edits the Scene box, there is no shot fix). Unusable findings (no such shot, unknown kind, no Thai message) are dropped;
   at most 12; empty is a valid answer ("ไม่พบปัญหาที่มั่นใจ"); one retry if the reply is not JSON.
 - A finding a rewrite can fix carries `fixTh` (one Thai instruction); "แก้ช็อตนี้ด้วย AI" scrolls to that shot and opens its rewrite
   dialog (see above) with the instruction typed in (`ShotCard` prop `pendingRevise`); the owner reads and confirms. Narration kinds
@@ -772,7 +771,7 @@ scale) sat in every shot and fixing it meant editing every shot. Now:
 - Existing DBs need `ALTER TABLE videos ADD COLUMN scene text NOT NULL DEFAULT '', ADD COLUMN scene_th text NOT NULL DEFAULT '';`
   and the api restarted. **Verified:** unit tests (parser, revise prompt, Thai-scene refusal) and, on the fake model, a draft whose
   scene shows in the Scene box while the shots' picture prompts hold no scene, and a picture confirm that shows scene + shot prompt.
-  Not tried on a real model; the "ตรวจด้วย AI" reviewer (its own PR) does not yet know the scene is apart: update it when both are merged.
+  Not tried on a real model. The reviewer ("ตรวจด้วย AI") is told the scene apart and reports a stray object in it as a `scene` finding.
 
 ## Dashboard (built 2026-11-27)
 

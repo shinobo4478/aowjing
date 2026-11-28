@@ -31,18 +31,20 @@ const (
 	KindCharacter          = "character"            // the recurring character is named or drawn differently
 	KindNarrationLoanword  = "narration-loanword"   // the narration starts with a loanword written in Thai letters
 	KindNarrationClaim     = "narration-claim"      // a claim, number or absolute statement that should be checked
+	KindScene              = "scene"                // the video's scene holds an object, icon, symbol, character or a negative (shot 0)
 )
 
 var findingKinds = map[string]bool{
 	KindPictureShowsAction: true, KindTooManyBeats: true, KindStrayObject: true,
 	KindPictureVsNarration: true, KindChain: true, KindCamera: true, KindCharacter: true,
-	KindNarrationLoanword: true, KindNarrationClaim: true,
+	KindNarrationLoanword: true, KindNarrationClaim: true, KindScene: true,
 }
 
 // FixableKind reports whether rewriting the shot's prompts can fix a finding of
-// this kind (the narration kinds need the owner to edit the narration).
+// this kind (the narration kinds need the owner to edit the narration, and the scene
+// kind needs the owner to edit the scene box).
 func FixableKind(kind string) bool {
-	return kind != KindNarrationLoanword && kind != KindNarrationClaim
+	return kind != KindNarrationLoanword && kind != KindNarrationClaim && kind != KindScene
 }
 
 const maxFindings = 12
@@ -62,10 +64,14 @@ type ReviewRequest struct {
 	// Brief carries the profile's style, cast and notes (its Topic, Shots and
 	// Seconds are not used).
 	Brief Brief
+	// Scene is the video's scene (English), put in front of every shot's starting
+	// picture prompt when the picture is made; "" on a video made before scenes were
+	// kept apart (their shots carry it inside their picture prompts).
+	Scene string
 	Shots []ReviewShot
 }
 
-// Finding is one problem in one shot.
+// Finding is one problem in one shot (Shot 0: in the video's scene, kind "scene").
 type Finding struct {
 	Shot      int    // the shot's position
 	Kind      string // one of the Kind constants
@@ -95,7 +101,7 @@ const reviewTask = `
 
 THIS TIME THE TASK IS DIFFERENT. You are a strict reviewer of a drafted video. Hold every shot to the rules above and report only REAL problems you are sure of; being quiet when a shot is fine is correct, and never invent a problem to look useful. Reply with ONE JSON object only:
 {"findings": [{"shot": number, "kind": string, "messageTh": string, "fixTh": string}]}
-and {"findings": []} when nothing is wrong. At most 12 findings, the most important first. "shot" is the shot's number as shown.
+and {"findings": []} when nothing is wrong. At most 12 findings, the most important first. "shot" is the shot's number as shown (0 only for kind "scene").
 "kind" is exactly one of:
 - "picture-shows-action": the starting picture already shows what the motion prompt begins (the picture must be the moment BEFORE the action).
 - "too-many-beats": more actions than the shot's seconds hold (more than two beats in 4 to 5 seconds).
@@ -106,6 +112,7 @@ and {"findings": []} when nothing is wrong. At most 12 findings, the most import
 - "character": the recurring character is named or described differently from shot to shot, or described by looks.
 - "narration-loanword": the narration starts with a loanword written in Thai letters (the voice takes its accent from the first words); the first words must be Thai words.
 - "narration-claim": the narration states a number, a percentage, a study or an absolute health or money claim that the owner should check; also advice phrased as a command.
+- "scene": ONLY when a scene is given and it holds an object, icon, symbol, character or a negative ("nothing else around"): it must be the background only, because it is put in front of EVERY shot's picture. Use "shot": 0 and "fixTh": "".
 "messageTh": one short sentence in Thai saying what is wrong, quoting a few words of the text.
 "fixTh": for every kind except the two narration kinds, one instruction in Thai, in the owner's own voice, telling a rewriting assistant what this shot's pictures and motion should show instead (concrete: who, where, what moves). For the two narration kinds use "".`
 
@@ -116,6 +123,9 @@ func reviewSystem(b Brief) string { return systemFor(b) + reviewTask }
 func reviewPrompt(r ReviewRequest) string {
 	var s strings.Builder
 	s.WriteString("Review this video.\n\n")
+	if r.Scene != "" {
+		fmt.Fprintf(&s, "The scene (put in front of every shot's starting picture prompt automatically): %s\n\n", r.Scene)
+	}
 	for _, sh := range r.Shots {
 		fmt.Fprintf(&s, "Shot %d (%d seconds)\n", sh.Position, sh.Seconds)
 		fmt.Fprintf(&s, "- picturePrompt: %s\n", sh.PicturePrompt)
@@ -165,7 +175,12 @@ func parseReview(raw string, shots int) ([]Finding, error) {
 	var out []Finding
 	for _, f := range r.Findings {
 		msg := strings.TrimSpace(f.MessageTh)
-		if f.Shot < 1 || f.Shot > shots || !findingKinds[f.Kind] || !hasThai(msg) || utf8.RuneCountInString(msg) > 600 {
+		if f.Kind == KindScene {
+			f.Shot = 0 // the scene belongs to no shot
+		} else if f.Shot < 1 || f.Shot > shots {
+			continue
+		}
+		if !findingKinds[f.Kind] || !hasThai(msg) || utf8.RuneCountInString(msg) > 600 {
 			continue
 		}
 		fix := strings.TrimSpace(f.FixTh)

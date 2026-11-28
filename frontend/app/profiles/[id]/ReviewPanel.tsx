@@ -17,6 +17,7 @@ const KIND_LABEL: Record<string, string> = {
   character: "ตัวละครไม่คงที่",
   "narration-loanword": "บทขึ้นต้นด้วยคำทับศัพท์",
   "narration-claim": "ข้อความที่ควรตรวจข้อเท็จจริง",
+  scene: "ฉากมีสิ่งของที่ไม่ควรมี",
 };
 
 /**
@@ -88,7 +89,7 @@ export default function ReviewPanel({
             style={{ border: "1px solid var(--acmp-rule)", borderRadius: 12, padding: 12, marginBottom: 8 }}
           >
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <Typography.Text strong>Shot {f.shot}</Typography.Text>
+              <Typography.Text strong>{f.shot === 0 ? "ฉาก · Scene" : `Shot ${f.shot}`}</Typography.Text>
               <Tag color={f.fixTh ? "gold" : "default"}>{KIND_LABEL[f.kind] ?? f.kind}</Tag>
             </div>
             <Typography.Paragraph style={{ margin: "6px 0" }}>{f.messageTh}</Typography.Paragraph>
@@ -110,7 +111,7 @@ export default function ReviewPanel({
               </>
             ) : (
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                แก้ที่ช่อง “บทพากย์” ของช็อตนี้เอง
+                {f.kind === "scene" ? "แก้ที่กล่อง “ฉาก” เหนือการ์ดช็อต (ฉากต้องเป็นพื้นหลังล้วน)" : "แก้ที่ช่อง “บทพากย์” ของช็อตนี้เอง"}
               </Typography.Text>
             )}
           </div>

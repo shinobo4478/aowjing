@@ -405,7 +405,7 @@ export interface ReviewFinding {
   /** The shot's number (position). */
   shot: number;
   /** picture-shows-action, too-many-beats, stray-object, picture-vs-narration, chain,
-   *  camera, character, narration-loanword or narration-claim. */
+   *  camera, character, narration-loanword, narration-claim, or scene (shot 0: the video's scene). */
   kind: string;
   /** What is wrong, in Thai. */
   messageTh: string;

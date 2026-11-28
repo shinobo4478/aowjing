@@ -84,3 +84,31 @@ func TestFakeLLMReviews(t *testing.T) {
 		t.Fatalf("the fake review is not usable: %v %+v", err, f)
 	}
 }
+
+func TestReviewKnowsTheSceneApart(t *testing.T) {
+	r := reviewReq()
+	if strings.Contains(reviewPrompt(r), "The scene (put in front") {
+		t.Error("no scene line without a scene (an older video keeps it inside the picture prompts)")
+	}
+	r.Scene = "A plain flat pastel background with a bathroom scale icon in the center."
+	p := reviewPrompt(r)
+	if !strings.Contains(p, "The scene (put in front of every shot's starting picture prompt automatically): A plain flat pastel background") {
+		t.Errorf("the scene must be shown apart:\n%s", p)
+	}
+	if !strings.Contains(reviewSystem(r.Brief), `"scene": ONLY when a scene is given`) {
+		t.Error("the reviewer must be told about the scene kind")
+	}
+
+	// A finding about the scene belongs to no shot (shot 0), whatever shot number the model
+	// wrote, and has no fix the shot rewrite could apply: the owner edits the scene box.
+	got, err := parseReview(`{"findings":[{"shot":2,"kind":"scene","messageTh":"ฉากมีไอคอนตาชั่งกลางภาพ","fixTh":"x"},{"shot":1,"kind":"camera","messageTh":"คำสั่งกล้องขัดกัน","fixTh":"กล้องนิ่ง"}]}`, 2)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if got[0].Shot != 0 || got[0].Kind != KindScene || got[0].FixTh != "" || FixableKind(KindScene) {
+		t.Errorf("the scene finding = %+v", got[0])
+	}
+	if got[1].Shot != 1 || got[1].FixTh == "" {
+		t.Errorf("a shot finding keeps its shot and fix: %+v", got[1])
+	}
+}
