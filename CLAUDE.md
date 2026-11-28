@@ -749,7 +749,7 @@ against the source by eye) and what a long source adds to the cost (input tokens
   "N rendering" tag that links to its Generations tab (from the shared poll `app/useRunning.ts`; picture requests are not
   counted). The card has a cover: the profile's cover picture with the tape stripe under it, or the stripe alone (see "Profile cover
   pictures and product thumbnails"). The default layout is **Cards** (a remembered choice wins; the key is only set once the owner toggles).
-  A profile's tabs are now Generations, Videos, Prompt templates, Look, Channels, and Generations is the default.
+  A profile's tabs are Videos (the first and the default), Generations, Prompt templates, Cast, Channels (changed 2026-11-29; a link with ?tab= still opens that tab).
 - No schema change for any of this.
 
 ## The scene is kept once on the video (built 2026-11-29)
@@ -790,6 +790,10 @@ scale) sat in every shot and fixing it meant editing every shot. Now:
   cropped toward the top (`object-position: 50% 25%`) because shot pictures are tall. It is filled in the list only, not in
   `GET /profiles/{id}`, and nothing is stored: a new video or a changed shot 1 picture changes the cover by itself; uploading a cover
   overrides it, removing the upload brings it back. The form's cover box says so.
+- **Profile page opens on Videos** (the first tab and the default; before it was Generations). The Videos list shows a 48×64 thumbnail
+  of **shot 1's starting picture** per video (`GET /videos?profileId=` returns `thumbImageId`, a subquery on shot position 1); a video
+  whose shot 1 has no stored picture (nothing yet, or only a pasted link) shows a piece of the profile's own stripe instead.
+  Verified on the dev stack with a throwaway empty video (deleted).
 - **Product thumbnails:** the Products table shows the product's first picture (56 px, click to enlarge; a dashed box when it has
   none); `GET /products` returns `thumbImageId`; the list reloads when the pictures dialog closes so a new first picture appears.
 - Existing DBs need `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS cover_image_id uuid REFERENCES images (id) ON DELETE SET NULL;`

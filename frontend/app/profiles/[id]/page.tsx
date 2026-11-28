@@ -26,7 +26,7 @@ import PromptTemplatesSection from "./PromptTemplatesSection";
 import CastSection from "./CastSection";
 import VideosSection from "./VideosSection";
 
-const DEFAULT_TAB = "generations";
+const DEFAULT_TAB = "videos";
 
 export default function ProfileDetailPage({
   params,
@@ -129,11 +129,6 @@ export default function ProfileDetailPage({
         style={{ marginTop: 32 }}
         items={[
           {
-            key: "generations",
-            label: "Generations",
-            children: <GenerationsSection profileId={id} refreshTick={genTick} />,
-          },
-          {
             key: "videos",
             label: "Videos",
             children: (
@@ -145,6 +140,11 @@ export default function ProfileDetailPage({
                 narratorVoice={profile.narratorVoice}
               />
             ),
+          },
+          {
+            key: "generations",
+            label: "Generations",
+            children: <GenerationsSection profileId={id} refreshTick={genTick} />,
           },
           {
             key: "templates",

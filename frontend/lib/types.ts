@@ -177,6 +177,9 @@ export interface Video {
   title: string;
   shotCount: number;
   totalSeconds: number;
+  /** The starting picture of shot 1 (GET /images/{id}), "" when it has none (or only a pasted
+   *  link). Filled in the videos list only. */
+  thumbImageId: string;
   /** The place every shot happens in (English), put in front of the picture prompt of
    *  each shot when its picture is made, and its Thai twin. "" on older videos, whose
    *  shots carry the scene inside their own picture prompts. */

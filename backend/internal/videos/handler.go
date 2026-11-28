@@ -103,6 +103,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			ID: row.ID, ProfileID: row.ProfileID, Title: row.Title,
 			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		}, int(row.ShotCount), int(row.TotalSeconds))
+		if row.ThumbImageID.Valid {
+			out[i].ThumbImageID = pgconv.UUIDString(row.ThumbImageID)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"videos": out})
 }
