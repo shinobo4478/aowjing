@@ -596,7 +596,7 @@ export default function VideoEditor({
         {shots.length >= MAX_SHOTS ? `At most ${MAX_SHOTS} shots` : "Add a shot"}
       </Button>
 
-      <ClipList shots={shots} />
+      <ClipList videoId={videoId} title={video.title} shots={shots} />
 
       <TakesModal
         open={comparing !== null}

@@ -783,3 +783,8 @@ export function deleteShotVoice(videoId: string, shotId: string) {
  *  time) changes when it is spoken again, so the browser does not play an old one. */
 export const shotVoiceSrc = (videoId: string, shotId: string, version: string) =>
   `${API_BASE}/videos/${videoId}/shots/${shotId}/voice/audio?v=${encodeURIComponent(version)}`;
+
+/** The whole video as one zip (video/ and audio/ folders and a plan.txt): the
+ *  address to open to download it. The server reads each clip from fal as it writes
+ *  the zip, so it can take a while for many shots. */
+export const videoExportSrc = (videoId: string) => `${API_BASE}/videos/${videoId}/export.zip`;

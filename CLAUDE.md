@@ -919,8 +919,8 @@ and joined in the editor. Order: write the narration → speak it → set the sh
   shot_audio …` (see `db/schema.sql`). Restart the api.
 - **Not done / unverified:** a real voice made from a narration (the first one also tests that fal returns an
   https MP3 link that `FetchAudio` can read, and that the 128 kbps duration is right), the characters-per-second
-  guess, Draft writing the narration (an "Explainer" format is the next step), an audio link in "Clips for your
-  editor", and voices longer than ~1500 characters. Voice-over costs are not in the daily spend or the dashboard
+  guess, (Draft writing the narration and the voice link in the editor list were built later, see their sections),
+  and voices longer than ~1500 characters. Voice-over costs are not in the daily spend or the dashboard
   (like the Draft and translations), though the daily limit is checked before speaking.
 
 ## Explainer draft — the Thai narration written with the shots (built 2026-11-28)
@@ -965,7 +965,7 @@ owner wrote the Thai by hand and the shot lengths were guessed.
   on screen: audio within ~3 ms of the video after a seek). Without a voice-over it is the plain clip player. If the
   narration changed after the audio was made, it says the old audio is what is heard. The clip's own sound (a profile
   with sound on) is muted on purpose: it is Chinese/English, not the narration. Drift is not tracked after a start, only
-  re-aligned at each play/seek. **Not built:** playing every shot of the video in a row.
+  re-aligned at each play/seek. Playing every shot in a row is built too (see "Play the whole video and hand the clips to the editor").
 
 ## Tooltips and the credit popover (built 2026-11-29)
 
@@ -999,6 +999,34 @@ editing three prompts by hand. A button at the top of the shot card's Prompts bo
 - **Verified:** unit tests (request, prompt, parser, retry), and on screen with the fake model: boxes updated, Save lit, undo
   restored the exact texts, nothing saved. **Not verified with a real model:** that it follows the instruction and the 2D rules
   (the owner's case: the character stands on the scale with a stomach icon on it and a food icon on that).
+
+## Play the whole video and hand the clips to the editor (built 2026-11-29)
+
+Frontend only, no API or schema change.
+- **"▶ เล่นทั้งวิดีโอ"** (`PlayAll.tsx`, beside "Clips for your editor"): a dialog plays every shot's take in order, each with its
+  voice-over (the clip is muted while a voice-over plays), moves on when both the clip and the voice have finished, shows the
+  narration, "Shot n / N", the total seconds, and has previous / play-pause / next / restart. Shots with no take yet are skipped
+  (it says how many); a shot with narration but no voice-over says so. Nothing is joined or saved: it is the clips' own fal links
+  plus the stored narration audio one after the other, so a short gap between shots (the next clip loading) is expected.
+- **"Clips for your editor"** (`ClipList.tsx`) now also lists each shot's **voice-over download** (the MP3 is a file in this app,
+  served with the session cookie, so it is downloaded here, not linked from text; its length and whether the narration changed
+  since are shown), flags a narration with no voice-over, and has **"Copy plan"** and **"Download plan (.txt)"**: title, shots made,
+  and per shot the seconds, clip link, voice-over length and narration, in order. "Copy all links" stays.
+- **"⬇ Download all (.zip)"** (`GET /videos/{id}/export.zip`, `videos/export.go`): one zip with a **`video/`** folder
+  (`shot-01.mp4` …, the take in use), an **`audio/`** folder (`shot-01.mp3` …, the voice-overs) and a **`plan.txt`** (order, seconds,
+  narration, and a NOTE for anything that could not be downloaded). It is built by the Go backend with the standard library
+  (`archive/zip`, no new dependency) and **streamed**: each clip is read from fal as it is written out, so nothing is stored (the
+  "never store full videos" rule holds) and nothing is held in memory but the small audio files. Media are stored, not re-compressed.
+  A clip fal no longer serves (links last at least 7 days) is skipped and noted in `plan.txt`, so the zip stays valid; a shot
+  with no clip and no voice-over has no entry; 404 when nothing at all can be downloaded. The browser downloads it by opening
+  the link (session cookie), so it starts at once and takes as long as the clips take. Spends nothing.
+  **Verified:** unit tests (folders, contents, stored method, plan text, failed clip skipped, write error stops) and against
+  the real dev stack: 200, `application/zip`, ~3.7 MB for the 2-shot video with `video/shot-01.mp4`, `audio/shot-01.mp3`, … and `plan.txt`.
+  Not checked: the saved file name in a browser's download dialog (the header carries the video title, Thai-safe), and a very large video.
+- The play/pause button shows **⏸ หยุด / ▶ เล่น**.
+- **Verified on screen** (2 real shots with voice-overs): the dialog plays shot 1 with its voice, moves to shot 2 by itself, ends
+  paused; the plan text is right. **Not verified:** Safari/iOS autoplay rules, and the gap between shots on a slow connection.
+  **Not built:** captions (SRT) from the narration, a single JOINED video file (joining needs ffmpeg: ask first).
 
 ## Explicitly OUT of scope for Phase 2 (do not build yet)
 

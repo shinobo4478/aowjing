@@ -73,6 +73,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Get("/{id}/shots/{shotId}/attempts", h.listAttempts)
 	r.Put("/{id}/shots/{shotId}/take", h.setTake)
 	r.Post("/{id}/generate", h.generateShots)
+	r.Get("/{id}/export.zip", h.exportZip) // the whole video as one zip (export.go)
 	return r
 }
 
