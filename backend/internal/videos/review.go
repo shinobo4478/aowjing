@@ -45,6 +45,7 @@ func (h *Handler) reviewVideo(w http.ResponseWriter, r *http.Request) {
 		req.Shots = append(req.Shots, scriptwriter.ReviewShot{
 			Position: i + 1, PicturePrompt: s.PicturePrompt, EndPicturePrompt: s.EndPicturePrompt,
 			MotionPrompt: s.Prompt, NarrationTh: s.NarrationTh, Seconds: int(s.Seconds),
+			Beats: reviewBeats(parseBeats(s.Beats)),
 		})
 		ids[i+1] = pgconv.UUIDString(s.ID)
 	}
@@ -78,4 +79,16 @@ func (h *Handler) reviewVideo(w http.ResponseWriter, r *http.Request) {
 		out = append(out, findingDTO{ShotID: ids[f.Shot], Shot: f.Shot, Kind: f.Kind, MessageTh: f.MessageTh, FixTh: f.FixTh})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"findings": out, "costUsd": rev.CostUSD, "model": rev.Model})
+}
+
+// reviewBeats is a shot's beats as the reviewer is shown them (nil for an ordinary shot).
+func reviewBeats(bs []beat) []scriptwriter.Beat {
+	if len(bs) == 0 {
+		return nil
+	}
+	out := make([]scriptwriter.Beat, len(bs))
+	for i, b := range bs {
+		out[i] = scriptwriter.Beat{Prompt: b.Prompt, PromptTh: b.PromptTh, Seconds: b.Seconds}
+	}
+	return out
 }

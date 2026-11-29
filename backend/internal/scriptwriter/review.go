@@ -55,8 +55,11 @@ type ReviewShot struct {
 	PicturePrompt    string
 	EndPicturePrompt string
 	MotionPrompt     string
-	NarrationTh      string
-	Seconds          int
+	// Beats, when the shot is told as beats (ONE clip that cuts between them on purpose): they are shown
+	// instead of MotionPrompt, and a "Cut to" that opens a later beat is intended, not a camera problem.
+	Beats       []Beat
+	NarrationTh string
+	Seconds     int
 }
 
 // ReviewRequest is one review of a whole video.
@@ -113,6 +116,7 @@ and {"findings": []} when nothing is wrong. At most 12 findings, the most import
 - "narration-loanword": the narration starts with a loanword written in Thai letters (the voice takes its accent from the first words); the first words must be Thai words.
 - "narration-claim": the narration states a number, a percentage, a study or an absolute health or money claim that the owner should check; also advice phrased as a command.
 - "scene": ONLY when a scene is given and it holds an object, icon, symbol, character or a negative ("nothing else around"): it must be the background only, because it is put in front of EVERY shot's picture. Use "shot": 0 and "fixTh": "".
+A shot printed with "beats" is ONE clip that cuts between its beats on purpose: a later beat that starts with "Cut to" and names a new camera position is intended and is NEVER a "camera" finding; judge each beat as a motion prompt on its own (its own beat count for its own seconds, its own camera clause: "Static camera, no zoom." or "Held still at this angle."), and a beat that moves the camera together with a hold is a "camera" finding.
 "messageTh": one short sentence in Thai saying what is wrong, quoting a few words of the text.
 "fixTh": for every kind except the two narration kinds, one instruction in Thai, in the owner's own voice, telling a rewriting assistant what this shot's pictures and motion should show instead (concrete: who, where, what moves). For the two narration kinds use "".`
 
@@ -130,7 +134,14 @@ func reviewPrompt(r ReviewRequest) string {
 		fmt.Fprintf(&s, "Shot %d (%d seconds)\n", sh.Position, sh.Seconds)
 		fmt.Fprintf(&s, "- picturePrompt: %s\n", sh.PicturePrompt)
 		fmt.Fprintf(&s, "- endPicturePrompt: %s\n", orNone(sh.EndPicturePrompt))
-		fmt.Fprintf(&s, "- motionPrompt: %s\n", sh.MotionPrompt)
+		if len(sh.Beats) > 0 {
+			fmt.Fprintf(&s, "- beats (ONE clip made from the starting picture that CUTS between these, on purpose):\n")
+			for i, b := range sh.Beats {
+				fmt.Fprintf(&s, "  beat %d (%d s): %s\n", i+1, b.Seconds, b.Prompt)
+			}
+		} else {
+			fmt.Fprintf(&s, "- motionPrompt: %s\n", sh.MotionPrompt)
+		}
 		if n := strings.TrimSpace(sh.NarrationTh); n != "" {
 			fmt.Fprintf(&s, "- narration (Thai): %s\n", n)
 		}
