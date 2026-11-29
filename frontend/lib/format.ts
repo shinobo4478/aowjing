@@ -25,3 +25,6 @@ export const formatDateTime = (iso: string) => dateTimeFmt.format(new Date(iso))
  *  is not "0.4200". Used for prices shown before spending. */
 export const formatUsd = (n: number) => `$${Number(n.toFixed(4))}`;
 
+/** Dollars to cents, for totals on the dashboard (an exact price before spending uses formatUsd). */
+export const formatUsdCents = (n: number) => `$${n.toFixed(2)}`;
+

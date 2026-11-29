@@ -5,6 +5,7 @@ import { imageSrc } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
 import { shotClipInfo } from "@/lib/clip";
 import type { PricingLipsync, Shot } from "@/lib/types";
+import { openShot } from "./openShot";
 
 /** A shot that would be made by "Generate approved": approved, not already made
  *  and not being made now. */
@@ -12,53 +13,117 @@ export function isReadyToMake(s: Shot): boolean {
   return s.approved && s.latest?.status !== "succeeded" && s.latest?.status !== "pending";
 }
 
+/** How many shots "Generate approved" would make, their seconds and price (undefined: not known). */
+function readyTotals(shots: Shot[], lipsyncModels: PricingLipsync[] | undefined, perSecond: number | undefined) {
+  const ready = shots.filter(isReadyToMake);
+  // A talking shot is as long as its voice-over and priced by its own model.
+  const infos = ready.map((s) => shotClipInfo(s, lipsyncModels, perSecond));
+  const seconds = infos.reduce((n, i) => n + i.seconds, 0);
+  const price = infos.some((i) => i.usd === undefined) ? undefined : infos.reduce((n, i) => n + (i.usd ?? 0), 0);
+  return { count: ready.length, seconds, price };
+}
+
 /**
- * The video's pictures side by side, in order — a contact sheet. Look at the
- * whole sequence here (it costs cents) and approve the shots that are right;
- * then make all the approved ones with one confirmation, instead of paying for
- * each clip to find out the sequence does not hold together.
+ * The bar at the bottom of the screen: how many OK'd shots are waiting, what they cost, and the one
+ * button that makes them (the confirmation then states the exact price before anything is spent).
  */
-export default function Storyboard({
+export function GenerateDock({
   shots,
   perSecond,
   lipsyncModels,
   busy,
-  onApprove,
   onMakeApproved,
 }: {
   shots: Shot[];
   perSecond: number | undefined;
   lipsyncModels?: PricingLipsync[];
   busy: boolean;
-  onApprove: (shot: Shot, approved: boolean) => void;
   onMakeApproved: () => void;
 }) {
-  const ready = shots.filter(isReadyToMake);
-  // A talking shot is as long as its voice-over and priced by its own model.
-  const readyInfos = ready.map((s) => shotClipInfo(s, lipsyncModels, perSecond));
-  const readySeconds = readyInfos.reduce((n, i) => n + i.seconds, 0);
-  const readyPrice = readyInfos.some((i) => i.usd === undefined)
-    ? undefined
-    : readyInfos.reduce((n, i) => n + (i.usd ?? 0), 0);
-
+  const t = readyTotals(shots, lipsyncModels, perSecond);
+  const approved = shots.filter((x) => x.approved).length;
   return (
-    <div style={{ margin: "8px 0 20px" }}>
+    <div
+      style={{
+        position: "sticky",
+        bottom: 16,
+        zIndex: 6,
+        margin: "24px auto 0",
+        maxWidth: 640,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 14,
+        padding: "10px 10px 10px 22px",
+        borderRadius: 999,
+        border: "1px solid var(--acmp-rule)",
+        background: "color-mix(in srgb, var(--acmp-panel) 88%, transparent)",
+        backdropFilter: "blur(14px)",
+        boxShadow: "0 8px 30px rgba(0, 0, 0, 0.25)",
+      }}
+    >
+      <span style={{ minWidth: 0 }}>
+        {t.count === 0 ? (
+          approved === 0 ? (
+            "ติ๊ก OK ที่ช็อตที่ภาพและโจทย์ถูกต้องแล้ว"
+          ) : (
+            "ช็อตที่ OK ทำครบแล้ว"
+          )
+        ) : (
+          <>
+            ติ๊ก OK แล้ว <strong>{t.count} ช็อต</strong> · {t.seconds} วินาที
+            {t.price !== undefined && (
+              <>
+                {" "}
+                · <strong>≈ {formatUsd(t.price)}</strong>
+              </>
+            )}
+          </>
+        )}
+      </span>
+      <Button type="primary" shape="round" disabled={busy || t.count === 0} onClick={onMakeApproved}>
+        {t.count === 0 ? "สร้างคลิป" : `สร้างคลิป ${t.count} ช็อต`}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * The video's pictures side by side, in order — a contact sheet. Look at the
+ * whole sequence here (it costs cents) and approve the shots that are right;
+ * then make all the approved ones with the bar at the bottom (one confirmation),
+ * instead of paying for each clip to find out the sequence does not hold together.
+ * On a wide screen it stays under the header while the shots scroll.
+ */
+export default function Storyboard({
+  shots,
+  busy,
+  onApprove,
+}: {
+  shots: Shot[];
+  busy: boolean;
+  onApprove: (shot: Shot, approved: boolean) => void;
+}) {
+  return (
+    <div
+      className="acmp-sticky-sb"
+      style={{ margin: "8px 0 20px", padding: "10px 14px", borderRadius: 22, border: "1px solid var(--acmp-rule)" }}
+    >
       <Typography.Text strong>Storyboard</Typography.Text>
-      <div style={{ display: "flex", gap: 12, overflowX: "auto", padding: "8px 0" }}>
+      <Typography.Text type="secondary" style={{ marginLeft: 12, fontSize: 13 }}>
+        ติ๊ก OK ที่ช็อตที่ภาพและโจทย์ถูกต้อง การแก้ช็อตจะล้าง OK
+      </Typography.Text>
+      <div style={{ display: "flex", gap: 10, overflowX: "auto", padding: "8px 0 2px" }}>
         {shots.map((s) => {
           const hasPicture = s.imageId !== "" || s.imageUrl !== "";
           // A talking shot needs no motion prompt (its picture and voice-over are the input).
           const canApprove = (s.prompt.trim() !== "" || s.lipsyncModel !== "") && hasPicture;
           return (
-            <div key={s.id} style={{ flex: "0 0 auto", width: 84 }}>
+            <div key={s.id} style={{ flex: "0 0 auto", width: 60 }}>
               <button
                 type="button"
                 aria-label={`Go to shot ${s.position}`}
-                onClick={() =>
-                  document
-                    .getElementById(`shot-${s.id}`)
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
-                }
+                onClick={() => openShot(s.id)}
                 style={{
                   padding: 0,
                   background: "none",
@@ -75,13 +140,13 @@ export default function Storyboard({
                   <img
                     src={s.imageId ? imageSrc(s.imageId) : s.imageUrl}
                     alt={`Shot ${s.position}`}
-                    style={{ width: 80, height: 142, objectFit: "cover", display: "block", borderRadius: 8 }}
+                    style={{ width: 56, height: 100, objectFit: "cover", display: "block", borderRadius: 8 }}
                   />
                 ) : (
                   <div
                     style={{
-                      width: 80,
-                      height: 142,
+                      width: 56,
+                      height: 100,
                       border: "1px dashed var(--acmp-dashed)",
                       borderRadius: 8,
                       display: "flex",
@@ -112,22 +177,6 @@ export default function Storyboard({
           );
         })}
       </div>
-
-      <Button
-        type="primary"
-        disabled={busy || ready.length === 0}
-        onClick={onMakeApproved}
-      >
-        {ready.length === 0
-          ? "Generate approved shots"
-          : `Generate ${ready.length} approved shot${ready.length === 1 ? "" : "s"} (${readySeconds} s${
-              readyPrice !== undefined ? `, ≈ ${formatUsd(readyPrice)}` : ""
-            })`}
-      </Button>
-      <Typography.Text type="secondary" style={{ marginLeft: 12, fontSize: 12 }}>
-        Tick OK on the shots whose picture and prompt are right. Changing a shot
-        clears its OK.
-      </Typography.Text>
     </div>
   );
 }

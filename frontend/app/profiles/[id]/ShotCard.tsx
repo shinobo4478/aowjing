@@ -121,6 +121,9 @@ export default function ShotCard({
   // "ให้ AI แก้ช็อตนี้": the owner says in a sentence what the shot should show and
   // the script helper rewrites the three prompts. The result goes into the boxes
   // (nothing is saved until Save), and what was there is kept to undo it.
+  // The card is folded to one line (picture, first words of the prompt, state) so a long video can be
+  // scanned; the first shot, a shot being made and a shot something links to start open.
+  const [open, setOpen] = useState(shot.position === 1 || shot.latest?.status === "pending");
   const [reviseOpen, setReviseOpen] = useState(false);
   const [instruction, setInstruction] = useState("");
   const [revising, setRevising] = useState(false);
@@ -130,10 +133,20 @@ export default function ShotCard({
     endPic: [string, string];
   } | null>(null);
 
+  // Something else (the storyboard, a link from the rendering list) asks for this shot.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === shot.id) setOpen(true);
+    };
+    window.addEventListener("shot-open", onOpen);
+    return () => window.removeEventListener("shot-open", onOpen);
+  }, [shot.id]);
+
   // The AI review asked for this shot's dialog, with its suggestion typed in.
   useEffect(() => {
     if (!pendingRevise) return;
     setInstruction(pendingRevise.instruction);
+    setOpen(true);
     setReviseOpen(true);
     onPendingReviseDone?.();
     // Only a new request (its key) opens the dialog, not a re-render.
@@ -253,7 +266,65 @@ export default function ShotCard({
       id={`shot-${shot.id}`}
       size="small"
       style={{ scrollMarginTop: 72 }}
-      title={`Shot ${shot.position}${shot.approved ? " · OK ✓" : ""}`}
+      styles={{ body: open ? undefined : { display: "none" } }}
+      title={
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            width: "100%",
+            padding: "6px 0",
+            background: "none",
+            border: 0,
+            color: "inherit",
+            font: "inherit",
+            textAlign: "left",
+            cursor: "pointer",
+          }}
+        >
+          {hasPicture ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={shot.imageId ? imageSrc(shot.imageId) : shot.imageUrl}
+              alt=""
+              style={{ width: 36, height: 64, objectFit: "cover", borderRadius: 8, flex: "0 0 auto" }}
+            />
+          ) : (
+            <span
+              aria-hidden
+              style={{ width: 36, height: 64, borderRadius: 8, border: "1px dashed var(--acmp-dashed)", flex: "0 0 auto" }}
+            />
+          )}
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span style={{ display: "block", fontWeight: 600 }}>
+              ช็อต {shot.position}
+              {shot.approved ? " · OK ✓" : ""}
+            </span>
+            {!open && (
+              <span
+                style={{
+                  display: "block",
+                  fontWeight: 400,
+                  fontSize: 14,
+                  color: "var(--acmp-ash)",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {shot.promptTh || shot.prompt || shot.narrationTh || "ยังไม่มีโจทย์"}
+              </span>
+            )}
+          </span>
+          {shot.latest?.status === "succeeded" && <Tally status="succeeded" label="ทำแล้ว" />}
+          {shot.latest?.status === "pending" && <Tally status="pending" label="กำลังสร้าง" />}
+          {shot.latest?.status === "failed" && <Tally status="failed" label="ไม่สำเร็จ" />}
+        </button>
+      }
       extra={
         <Space size={4}>
           <Button
@@ -290,7 +361,7 @@ export default function ShotCard({
     >
       {/* Four sections, in the order the work goes: pictures, what they say and
           do (prompts), what the narrator says, then the clip itself. */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div hidden={!open} style={{ display: open ? "flex" : "none", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "stretch" }}>
           <Section n={1} title="ภาพ · Pictures" subtitle="ภาพเริ่มต้น และภาพจบ (ไม่บังคับ)" style={{ flex: "0 0 auto" }}>
             <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>

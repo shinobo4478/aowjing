@@ -131,11 +131,24 @@ export function ActiveJobs({ active }: { active: DashboardData["active"] }) {
   return (
     <>
     {needsAttention === 0 ? (
-      <Card size="small">
-        <Typography.Text type="secondary">
-          Nothing is running and nothing has failed.
-        </Typography.Text>
-      </Card>
+      <div
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 10,
+          padding: "8px 16px",
+          borderRadius: 999,
+          border: "1px solid var(--acmp-rule)",
+          background: "var(--acmp-inset)",
+          color: "var(--acmp-ash)",
+        }}
+      >
+        <span
+          aria-hidden
+          style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--acmp-succeeded)", boxShadow: "0 0 8px var(--acmp-succeeded)" }}
+        />
+        Nothing is running and nothing has failed.
+      </div>
     ) : (
       <Row gutter={[16, 16]}>
         <Col xs={24} md={12}>
