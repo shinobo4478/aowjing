@@ -53,7 +53,9 @@ var lipsyncModels = []LipsyncModel{
 	{
 		Key: LipsyncFabric, Label: "VEED Fabric 1.0 (talking person)", Wire: "fabric",
 		Endpoint: "veed/fabric-1.0", Resolution: "720p",
-		USDPerSecond: 0.15,
+		// Billed 2026-11-29: $0.08 per half second at 720p (11 units for a 5.72 s voice, 12 for 6.12 s), i.e. about
+		// $0.154-0.157 per second; fal's page says $0.15. 0.16 keeps the estimate from being low.
+		USDPerSecond: 0.16,
 	},
 	{
 		Key: LipsyncOmniHuman, Label: "OmniHuman 1.5 (talking person)", Wire: "omnihuman",
