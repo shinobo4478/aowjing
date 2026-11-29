@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { App, Button, Checkbox, Input, Space, Tag, Typography } from "antd";
+import { App, Button, Checkbox, Input, Select, Space, Tag, Typography } from "antd";
 import { ZoomLink } from "@/components/ZoomableImage";
 import {
   attachCastImage,
-  createCastMember,
+  createVideoCastMember,
   createKeyframe,
   deleteKeyframe,
   getLatestKeyframe,
   imageSrc,
+  importVideoCast,
   listCast,
+  listVideoCast,
   proposeWorkflowCast,
   translatePrompt,
 } from "@/lib/api";
@@ -26,7 +28,7 @@ const CANDIDATES = 2;
 
 const ROLE_TH: Record<string, string> = { hero: "ตัวเอก", costar: "ตัวประกอบ", prop: "ของ", place: "สถานที่", style: "ภาพสไตล์" };
 
-/** Re-read the profile's cast after this workflow added members. */
+/** Re-read the video's cast after this workflow added members. */
 const cast0Count = (s: { cast?: { castIds: string[] } }) => s.cast?.castIds.length ?? 0;
 
 const castContext = (workflowId: string, i: number) => `wf:${workflowId}:cast:${i}`;
@@ -34,28 +36,38 @@ const castContext = (workflowId: string, i: number) => `wf:${workflowId}:cast:${
 /**
  * Step: the cast. The AI proposes the subjects the story needs (a lead, a co-star, a prop, a
  * place); the owner makes a picture of each (asked first, with the price), chooses one
- * candidate per member, and the chosen ones are added to the profile's cast, where every
- * later picture of the profile finds them. Or skips, and the profile's own cast is used.
+ * candidate per member, and the chosen ones are added to THIS VIDEO's cast (the profile keeps only its
+ * library, which can be imported here), where every later picture of the film finds them. Or skips.
  */
 export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStatus }) {
   const { message, modal } = App.useApp();
   const { state, patch, profile, workflow } = ctx;
   const addedCount = cast0Count(state);
-  // Who the profile already has: the AI does not propose them again, and its lead goes into every shot picture.
+  // Who this film already has: the AI does not propose them again, and its lead goes into every shot picture.
   const [own, setOwn] = useState<{ name: string; role: string }[]>([]);
+  // The profile's library (offered for import) and a counter that re-reads the film's cast after an import.
+  const [library, setLibrary] = useState<{ id: string; name: string; role: string }[]>([]);
+  const [castVersion, setCastVersion] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    listCast(profile.id)
+    listVideoCast(ctx.video.id)
       .then((r) => {
         if (!cancelled) setOwn(r.cast.map((m) => ({ name: m.name, role: m.role })));
       })
       .catch(() => {
         /* the line is only a hint */
       });
+    listCast(profile.id)
+      .then((r) => {
+        if (!cancelled) setLibrary(r.cast.filter((m) => m.role !== "style").map((m) => ({ id: m.id, name: m.name, role: m.role })));
+      })
+      .catch(() => {
+        /* nothing to import */
+      });
     return () => {
       cancelled = true;
     };
-  }, [profile.id, addedCount]);
+  }, [profile.id, ctx.video.id, addedCount, castVersion]);
   const cast = state.cast ?? { proposals: [], done: false, skipped: false, castIds: [] };
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0); // asks every member card to look for its new request
@@ -187,7 +199,7 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
     const castIds: string[] = [];
     try {
       for (const { p } of included) {
-        const m = await createCastMember(profile.id, { role: p.role, name: p.name, note: p.note });
+        const m = await createVideoCastMember(ctx.video.id, { role: p.role, name: p.name, note: p.note });
         castIds.push(m.id);
         await attachCastImage(profile.id, m.id, p.chosenImageId);
       }
@@ -201,7 +213,7 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
         }
       }
       patch((s) => ({ ...s, cast: { ...(s.cast ?? cast), done: true, skipped: false, castIds } }));
-      message.success(`เพิ่ม ${castIds.length} รายการเข้า Cast ของ Profile แล้ว`);
+      message.success(`เพิ่ม ${castIds.length} รายการเข้า Cast ของเรื่องนี้แล้ว`);
     } catch (err) {
       // Whatever was added stays; say what went wrong and let the owner try again.
       message.error(err instanceof Error ? err.message : "Could not add to the cast.");
@@ -218,19 +230,37 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
     <FlowStep
       n={2}
       title="ตัวละคร · Caster"
-      subtitle="AI เสนอตัวละครและของที่เรื่องต้องใช้ สร้างรูปให้เลือก แล้วเพิ่มเข้า Cast ของ Profile"
+      subtitle="AI เสนอตัวละครและของที่เรื่องต้องใช้ สร้างรูปให้เลือก แล้วเพิ่มเข้า Cast ของเรื่องนี้ (ดึงจากคลังของช่องได้)"
       status={status}
     >
       {own.length > 0 && (
         <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginBottom: 8 }}>
-          Cast ที่ Profile มีอยู่แล้ว (ไม่ต้องเสนอซ้ำ): {own.map((m) => `${m.name} (${ROLE_TH[m.role] ?? m.role})`).join(", ")} — ตัวเอกของ Profile ถูกใส่ในรูปทุกช็อตเสมอ
+          Cast ของเรื่องนี้ตอนนี้ (ไม่ต้องเสนอซ้ำ): {own.map((m) => `${m.name} (${ROLE_TH[m.role] ?? m.role})`).join(", ")} — ตัวเอกของเรื่องถูกใส่ในรูปทุกช็อตเสมอ
         </Typography.Text>
+      )}
+
+      {library.length > 0 && (
+        <Select
+          style={{ minWidth: 260, marginBottom: 8 }}
+          placeholder="ดึงตัวละครจากคลังของช่องเข้าเรื่องนี้…"
+          value={null}
+          disabled={status === "todo"}
+          options={library.map((m) => ({ value: m.id, label: `${m.name} (${ROLE_TH[m.role] ?? m.role})` }))}
+          onChange={async (castId: string) => {
+            try {
+              await importVideoCast(ctx.video.id, castId);
+              setCastVersion((v) => v + 1);
+            } catch (err) {
+              message.error(err instanceof Error ? err.message : "Could not import.");
+            }
+          }}
+        />
       )}
 
       {cast.skipped && (
         <Space>
           <Tag>ข้ามขั้นตอนนี้</Tag>
-          <Typography.Text type="secondary">ใช้ Cast ที่ Profile มีอยู่แล้ว</Typography.Text>
+          <Typography.Text type="secondary">ใช้ Cast ที่เรื่องนี้มีอยู่แล้ว</Typography.Text>
           <Button size="small" type="link" onClick={() => patch((s) => ({ ...s, cast: undefined }))}>
             กลับมาทำขั้นตอนนี้
           </Button>
@@ -243,7 +273,7 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
             ให้ AI เสนอตัวละคร
           </Button>
           <Button onClick={skip} disabled={status === "todo"}>
-            ข้าม (ใช้ Cast ที่มีอยู่)
+            ข้าม (ใช้ Cast ที่เรื่องนี้มี)
           </Button>
         </Space>
       )}

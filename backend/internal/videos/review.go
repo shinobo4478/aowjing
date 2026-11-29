@@ -52,7 +52,7 @@ func (h *Handler) reviewVideo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"errors": errs})
 		return
 	}
-	if req.Brief.Cast, err = h.castNotes(r.Context(), profile.ID); err != nil {
+	if req.Brief.Cast, err = h.castNotes(r.Context(), v.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to load the cast.")
 		return
 	}

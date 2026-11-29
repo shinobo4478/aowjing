@@ -11,6 +11,7 @@ import {
   getLatestKeyframe,
   imageSrc,
   listCast,
+  listVideoCast,
   listPickableProducts,
 } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
@@ -42,6 +43,7 @@ const MAX_PICTURE_PRODUCTS = 2;
  */
 export default function KeyframePicker({
   profileId,
+  videoId,
   value,
   onChange,
   scenePictures = [],
@@ -53,6 +55,9 @@ export default function KeyframePicker({
   aspect,
 }: {
   profileId: string;
+  /** The video the pictures are for: who may appear is THAT video's cast (plus the profile's style frame). Without it
+   *  (the Generate dialog of a clip made from a template) the profile's library is offered. */
+  videoId?: string;
   /** The video's frame shape; the pictures are made in it and cut to exactly it. */
   aspect?: string;
   value: string;
@@ -180,7 +185,13 @@ export default function KeyframePicker({
           err instanceof Error ? err.message : "Failed to load the picture models.",
         ),
       );
-    listCast(profileId)
+    // A video's cast, plus the profile's style frame (its look, always on offer); without a video, the library.
+    (videoId
+      ? Promise.all([listVideoCast(videoId), listCast(profileId)]).then(([v, lib]) => ({
+          cast: [...lib.cast.filter((m) => m.role === "style"), ...v.cast],
+        }))
+      : listCast(profileId)
+    )
       .then((r) => {
         if (!cancelled) setCast(r.cast);
       })
@@ -197,7 +208,7 @@ export default function KeyframePicker({
     return () => {
       cancelled = true;
     };
-  }, [profileId, message]);
+  }, [profileId, videoId, message]);
 
   // While a request is pending, poll for the worker to finish it.
   const pendingId = keyframe?.status === "pending" ? keyframe.id : null;
@@ -459,8 +470,8 @@ export default function KeyframePicker({
         </div>
       ) : (
         <Typography.Paragraph type="secondary" style={{ margin: "8px 0 0" }}>
-          This profile has no cast yet, so the picture is made from the description
-          alone. Add the hero, a co-star or a prop on the profile&apos;s Cast tab to keep
+          {videoId ? "This video has no cast yet" : "This profile has no library cast yet"}, so the picture is made from the description
+          alone. Add the hero, a co-star or a prop {videoId ? "in the Cast box of this video" : "on the profile's Cast tab"} to keep
           them the same.
         </Typography.Paragraph>
       )}

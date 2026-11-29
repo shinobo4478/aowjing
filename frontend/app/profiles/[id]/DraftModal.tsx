@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Select, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Input, InputNumber, Modal, Segmented, Select, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
 import AspectField from "@/components/AspectField";
 import VideoModelField from "@/components/VideoModelField";
@@ -102,7 +102,9 @@ function DraftForm({
   const [mode, setMode] = useState<DraftMode>("general");
   const [productId, setProductId] = useState("");
   const [products, setProducts] = useState<PickableProduct[] | null>(null);
+  // The profile's library, and who of it appears in THIS film (nobody by default: each film has its own cast).
   const [cast, setCast] = useState<CastMember[]>([]);
+  const [castIds, setCastIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -151,8 +153,8 @@ function DraftForm({
       cancelled = true;
     };
   }, [profileId]);
-  // A style reference (an example frame of the drawing style) is not a character;
-  // the AI is not told about it.
+  // A style reference (an example frame of the drawing style) is not a character: it is the
+  // profile's look, never offered here.
   const storyCast = cast.filter((m) => m.role !== "style");
   const chosenProduct = products?.find((p) => p.id === productId);
   const modeHint = MODE_OPTIONS.find((m) => m.value === mode)?.hint ?? "";
@@ -211,6 +213,7 @@ function DraftForm({
         videoModel,
         videoAudio,
         aspect,
+        castIds,
       });
       refreshCredits();
       message.success(`Drafted with ${r.model}. It cost ${formatUsd(r.costUsd)}.`);
@@ -290,13 +293,23 @@ function DraftForm({
       )}
 
       {storyCast.length > 0 && (
-        <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
-          AI รู้จักนักแสดงของช่องนี้:{" "}
-          {storyCast
-            .map((m) => `${m.name} (${CAST_ROLES.find((r) => r.value === m.role)?.label.split(" · ")[0] ?? m.role})`)
-            .join(", ")}{" "}
-          และจะเขียนช็อตให้มีพวกเขาเมื่อเรื่องต้องการ ตอนสร้างภาพคุณยังเป็นคนติ๊กเองว่าใครอยู่ในภาพ
-        </Typography.Paragraph>
+        <div style={{ marginBottom: 12 }}>
+          <Typography.Text>ใครอยู่ในเรื่องนี้ · Who is in this film (จากคลังของช่อง):</Typography.Text>
+          <div>
+            <Checkbox.Group
+              value={castIds}
+              onChange={(v) => setCastIds(v as string[])}
+              options={storyCast.map((m) => ({
+                value: m.id,
+                label: `${m.name} (${CAST_ROLES.find((r) => r.value === m.role)?.label.split(" · ")[0] ?? m.role})`,
+              }))}
+            />
+          </div>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            ไม่ติ๊ก = เรื่องนี้ไม่มีตัวละครประจำ ที่ติ๊กจะถูกคัดลอกเข้า Cast ของเรื่องนี้ และ AI จะเขียนช็อตให้มีพวกเขาเมื่อเรื่องต้องการ
+            เพิ่มหรือแก้ภายหลังได้ในหน้าเรื่อง ตอนสร้างภาพคุณยังเป็นคนติ๊กเองว่าใครอยู่ในภาพ
+          </Typography.Text>
+        </div>
       )}
 
       <Typography.Text>Topic</Typography.Text>

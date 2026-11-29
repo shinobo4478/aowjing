@@ -1,6 +1,7 @@
 package videos
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -301,4 +302,53 @@ func (h *Handler) deleteCast(w http.ResponseWriter, r *http.Request) {
 		_ = h.q.DeleteImageIfUnused(r.Context(), id)
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// copyIntoVideo makes a copy of a library member in the video's cast: the same role, name
+// and note and the same stored pictures (linked). q may be a transaction.
+func copyIntoVideo(ctx context.Context, q *sqlc.Queries, v sqlc.Video, src sqlc.CastMember) error {
+	m, err := q.CreateVideoCastMember(ctx, sqlc.CreateVideoCastMemberParams{
+		ProfileID: v.ProfileID, VideoID: v.ID, Role: src.Role, Name: src.Name, Note: src.Note,
+	})
+	if err != nil {
+		return err
+	}
+	return q.CopyCastImages(ctx, sqlc.CopyCastImagesParams{CastID: src.ID, Column2: m.ID})
+}
+
+// libraryMembers loads the profile's library members a request named, in the library's order.
+// A message (not an error) says what is wrong with the ids: a repeat, an unknown member, another
+// profile's, a member of some video or the style frame, or more than a video can hold.
+func (h *Handler) libraryMembers(ctx context.Context, profileID pgtype.UUID, raw []string) ([]sqlc.CastMember, string, error) {
+	if len(raw) == 0 {
+		return nil, "", nil
+	}
+	if len(raw) > studio.MaxCastMembers {
+		return nil, "Too many cast members ticked.", nil
+	}
+	ids := make([]pgtype.UUID, 0, len(raw))
+	seen := map[string]bool{}
+	for _, s := range raw {
+		id, err := pgconv.ParseUUID(s)
+		if err != nil {
+			return nil, "Invalid cast member id.", nil
+		}
+		if k := pgconv.UUIDString(id); !seen[k] {
+			seen[k] = true
+			ids = append(ids, id)
+		}
+	}
+	members, err := h.q.ListCastMembersByIDs(ctx, sqlc.ListCastMembersByIDsParams{ProfileID: profileID, Column2: ids})
+	if err != nil {
+		return nil, "", err
+	}
+	if len(members) != len(ids) {
+		return nil, "One of those cast members no longer exists.", nil
+	}
+	for _, m := range members {
+		if m.VideoID.Valid || m.Role == string(studio.RoleStyle) {
+			return nil, "Only the profile's own cast can be used here.", nil
+		}
+	}
+	return members, "", nil
 }

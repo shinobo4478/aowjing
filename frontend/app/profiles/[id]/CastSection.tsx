@@ -7,12 +7,17 @@ import {
   type CastInput,
   ApiError,
   createCastMember,
+  createVideoCastMember,
   deleteCastMember,
+  deleteVideoCastMember,
   imageSrc,
+  importVideoCast,
   listCast,
+  listVideoCast,
   MAX_REFERENCE_BYTES,
   removeCastImage,
   updateCastMember,
+  updateVideoCastMember,
 } from "@/lib/api";
 import { ZoomableImage } from "@/components/ZoomableImage";
 import { CAST_ROLES, type CastList, type CastMember, type ProviderKey } from "@/lib/types";
@@ -41,17 +46,21 @@ function errorText(err: unknown, fallback: string): string {
 const roleLabel = (role: string) => CAST_ROLES.find((r) => r.value === role)?.label ?? role;
 
 /**
- * The profile's cast: the recurring characters, objects and places its pictures
- * keep the same. Each has a role, a name (the prompt calls it by that name, so
+ * A cast: the characters, objects and places its pictures keep the same. With `videoId` it is the
+ * cast of THAT video (who appears in this film; the library of the profile can be imported); without
+ * it, the profile's LIBRARY (recurring subjects offered for import into a film, plus its look). Each has a role, a name (the prompt calls it by that name, so
  * the image model knows which picture is who), an optional note and 1-4 pictures
  * of itself. When a picture is made, the owner ticks who appears in it.
  */
 export default function CastSection({
   profileId,
   provider,
+  videoId,
 }: {
   profileId: string;
   provider: ProviderKey;
+  /** Set = the cast of this video. */
+  videoId?: string;
 }) {
   const { message } = App.useApp();
   const [list, setList] = useState<CastList | null>(null);
@@ -61,13 +70,23 @@ export default function CastSection({
   const [saving, setSaving] = useState(false);
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
   const [form] = Form.useForm<CastInput>();
+  // The profile's library, offered for import into a video's cast.
+  const [library, setLibrary] = useState<CastMember[]>([]);
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(() => {
-    listCast(profileId)
+    (videoId ? listVideoCast(videoId) : listCast(profileId))
       .then(setList)
       .catch((err) => message.error(errorText(err, "Failed to load the cast.")))
       .finally(() => setLoading(false));
-  }, [profileId, message]);
+    if (videoId) {
+      listCast(profileId)
+        .then((r) => setLibrary(r.cast.filter((m) => m.role !== "style")))
+        .catch(() => {
+          /* non-fatal: the import list stays empty */
+        });
+    }
+  }, [profileId, videoId, message]);
 
   useEffect(() => {
     load();
@@ -92,9 +111,11 @@ export default function CastSection({
     setSaving(true);
     try {
       if (editing === "new") {
-        await createCastMember(profileId, values);
+        if (videoId) await createVideoCastMember(videoId, values);
+        else await createCastMember(profileId, values);
       } else {
-        await updateCastMember(profileId, editing.id, values);
+        if (videoId) await updateVideoCastMember(videoId, editing.id, values);
+        else await updateCastMember(profileId, editing.id, values);
       }
       setEditing(null);
       load();
@@ -107,7 +128,8 @@ export default function CastSection({
 
   async function remove(m: CastMember) {
     try {
-      await deleteCastMember(profileId, m.id);
+      if (videoId) await deleteVideoCastMember(videoId, m.id);
+      else await deleteCastMember(profileId, m.id);
       load();
     } catch (err) {
       message.error(errorText(err, "Failed to remove."));
@@ -143,8 +165,10 @@ export default function CastSection({
   return (
     <div>
       <Typography.Paragraph type="secondary" style={{ maxWidth: 680 }}>
-        ทีมนักแสดงของช่องนี้: ตัวละครที่โผล่ซ้ำ ของประกอบ และสถานที่ ใส่รูปของแต่ละอย่าง
-        1–{maxPictures} รูป (หลายมุมได้) แล้วตอนสร้างภาพของช็อต ติ๊กเลือกว่าใครอยู่ในภาพ
+        {videoId
+          ? "นักแสดงของเรื่องนี้เท่านั้น: ใครอยู่ในเรื่องนี้ (ตัวเอก ตัวประกอบ ของประกอบ) เรื่องอื่นของช่องเดียวกันมีทีมนักแสดงของตัวเอง ดึงจาก “คลัง” ของช่องมาใช้ซ้ำได้ (เป็นสำเนา ไม่กระทบคลัง) "
+          : "คลังตัวละครของช่องนี้: ตัวละครที่อยากใช้ซ้ำหลายเรื่อง (มาสคอต ตัวเอกประจำช่อง) เก็บไว้ที่นี่ แล้วดึงเข้าแต่ละเรื่องตอนร่างหรือในหน้าเรื่อง ระบบไม่ได้ใส่ให้เองทุกเรื่อง ตัวละครของแต่ละเรื่องอยู่ในเรื่องนั้น "}
+        ใส่รูปของแต่ละอย่าง 1–{maxPictures} รูป (หลายมุมได้) แล้วตอนสร้างภาพของช็อต ติ๊กเลือกว่าใครอยู่ในภาพ
         ระบบจะบอกโมเดลว่ารูปไหนคือใคร เพื่อให้หน้าตาเหมือนเดิม รูปสินค้าไม่ต้องใส่ที่นี่
         เพราะสินค้าเปลี่ยนทุกคลิป (ใช้ได้ถึง {maxMembers} รายการ, JPG หรือ PNG, ขั้นต่ำ 300×300 px,
         ไม่เกิน {MAX_REFERENCE_BYTES / 1024 / 1024} MB ต่อรูป)
@@ -248,6 +272,27 @@ export default function CastSection({
       <Button type="primary" disabled={members.length >= maxMembers} onClick={() => openForm("new")}>
         {members.length >= maxMembers ? `All ${maxMembers} places used` : "Add to the cast…"}
       </Button>
+      {videoId && (
+        <Select
+          style={{ marginLeft: 12, minWidth: 220 }}
+          placeholder="ดึงจากคลังของช่อง…"
+          value={null}
+          loading={importing}
+          disabled={members.length >= maxMembers || library.length === 0}
+          notFoundContent="คลังว่าง"
+          options={library.map((m) => ({ value: m.id, label: `${m.name} (${roleLabel(m.role).split(" · ")[0]})` }))}
+          onChange={async (castId: string) => {
+            setImporting(true);
+            try {
+              setList(await importVideoCast(videoId, castId));
+            } catch (err) {
+              message.error(errorText(err, "Could not import."));
+            } finally {
+              setImporting(false);
+            }
+          }}
+        />
+      )}
       <Typography.Text type="secondary" style={{ marginLeft: 12 }}>
         {members.length} of {maxMembers}
       </Typography.Text>
@@ -264,7 +309,12 @@ export default function CastSection({
       >
         <Form form={form} layout="vertical" onFinish={submit} requiredMark={false}>
           <Form.Item label="บทบาท · Role" name="role" rules={[{ required: true }]}>
-            <Select options={CAST_ROLES.map((r) => ({ value: r.value, label: r.label }))} />
+            <Select
+              options={CAST_ROLES.filter((r) => !videoId || r.value !== "style").map((r) => ({
+                value: r.value,
+                label: r.label,
+              }))}
+            />
           </Form.Item>
           <Form.Item
             label="ชื่อ · Name"

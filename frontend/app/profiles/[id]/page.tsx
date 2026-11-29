@@ -165,7 +165,7 @@ export default function ProfileDetailPage({
           },
           {
             key: "cast",
-            label: "Cast",
+            label: "คลังตัวละคร · Cast library",
             children: (
               <CastSection profileId={id} provider={profile.provider} />
             ),

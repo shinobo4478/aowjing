@@ -165,6 +165,18 @@ func TestVideoCastAgainstPostgres(t *testing.T) {
 		t.Fatal("the library member's picture was deleted with the copy")
 	}
 
+	// What Draft uses: library members by id; a video's member, the style frame, or an unknown id is refused with a message.
+	pid := func() pgtype.UUID { u, e := pgconv.ParseUUID(profileID); must(e); return u }()
+	got, msg, err := h.libraryMembers(ctx, pid, []string{libID, libID})
+	if err != nil || msg != "" || len(got) != 1 || got[0].Name != "Library hero" {
+		t.Fatalf("libraryMembers: %v %q %v", got, msg, err)
+	}
+	for _, bad := range []string{memberID, styleID, "00000000-0000-0000-0000-000000000000"} {
+		if _, msg, err = h.libraryMembers(ctx, pid, []string{bad}); err != nil || msg == "" {
+			t.Fatalf("libraryMembers(%s) should be refused: %q %v", bad, msg, err)
+		}
+	}
+
 	// The limit.
 	for i := 0; i < 7; i++ {
 		if code, out = call("POST", "/"+videoA+"/cast", map[string]string{"role": "prop", "name": "P"}); code != http.StatusCreated {
