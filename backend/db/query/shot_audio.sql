@@ -28,3 +28,10 @@ WHERE s.video_id = $1;
 -- name: DeleteShotAudio :execrows
 DELETE FROM shot_audio
 WHERE shot_id = $1;
+
+-- What a talking shot needs: the audio to send to the lip-sync model and its length (the
+-- length sets the clip's length and price).
+-- name: GetShotAudioForClip :one
+SELECT content_type, data, duration_ms
+FROM shot_audio
+WHERE shot_id = $1;

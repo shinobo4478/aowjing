@@ -239,6 +239,10 @@ export interface Shot {
   /** The owner OKed this plan on the storyboard, so it may be made in bulk.
    *  Changing the plan clears it. */
   approved: boolean;
+  /** "" = an ordinary clip made by the video's model. A lip-sync model key makes this a TALKING
+   *  shot: its starting picture and voice-over go to that model and the clip is as long as the
+   *  voice-over. Changed by its own call (setShotLipsync), never by saving the plan. */
+  lipsyncModel: string;
   /** null if the shot has never been generated. */
   latest: ShotAttempt | null;
   /** How many attempts there have been; each was paid for. */
@@ -377,8 +381,22 @@ export interface PricingModel {
 }
 
 /** What the clips cost, from GET /studio/pricing. */
+/** A lip-sync model for talking shots. The clip is as long as the voice-over, so the price is
+ *  usdPerSecond times the audio's length rounded up to a second. */
+export interface PricingLipsync {
+  key: string;
+  label: string;
+  resolution: string;
+  usdPerSecond: number;
+  /** The shot's motion prompt is sent to this model too. */
+  takesPrompt: boolean;
+  /** The longest voice-over a talking shot takes. */
+  maxSeconds: number;
+}
+
 export interface StudioPricing {
   models: PricingModel[];
+  lipsync?: PricingLipsync[];
 }
 
 /** The pricing entry for a video model key, if the list has loaded. */

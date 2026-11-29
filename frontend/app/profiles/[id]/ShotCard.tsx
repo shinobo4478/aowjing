@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { App, Button, Card, Input, Modal, Popconfirm, Space, Typography } from "antd";
+import { App, Button, Card, Input, Modal, Popconfirm, Segmented, Select, Space, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
 import Tally from "@/components/Tally";
 import { imageSrc, reviseShot, shotVoiceSrc } from "@/lib/api";
@@ -9,7 +9,8 @@ import { mobileModal } from "@/lib/ui";
 import { formatUsd } from "@/lib/format";
 import { estimateSpeechSeconds, narrationWarnings, secondsForAudio, speechChars } from "@/lib/narration";
 import { hasThaiLetters, usePromptPair, useTyped } from "@/lib/promptPair";
-import type { Shot } from "@/lib/types";
+import { shotClipInfo } from "@/lib/clip";
+import type { PricingLipsync, Shot } from "@/lib/types";
 import PromptPairField from "./PromptPairField";
 import ShotPlayer from "./ShotPlayer";
 import { ZoomableImage } from "@/components/ZoomableImage";
@@ -42,6 +43,8 @@ export default function ShotCard({
   shot,
   count,
   perSecond,
+  lipsyncModels,
+  onSetLipsync,
   secondsOptions,
   busy,
   onSave,
@@ -68,6 +71,10 @@ export default function ShotCard({
   count: number;
   /** Price per second for this video's style; undefined = not known. */
   perSecond: number | undefined;
+  /** The talking (lip-sync) models a shot can be made by; empty or missing = none offered. */
+  lipsyncModels?: PricingLipsync[];
+  /** Chooses how the clip is made: "" = an ordinary clip, a model key = a talking shot. */
+  onSetLipsync: (key: string) => void;
   /** The clip lengths the profile's video model takes. */
   secondsOptions: number[];
   /** Something is being saved or queued for this video. */
@@ -219,12 +226,17 @@ export default function ShotCard({
 
   const hasPicture = shot.imageId !== "" || shot.imageUrl !== "";
   const pending = shot.latest?.status === "pending";
-  const price = perSecond === undefined ? undefined : perSecond * seconds;
+  // An ordinary clip is `seconds` at the video model's price; a talking one is as long as its
+  // voice-over, at its own model's price (see lib/clip.ts).
+  const clip = shotClipInfo(shot, lipsyncModels, perSecond, seconds);
+  const price = clip.usd;
+  const talking = clip.talking;
   // A clip needs a prompt (the Thai counts: it is translated when pressed) and
-  // an English box without Thai in it.
+  // an English box without Thai in it. A talking shot needs none: its picture and voice-over
+  // are the input (the prompt is optional there), but it needs the voice.
   const englishHasThai = hasThaiLetters(motion.en);
   const canGenerate =
-    (motion.th.trim() !== "" || motion.en.trim() !== "") &&
+    (talking ? clip.problem === "" : motion.th.trim() !== "" || motion.en.trim() !== "") &&
     !englishHasThai &&
     hasPicture &&
     !pending &&
@@ -515,13 +527,58 @@ export default function ShotCard({
             subtitle="ความยาว ราคา และผลที่ได้ กดเล่นเพื่อฟังพร้อมเสียงพากย์"
             style={{ flex: "1 1 340px", minWidth: 0 }}
           >
-            <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-              <Typography.Text type="secondary">Length</Typography.Text>
-              <SecondsField options={secondsOptions} value={seconds} onChange={setSeconds} />
-              <Typography.Text type="secondary">
-                {price !== undefined ? `≈ ${formatUsd(price)} per attempt` : "price not known"}
-              </Typography.Text>
-            </div>
+            {/* How the clip is made: by the video's model, or as a talking shot by a lip-sync model. */}
+            {lipsyncModels && lipsyncModels.length > 0 && (
+              <div style={{ marginBottom: 12 }}>
+                <Segmented<"clip" | "talk">
+                  aria-label="How this clip is made"
+                  value={talking ? "talk" : "clip"}
+                  disabled={busy || pending}
+                  onChange={(v) => onSetLipsync(v === "talk" ? lipsyncModels[0].key : "")}
+                  options={[
+                    { value: "clip", label: "คลิปปกติ" },
+                    { value: "talk", label: "🗣 คนพูด (ลิปซิงก์)" },
+                  ]}
+                />
+                {talking && (
+                  <Select
+                    aria-label="Talking model"
+                    style={{ display: "block", marginTop: 8, maxWidth: 320 }}
+                    value={shot.lipsyncModel}
+                    disabled={busy || pending}
+                    onChange={(key) => onSetLipsync(key)}
+                    options={lipsyncModels.map((m) => ({ value: m.key, label: `${m.label} · ${m.resolution}` }))}
+                  />
+                )}
+              </div>
+            )}
+            {talking ? (
+              <div>
+                <Typography.Text type="secondary">
+                  ความยาว = เสียงพากย์{clip.seconds > 0 ? ` ${clip.seconds} วินาที (ปัดขึ้น)` : ""}
+                  {price !== undefined ? ` · ≈ ${formatUsd(price)} per attempt` : ""}
+                </Typography.Text>
+                {clip.problem !== "" && (
+                  <Typography.Paragraph type="warning" style={{ margin: "4px 0 0", fontSize: 12 }}>
+                    {clip.problem}
+                  </Typography.Paragraph>
+                )}
+                <Typography.Paragraph type="secondary" style={{ margin: "4px 0 0", fontSize: 12 }}>
+                  ส่งรูปเริ่มต้นกับเสียงพากย์ให้โมเดล ให้คนในรูปพูดตามเสียง รูปควรเป็นคนหันหน้าเข้ากล้อง ปากปิด
+                  {clip.lipsync?.takesPrompt
+                    ? " พรอมต์การเคลื่อนไหว (ถ้ามี) ถูกส่งไปด้วย fal ไม่ได้บอกว่ามันคุมท่าทางได้แค่ไหน"
+                    : " โมเดลนี้ไม่รับพรอมต์"}
+                </Typography.Paragraph>
+              </div>
+            ) : (
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <Typography.Text type="secondary">Length</Typography.Text>
+                <SecondsField options={secondsOptions} value={seconds} onChange={setSeconds} />
+                <Typography.Text type="secondary">
+                  {price !== undefined ? `≈ ${formatUsd(price)} per attempt` : "price not known"}
+                </Typography.Text>
+              </div>
+            )}
             <Space style={{ marginTop: 8 }} wrap>
               <Button type="primary" disabled={!canGenerate} onClick={() => void withFresh(onGenerate)()}>
                 {shot.attempts > 0 ? "Generate again" : "Generate"}

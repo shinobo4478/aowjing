@@ -23,9 +23,10 @@ func TestSum(t *testing.T) {
 		{CostUsd: nil, Seconds: 5, Status: "failed", VideoModel: "kling-v3"},                          // nothing
 		{CostUsd: f(0.1), Seconds: 5, Status: "failed", VideoModel: "kling-v3"},                       // a failed clip fal billed
 		{CostUsd: nil, Seconds: 4, Status: "succeeded", VideoModel: "veo-3.1-fast", VideoAudio: true}, // bill not in yet: estimate with sound
+		{CostUsd: nil, Seconds: 9, Status: "pending", VideoModel: "omnihuman-1.5"},                      // a talking clip: 9 x 0.16, by its own table
 	}
 	frames := []sqlc.SpendKeyframesSinceRow{{Model: "seedream", Count: 2}}
-	want := 2.4 + 0.42 + 0.1 + 4*0.15 + 2*0.03
+	want := 2.4 + 0.42 + 0.1 + 4*0.15 + 9*0.16 + 2*0.03
 	if got := Sum(clips, frames); math.Abs(got-want) > 1e-9 {
 		t.Fatalf("Sum = %v, want %v", got, want)
 	}

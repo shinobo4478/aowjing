@@ -44,7 +44,7 @@ func (h *Handler) running(w http.ResponseWriter, r *http.Request) {
 		items = append(items, runningItem{
 			ID: pgconv.UUIDString(c.ID), Kind: "clip",
 			ProfileID: pgconv.UUIDString(c.ProfileID), ProfileName: c.ProfileName,
-			Label: label, Seconds: int(c.Seconds), Model: studio.ModelFor(c.VideoModel).Label,
+			Label: label, Seconds: int(c.Seconds), Model: studio.ClipLabel(c.VideoModel),
 			CreatedAt: pgconv.TimeString(c.CreatedAt),
 		})
 	}

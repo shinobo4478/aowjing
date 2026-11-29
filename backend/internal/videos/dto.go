@@ -65,6 +65,9 @@ type shotDTO struct {
 	// Approved: the owner OKed this plan on the storyboard, so it may be made in
 	// bulk. Changing the plan clears it.
 	Approved bool `json:"approved"`
+	// LipsyncModel: "" for an ordinary clip; a lip-sync model key (studio/lipsync.go) for a
+	// TALKING shot, made from its picture and voice-over, as long as the voice-over.
+	LipsyncModel string `json:"lipsyncModel"`
 	// Latest is the newest attempt, nil if the shot has never been generated;
 	// Attempts counts all of them (each was paid for).
 	Latest   *attemptDTO `json:"latest"`
@@ -109,6 +112,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 		ImageID:            pgconv.UUIDString(s.ImageID),
 		EndImageID:         pgconv.UUIDString(s.EndImageID),
 		Approved:           s.Approved,
+		LipsyncModel:       s.LipsyncModel,
 	}
 	if latest != nil {
 		d.Attempts = int(latest.Attempts)

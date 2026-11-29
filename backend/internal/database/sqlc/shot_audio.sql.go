@@ -44,6 +44,27 @@ func (q *Queries) GetShotAudioData(ctx context.Context, shotID pgtype.UUID) (Get
 	return i, err
 }
 
+const getShotAudioForClip = `-- name: GetShotAudioForClip :one
+SELECT content_type, data, duration_ms
+FROM shot_audio
+WHERE shot_id = $1
+`
+
+type GetShotAudioForClipRow struct {
+	ContentType string `json:"content_type"`
+	Data        []byte `json:"data"`
+	DurationMs  int32  `json:"duration_ms"`
+}
+
+// What a talking shot needs: the audio to send to the lip-sync model and its length (the
+// length sets the clip's length and price).
+func (q *Queries) GetShotAudioForClip(ctx context.Context, shotID pgtype.UUID) (GetShotAudioForClipRow, error) {
+	row := q.db.QueryRow(ctx, getShotAudioForClip, shotID)
+	var i GetShotAudioForClipRow
+	err := row.Scan(&i.ContentType, &i.Data, &i.DurationMs)
+	return i, err
+}
+
 const listShotAudioMeta = `-- name: ListShotAudioMeta :many
 SELECT a.shot_id, a.voice, a.text, a.size_bytes, a.duration_ms, a.created_at
 FROM shot_audio a

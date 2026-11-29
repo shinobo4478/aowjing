@@ -819,3 +819,13 @@ export const shotVoiceSrc = (videoId: string, shotId: string, version: string) =
  *  address to open to download it. The server reads each clip from fal as it writes
  *  the zip, so it can take a while for many shots. */
 export const videoExportSrc = (videoId: string) => `${API_BASE}/videos/${videoId}/export.zip`;
+
+/** Chooses how the shot's clip is made: "" = an ordinary clip by the video's model, or a
+ *  lip-sync model key = a talking shot (its picture + voice-over go to that model). Clears
+ *  the shot's OK. */
+export function setShotLipsync(videoId: string, shotId: string, lipsyncModel: string) {
+  return request<{ shot: Shot }>(`/videos/${videoId}/shots/${shotId}/lipsync`, {
+    method: "PUT",
+    body: JSON.stringify({ lipsyncModel }),
+  }).then((r) => r.shot);
+}

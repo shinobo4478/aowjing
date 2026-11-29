@@ -3,7 +3,8 @@
 import { Button, Checkbox, Typography } from "antd";
 import { imageSrc } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
-import type { Shot } from "@/lib/types";
+import { shotClipInfo } from "@/lib/clip";
+import type { PricingLipsync, Shot } from "@/lib/types";
 
 /** A shot that would be made by "Generate approved": approved, not already made
  *  and not being made now. */
@@ -20,19 +21,25 @@ export function isReadyToMake(s: Shot): boolean {
 export default function Storyboard({
   shots,
   perSecond,
+  lipsyncModels,
   busy,
   onApprove,
   onMakeApproved,
 }: {
   shots: Shot[];
   perSecond: number | undefined;
+  lipsyncModels?: PricingLipsync[];
   busy: boolean;
   onApprove: (shot: Shot, approved: boolean) => void;
   onMakeApproved: () => void;
 }) {
   const ready = shots.filter(isReadyToMake);
-  const readySeconds = ready.reduce((n, s) => n + s.seconds, 0);
-  const readyPrice = perSecond === undefined ? undefined : perSecond * readySeconds;
+  // A talking shot is as long as its voice-over and priced by its own model.
+  const readyInfos = ready.map((s) => shotClipInfo(s, lipsyncModels, perSecond));
+  const readySeconds = readyInfos.reduce((n, i) => n + i.seconds, 0);
+  const readyPrice = readyInfos.some((i) => i.usd === undefined)
+    ? undefined
+    : readyInfos.reduce((n, i) => n + (i.usd ?? 0), 0);
 
   return (
     <div style={{ margin: "8px 0 20px" }}>
@@ -40,7 +47,8 @@ export default function Storyboard({
       <div style={{ display: "flex", gap: 12, overflowX: "auto", padding: "8px 0" }}>
         {shots.map((s) => {
           const hasPicture = s.imageId !== "" || s.imageUrl !== "";
-          const canApprove = s.prompt.trim() !== "" && hasPicture;
+          // A talking shot needs no motion prompt (its picture and voice-over are the input).
+          const canApprove = (s.prompt.trim() !== "" || s.lipsyncModel !== "") && hasPicture;
           return (
             <div key={s.id} style={{ flex: "0 0 auto", width: 84 }}>
               <button
@@ -88,8 +96,8 @@ export default function Storyboard({
                 )}
               </button>
               <div style={{ fontSize: 12, marginTop: 2 }}>
-                {s.position} · {s.seconds}s
-                {s.endImageId !== "" && " · →end"}
+                {s.position} · {s.lipsyncModel !== "" ? "🗣" : `${s.seconds}s`}
+                {s.endImageId !== "" && s.lipsyncModel === "" && " · →end"}
                 {s.latest?.status === "succeeded" && " · made"}
                 {s.latest?.status === "pending" && " · …"}
               </div>
