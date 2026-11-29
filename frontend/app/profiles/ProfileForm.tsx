@@ -174,10 +174,10 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
           getFieldValue("provider") === "fal" ? (
             <>
               <Form.Item
-                label="Video model"
+                label="Default video model"
                 name="videoModel"
                 rules={[{ required: true, message: "Pick a video model." }]}
-                extra="Which model makes this profile's clips. Models differ in price, in the clip lengths they take (Veo: 4, 6 or 8 seconds) and in how realistic they look."
+                extra="The model a new video of this profile starts with (and clips made from a template use). Each video chooses its own when it is made and keeps it, so changing this does not touch videos already made. Models differ in price, in the clip lengths they take (Veo: 4, 6 or 8 seconds) and in how realistic they look."
               >
                 <Select options={VIDEO_MODEL_OPTIONS} />
               </Form.Item>
@@ -189,10 +189,10 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
                 <NarratorField />
               </Form.Item>
               <Form.Item
-                label="Sound"
+                label="Default sound"
                 name="videoAudio"
                 valuePropName="checked"
-                extra="Ask the model to make sound too. Off by default: narration is added separately, and clips with sound cost more."
+                extra="Whether a new video's clips ask the model for sound too (each video can change it). Off by default: narration is added separately, and clips with sound cost more."
               >
                 <Switch checkedChildren="On" unCheckedChildren="Off" />
               </Form.Item>

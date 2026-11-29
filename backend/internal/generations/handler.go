@@ -217,6 +217,10 @@ func (h *Handler) run(w http.ResponseWriter, r *http.Request) {
 		Status:           "pending",
 		Provider:         profile.Provider,
 		Seconds:          int16(body.Seconds),
+		// A clip made from a template has no video: it takes the profile's default model
+		// and keeps it, so a later change to the profile does not reprice or relabel it.
+		VideoModel: string(studio.ModelFor(profile.VideoModel).Key),
+		VideoAudio: profile.VideoAudio,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to save generation.")

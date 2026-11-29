@@ -51,6 +51,8 @@ type Generation struct {
 	Error            string             `json:"error"`
 	Provider         string             `json:"provider"`
 	Model            string             `json:"model"`
+	VideoModel       string             `json:"video_model"`
+	VideoAudio       bool               `json:"video_audio"`
 	FalRequestID     string             `json:"fal_request_id"`
 	CostUsd          *float64           `json:"cost_usd"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
@@ -161,13 +163,15 @@ type ShotAudio struct {
 }
 
 type Video struct {
-	ID        pgtype.UUID        `json:"id"`
-	ProfileID pgtype.UUID        `json:"profile_id"`
-	Title     string             `json:"title"`
-	Scene     string             `json:"scene"`
-	SceneTh   string             `json:"scene_th"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	ID         pgtype.UUID        `json:"id"`
+	ProfileID  pgtype.UUID        `json:"profile_id"`
+	Title      string             `json:"title"`
+	Scene      string             `json:"scene"`
+	SceneTh    string             `json:"scene_th"`
+	VideoModel string             `json:"video_model"`
+	VideoAudio bool               `json:"video_audio"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
 type VideoShot struct {

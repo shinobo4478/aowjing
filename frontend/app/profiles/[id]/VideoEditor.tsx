@@ -17,8 +17,10 @@ import {
   renameVideo,
   reorderShots,
   setShotApproved,
+  setVideoModel,
   updateShot,
 } from "@/lib/api";
+import VideoModelField from "@/components/VideoModelField";
 import { formatUsd } from "@/lib/format";
 import { narratorInfo } from "@/lib/narration";
 import type { PromptTexts } from "@/lib/promptPair";
@@ -60,16 +62,11 @@ function errorText(err: unknown, fallback: string): string {
 export default function VideoEditor({
   videoId,
   profileId,
-  videoModel,
-  videoAudio,
   narratorVoice,
   onBack,
 }: {
   videoId: string;
   profileId: string;
-  /** The profile's video model and sound setting: the lengths and the price. */
-  videoModel: string;
-  videoAudio: boolean;
   /** The profile's narrator voice key ("" = none): who speaks the narration. */
   narratorVoice: string;
   onBack: () => void;
@@ -163,6 +160,9 @@ export default function VideoEditor({
     return () => clearInterval(iv);
   }, [anyPending, load]);
 
+  // The model and sound are the VIDEO's own (chosen when it was made); the profile's is only a default.
+  const videoModel = video?.videoModel ?? "";
+  const videoAudio = video?.videoAudio ?? false;
   const model = pricingFor(pricing, videoModel);
   const perSecond = perSecondUsd(model, videoAudio);
   // The lengths the model takes; until the list loads, Kling's range.
@@ -467,6 +467,13 @@ export default function VideoEditor({
     }, "Failed to rename.");
   }
 
+  async function changeModel(nextModel: string, nextAudio: boolean) {
+    await run(async () => {
+      const v = await setVideoModel(videoId, nextModel, nextAudio);
+      setVideo((cur) => (cur ? { ...cur, videoModel: v.videoModel, videoAudio: v.videoAudio } : cur));
+    }, "Failed to change the video model.");
+  }
+
   async function removeVideo() {
     const ok = await run(() => deleteVideo(videoId), "Failed to delete the video.");
     if (ok) {
@@ -529,6 +536,19 @@ export default function VideoEditor({
         . Generate each shot when its prompt and picture are ready; join the clips
         in your editor afterwards.
       </Typography.Paragraph>
+
+      <div style={{ margin: "0 0 16px" }}>
+        <Typography.Text>โมเดลวิดีโอของวิดีโอนี้ · Video model</Typography.Text>
+        <div style={{ marginTop: 4 }}>
+          <VideoModelField
+            model={video.videoModel}
+            audio={video.videoAudio}
+            pricing={pricing}
+            disabled={busy || anyPending}
+            onChange={(m, a) => void changeModel(m, a)}
+          />
+        </div>
+      </div>
 
       <SceneBox
         video={video}
