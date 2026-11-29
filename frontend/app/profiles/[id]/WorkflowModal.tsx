@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
 import AspectField from "@/components/AspectField";
+import CameraField from "@/components/CameraField";
 import VideoModelField from "@/components/VideoModelField";
 import { ApiError, createWorkflow, draftVideo, getStudioPricing } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
@@ -33,6 +34,7 @@ export default function WorkflowModal({
   videoModel,
   videoAudio,
   defaultFormat,
+  defaultCamera,
   onClose,
   onCreated,
 }: {
@@ -40,6 +42,8 @@ export default function WorkflowModal({
   profileId: string;
   videoModel: string;
   videoAudio: boolean;
+  /** The profile's camera default ("gentle" or "static"). */
+  defaultCamera: string;
   /** The kind of film the profile mostly makes; a workflow knows general and film, so anything else starts as general. */
   defaultFormat: string;
   onClose: () => void;
@@ -55,7 +59,7 @@ export default function WorkflowModal({
       destroyOnHidden
       {...mobileModal}
     >
-      {open && <WorkflowForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} defaultFormat={defaultFormat} onCreated={onCreated} />}
+      {open && <WorkflowForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} defaultFormat={defaultFormat} defaultCamera={defaultCamera} onCreated={onCreated} />}
     </Modal>
   );
 }
@@ -65,6 +69,7 @@ function WorkflowForm({
   defaultModel,
   defaultAudio,
   defaultFormat,
+  defaultCamera,
   onCreated,
 }: {
   profileId: string;
@@ -72,11 +77,13 @@ function WorkflowForm({
   defaultModel: string;
   defaultAudio: boolean;
   defaultFormat: string;
+  defaultCamera: string;
   onCreated: (workflow: Workflow) => void;
 }) {
   const { message, modal } = App.useApp();
   const [videoModel, setVideoModel] = useState(defaultModel);
   const [aspect, setAspect] = useState("9:16");
+  const [camera, setCamera] = useState(defaultCamera === "static" ? "static" : "gentle");
   const [videoAudio, setVideoAudio] = useState(defaultAudio);
   const [idea, setIdea] = useState("");
   const [shots, setShots] = useState(5);
@@ -130,7 +137,7 @@ function WorkflowForm({
     setErrors({});
     let drafted: { id: string } | null = null;
     try {
-      const r = await draftVideo({ profileId, topic: idea, shots, seconds, mode, videoModel, videoAudio, aspect });
+      const r = await draftVideo({ profileId, topic: idea, shots, seconds, mode, videoModel, videoAudio, aspect, camera });
       drafted = r.video;
       refreshCredits();
       message.success(`AI เขียนร่างแล้ว (${r.model}) ราคา ${formatUsd(r.costUsd)}`);
@@ -192,6 +199,12 @@ function WorkflowForm({
           <Typography.Text>ขนาดภาพ · Frame shape</Typography.Text>
           <div style={{ marginTop: 4 }}>
             <AspectField value={aspect} onChange={setAspect} pricing={pricing} model={videoModel} />
+          </div>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <Typography.Text>กล้อง · Camera</Typography.Text>
+          <div style={{ marginTop: 4 }}>
+            <CameraField value={camera} onChange={setCamera} />
           </div>
         </div>
         {errors.videoModel && (

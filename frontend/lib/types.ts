@@ -82,6 +82,9 @@ export interface Profile {
   /** The kind of film the profile mostly makes: "general", "product", "film" or "explainer". Only where the
    *  Draft and Workflow boxes START; each film still chooses its own. */
   defaultFormat: string;
+  /** How the camera behaves in the clips of its videos, the default a new video starts on: "gentle" (a slow
+   *  small push-in on most shots) or "static". */
+  defaultCamera: string;
   /** The cover picture shown beside the colour stripe in the Profiles list and cards
    *  (GET /images/{id}); "" when none. Changed by its own call, not with ProfileInput. */
   coverImageId: string;
@@ -95,7 +98,7 @@ export interface Profile {
 /** Fields the client sends when creating or editing a Profile. */
 export type ProfileInput = Pick<
   Profile,
-  "name" | "niche" | "description" | "provider" | "videoStyle" | "videoModel" | "videoAudio" | "lookNotes" | "narratorVoice" | "defaultFormat"
+  "name" | "niche" | "description" | "provider" | "videoStyle" | "videoModel" | "videoAudio" | "lookNotes" | "narratorVoice" | "defaultFormat" | "defaultCamera"
 >;
 
 export interface Channel {
@@ -206,6 +209,9 @@ export interface Video {
   /** The frame shape ("9:16", "16:9", "1:1", "3:4", "4:3"): its pictures are cut to exactly it and the
    *  clips of the models that can be told a shape are made in it. Chosen when the video is made. */
   aspect: string;
+  /** How the camera behaves in its clips: "gentle" or "static". It decides the camera sentence the script helper
+   *  writes for each shot (not a model field). */
+  camera: string;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }

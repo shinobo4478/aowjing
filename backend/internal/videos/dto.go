@@ -28,6 +28,9 @@ type videoDTO struct {
 	// Aspect is the frame shape of the video ("9:16"...): its pictures are cut to it and the clips of
 	// the models that can be told a shape are made in it.
 	Aspect string `json:"aspect"`
+	// Camera is how the camera behaves in its clips ("gentle" or "static"): it decides the camera sentence the
+	// script helper writes for each shot.
+	Camera string `json:"camera"`
 	// ThumbImageID is the starting picture of shot 1 (GET /images/{id}), "" when it has none
 	// (or only a pasted link). Filled in the list only.
 	ThumbImageID string `json:"thumbImageId"`
@@ -102,6 +105,7 @@ func toVideoDTO(v sqlc.Video, shotCount, totalSeconds int) videoDTO {
 		VideoModel:   v.VideoModel,
 		VideoAudio:   v.VideoAudio,
 		Aspect:       v.Aspect,
+		Camera:       v.Camera,
 		ShotCount:    shotCount,
 		TotalSeconds: totalSeconds,
 		CreatedAt:    pgconv.TimeString(v.CreatedAt),

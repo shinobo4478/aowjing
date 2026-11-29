@@ -41,6 +41,9 @@ type Brief struct {
 	// MultiPrompt: the video model can cut between beats inside one clip (Kling 4.0), so the writer may
 	// tell a shot as beats (see multiPromptRules). False for every other model.
 	MultiPrompt bool
+	// Camera is how the camera should behave: studio.CameraGentle (a slow small push-in on most shots) or
+	// studio.CameraStatic (every shot static; also what an empty value means, the writer's original rule).
+	Camera string
 	Cast        []CastNote
 	Product     *ProductNote
 

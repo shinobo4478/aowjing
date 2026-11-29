@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS profiles (
     -- The kind of film this profile mostly makes (general, product, film or explainer: a scriptwriter
     -- mode). Only the format the Draft and Workflow boxes START on; each film still chooses its own.
     default_format text     NOT NULL DEFAULT 'general',
+    -- How the camera behaves in the clips of its videos ('gentle' = a slow small push-in on most shots,
+    -- 'static' = no movement), the default a new video starts on; each video chooses its own.
+    default_camera text     NOT NULL DEFAULT 'gentle',
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
@@ -187,6 +190,9 @@ CREATE TABLE IF NOT EXISTS videos (
     -- applied to its pictures (cut to exactly this shape) and to the clips of the models that can be told
     -- a shape. The others follow the picture. See internal/studio/aspect.go.
     aspect      text       NOT NULL DEFAULT '9:16',
+    -- How the camera behaves in its clips: 'gentle' (a slow small push-in on most shots) or 'static'. It only
+    -- changes what the script helper writes as each shot's camera sentence; chosen when the video is made.
+    camera      text       NOT NULL DEFAULT 'gentle',
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );

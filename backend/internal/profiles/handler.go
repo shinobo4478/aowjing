@@ -85,6 +85,8 @@ type profileInput struct {
 	// DefaultFormat is the kind of film this profile mostly makes: general, product, film or explainer
 	// (a scriptwriter mode). Left out = general. Only where the Draft and Workflow boxes start.
 	DefaultFormat string `json:"defaultFormat"`
+	// DefaultCamera is "gentle" or "static"; left out = gentle.
+	DefaultCamera string `json:"defaultCamera"`
 }
 
 // normalizeAndValidate trims fields and returns a map of field -> message.
@@ -96,6 +98,10 @@ func (in *profileInput) normalizeAndValidate() map[string]string {
 	in.Description = strings.TrimSpace(in.Description)
 	in.LookNotes = strings.TrimSpace(in.LookNotes)
 	in.NarratorVoice = strings.TrimSpace(in.NarratorVoice)
+	in.DefaultCamera = strings.TrimSpace(in.DefaultCamera)
+	if in.DefaultCamera == "" {
+		in.DefaultCamera = studio.DefaultCamera
+	}
 	in.DefaultFormat = strings.TrimSpace(in.DefaultFormat)
 	if in.DefaultFormat == "" {
 		in.DefaultFormat = string(scriptwriter.ModeGeneral)
@@ -123,6 +129,9 @@ func (in *profileInput) normalizeAndValidate() map[string]string {
 	}
 	if utf8.RuneCountInString(in.Niche) < 2 {
 		errs["niche"] = "Niche must be at least 2 characters."
+	}
+	if !studio.ValidCamera(in.DefaultCamera) {
+		errs["defaultCamera"] = "Choose gentle or static."
 	}
 	if !scriptwriter.ValidMode(in.DefaultFormat) {
 		errs["defaultFormat"] = "Choose general, product, film or explainer."
@@ -214,6 +223,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		LookNotes:     in.LookNotes,
 		NarratorVoice: in.NarratorVoice,
 		DefaultFormat: in.DefaultFormat,
+		DefaultCamera: in.DefaultCamera,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to create profile.")
@@ -249,6 +259,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		LookNotes:     in.LookNotes,
 		NarratorVoice: in.NarratorVoice,
 		DefaultFormat: in.DefaultFormat,
+		DefaultCamera: in.DefaultCamera,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "Profile not found.")

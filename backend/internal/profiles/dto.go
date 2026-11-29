@@ -24,6 +24,9 @@ type profileDTO struct {
 	// DefaultFormat is the kind of film the profile mostly makes (a scriptwriter mode); the Draft and
 	// Workflow boxes start on it.
 	DefaultFormat string `json:"defaultFormat"`
+	// DefaultCamera is how the camera behaves in the clips of its videos ("gentle" or "static"): where the
+	// Draft, New video and Workflow boxes start; each video chooses its own.
+	DefaultCamera string `json:"defaultCamera"`
 	// CoverImageID is the stored cover picture (GET /images/{id}), "" when none.
 	CoverImageID string `json:"coverImageId"`
 	// AutoCoverImageID is shown as the cover when none was uploaded: the starting picture of shot 1
@@ -46,6 +49,7 @@ func toDTO(p sqlc.Profile) profileDTO {
 		LookNotes:     p.LookNotes,
 		NarratorVoice: p.NarratorVoice,
 		DefaultFormat: p.DefaultFormat,
+		DefaultCamera: p.DefaultCamera,
 		CoverImageID:  coverID(p.CoverImageID),
 		CreatedAt:     pgconv.TimeString(p.CreatedAt),
 		UpdatedAt:     pgconv.TimeString(p.UpdatedAt),

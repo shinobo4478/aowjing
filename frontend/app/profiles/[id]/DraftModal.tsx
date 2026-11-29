@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Alert, App, Button, Checkbox, Input, InputNumber, Modal, Segmented, Select, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
 import AspectField from "@/components/AspectField";
+import CameraField from "@/components/CameraField";
 import VideoModelField from "@/components/VideoModelField";
 import { ApiError, draftVideo, getStudioPricing, listCast, listPickableProducts } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
@@ -50,11 +51,14 @@ export default function DraftModal({
   videoModel,
   videoAudio,
   defaultFormat,
+  defaultCamera,
   onClose,
   onDrafted,
 }: {
   open: boolean;
   profileId: string;
+  /** The profile's camera default ("gentle" or "static"): where the camera choice starts. */
+  defaultCamera: string;
   /** The kind of film the profile mostly makes: the format the box starts on. */
   defaultFormat: string;
   /** The profile's default model and sound: what the video's own choice starts at. */
@@ -73,7 +77,7 @@ export default function DraftModal({
       destroyOnHidden
       {...mobileModal}
     >
-      {open && <DraftForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} defaultFormat={defaultFormat} onDrafted={onDrafted} />}
+      {open && <DraftForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} defaultFormat={defaultFormat} defaultCamera={defaultCamera} onDrafted={onDrafted} />}
     </Modal>
   );
 }
@@ -83,18 +87,24 @@ function DraftForm({
   defaultModel,
   defaultAudio,
   defaultFormat,
+  defaultCamera,
   onDrafted,
 }: {
   profileId: string;
   defaultModel: string;
   defaultAudio: boolean;
   defaultFormat: string;
+  defaultCamera: string;
   onDrafted: (video: Video) => void;
 }) {
   const { message, modal } = App.useApp();
   // This video's own model and sound; they start at the profile's defaults.
   const [videoModel, setVideoModel] = useState(defaultModel);
   const [aspect, setAspect] = useState("9:16");
+  // How the camera behaves in the clips: starts on the profile's default. A product video starts on static (the
+  // product must look exactly as it is) unless the owner has chosen by hand.
+  const [camera, setCamera] = useState(defaultCamera === "static" ? "static" : "gentle");
+  const [cameraTouched, setCameraTouched] = useState(false);
   const [videoAudio, setVideoAudio] = useState(defaultAudio);
   const [topic, setTopic] = useState("");
   // Optional material the draft must be based on (a checked article, notes).
@@ -171,6 +181,7 @@ function DraftForm({
   // switching to Explainer starts from about 8 seconds (the nearest the model takes).
   function changeMode(next: DraftMode) {
     setMode(next);
+    if (!cameraTouched) setCamera(next === "product" ? "static" : defaultCamera === "static" ? "static" : "gentle");
     if (next === "explainer" && seconds < 6) {
       const eight = secondsOptions.filter((s) => s <= 8);
       setSeconds(eight.length ? Math.max(...eight) : seconds);
@@ -218,6 +229,7 @@ function DraftForm({
         videoModel,
         videoAudio,
         aspect,
+        camera,
         castIds,
       });
       refreshCredits();
@@ -375,6 +387,18 @@ function DraftForm({
               {errors.aspect}
             </Typography.Text>
           )}
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <Typography.Text>กล้อง · Camera</Typography.Text>
+          <div style={{ marginTop: 4 }}>
+            <CameraField
+              value={camera}
+              onChange={(c) => {
+                setCamera(c);
+                setCameraTouched(true);
+              }}
+            />
+          </div>
         </div>
         {errors.videoModel && (
           <Typography.Text type="danger" style={{ display: "block", marginTop: 4 }}>

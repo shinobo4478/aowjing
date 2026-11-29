@@ -130,6 +130,7 @@ export default function VoiceSamples() {
         lookNotes: p.lookNotes,
         narratorVoice: voiceKey,
         defaultFormat: p.defaultFormat,
+        defaultCamera: p.defaultCamera,
       });
       setProfiles((cur) => cur.map((x) => (x.id === saved.id ? saved : x)));
       message.success(`${p.name}: narrator voice saved.`);
