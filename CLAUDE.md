@@ -726,6 +726,40 @@ ADD COLUMN video_audio boolean NOT NULL DEFAULT false;`.
 - Sound is a per-VIDEO setting (`videos.video_audio`); a talking shot ignores it (its audio is the voice-over). Mixed Kling (silent) + Fabric works
   today. Fabric has no room tone, Kling with sound makes its own ambience (Chinese/English only): keep Kling silent and lay one music/ambience bed in the editor.
 
+**PoC video → video lip-sync (owner asked, 2026-11-29; ran a script, not the app; about $0.1; the daily limit does not cover scripts).** Base: the owner's
+Kling take of shot 1 (724×1268, 4.04 s, a person walking and turning to the camera with a closed smile: a poor base for speech) + the Thai voice-over of
+shot 2 (5.7 s, uploaded to fal's CDN). Results: **`veed/lipsync`** answered in 49 s, output **724×1268 = exactly the base clip's size**, 5.71 s = the
+AUDIO's length (the 4.04 s clip was stretched to it; how, loop or hold, is not known), has the voice. **`fal-ai/kling-video/lipsync/audio-to-video`**
+took 235 s, output **720×1264** (slightly different from the base), **3.97 s = the video's length, so the voice was cut to it**, has audio. So V2V keeps the
+Kling look and (VEED) the size, but the video must be at least as long as the voice-over. NOT judged: the quality of the mouth in Thai (the owner has the
+links; stills are too small to judge, and the base had a closed smile). Next, if wanted: a proper base (a Kling clip of a person speaking to the camera,
+7 s, about $0.6) + VEED (about $0.05). Not built into the app.
+
+**Plan: Kling 4.0, Seedance 2.0 and Seedance 2.0 Fast as model options (not built; nothing is decided; Phase 0 gates the rest).**
+- *Phase 0, a PoC script before any code (about $2):* one 5 s clip each on `kling/v4/image-to-video` (720p ≈ $0.79) and
+  `bytedance/seedance-2.0/fast/image-to-video` (≈ $1.21) from one start picture and prompt: is the API really live (fal's Kling 4.0 guide says "coming soon"),
+  the real field names, output size (Seedance with `aspect_ratio: "9:16"`), render time (a 30 s Kling clip may exceed `falVideoMaxWait` = 12 min), what
+  `generate_audio: false` does, the bill.
+- *Schema:* no new column for the model keys (text). `generations.seconds` and `video_shots.seconds` have `CHECK (seconds BETWEEN 3 AND 15)`: widen to 30
+  (`ALTER TABLE … DROP CONSTRAINT …_seconds_check, ADD CONSTRAINT … CHECK (seconds BETWEEN 3 AND 30)` on both; hand-run on existing DBs). Optional later:
+  `videos.video_resolution` (720p/1080p change the price), `generations.last_frame_image_id` (Seedance `return_last_frame`).
+- *Backend:* `studio/models.go`: new Wires `kling4` and `seedance`; entries `kling-4`, `seedance-2`, `seedance-2-fast` (ImageModel, `EndPicture`, Seconds 3–30 / 4–15,
+  USD per second $0.157 / $0.3034 / $0.2419 at 720p) with new recipe fields `Resolution` ("720p"), `AspectRatio` ("9:16" for Seedance, "" otherwise) and
+  `HasSoundSwitch` (Kling 4.0 has no audio field; Seedance has one, default ON: the app must send `generate_audio: false` when sound is off, the price is the same).
+  **Kling v3's list is `seq(MinClipSeconds, MaxClipSeconds)`: pin it to 3–15 BEFORE `MaxClipSeconds` becomes 30, and keep `LipsyncMaxSeconds` at 15.**
+  `generate/fal.go`: `planKling4` (`start_image_url`, `end_image_url`, `duration` as an INTEGER (v3 takes a string), `resolution`, no audio field) and
+  `planSeedance` (`image_url`, `end_image_url`, `duration` as a string "4".."15", never "auto", `resolution`, `aspect_ratio`, `generate_audio`); table tests like
+  `TestFalPlan`; `runner.falSpec` passes the new fields. `server/studio.go`: the pricing reply gains `hasSoundSwitch`/`resolution`; fal's live price is one number
+  per endpoint, the TOP of its range (for Kling 4.0 the 4K price), so the "price changed" warning would be wrong for the new models: mark them not comparable.
+  Draft/Explainer read the lengths from the model (`SecondsOptions`), so they follow.
+- *Frontend:* `lib/types.ts` `VideoModel` union and `VIDEO_MODEL_OPTIONS` (better: build the list from `GET /studio/pricing` so a new model is one place);
+  `VideoModelField` hides the Sound switch when `hasSoundSwitch` is false and shows the resolution; the length boxes already come from the pricing list (the
+  3–15 fallback only applies when pricing fails); confirmations already price from the model and `priceCaveat` marks an unbilled price.
+- *Optional, bigger:* Seedance `return_last_frame` → store the last frame as an image and add "start the next shot from this clip's last frame" (continuity
+  without ffmpeg). *Tests:* registry completeness, plan bodies, fake-mode run (create a video on each new model, generate, price and label right), then one real
+  clip each and set the `Confirmed*` flags from the bill. *PRs, in order:* A schema widen + bounds refactor (small), B Kling 4.0 (medium), C Seedance 2.0 and Fast (medium),
+  D last-frame chaining (optional).
+
 ## Prompt rules and a prompt linter (built 2026-11-28)
 
 After the owner's first short-film test (the mistakes are listed with the Draft modes in the Realistic /
