@@ -190,6 +190,7 @@ type VideoShot struct {
 	ImageID            pgtype.UUID        `json:"image_id"`
 	EndImageID         pgtype.UUID        `json:"end_image_id"`
 	Approved           bool               `json:"approved"`
+	LipsyncModel       string             `json:"lipsync_model"`
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
 	ChosenGenerationID pgtype.UUID        `json:"chosen_generation_id"`

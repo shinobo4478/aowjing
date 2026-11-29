@@ -22,7 +22,7 @@ Editor/export → "Shot card sections…", "Play the whole video and hand the cl
 ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new database from `db/schema.sql` has them all.
 
 **Open items (the one list):**
-- *Owner to try, with real money, the app asks first:* a real Explainer draft (Thai-only narration, starts with a Thai word, within the
+- *Owner to try, with real money, the app asks first:* a talking shot (see "Talking shots": the first test is in its NOT-verified list); a real Explainer draft (Thai-only narration, starts with a Thai word, within the
   budget) with source material; "ให้ AI แก้ช็อตนี้" on a bad shot (e.g. shot 3 of "ลดน้ำหนักแต่น้ำหนักขึ้น"); "ตรวจด้วย AI" on a real draft
   (does it find real problems or invent them?); a real voice-over, to measure real seconds against the 11 characters/second guess
   (`studio.SpeechCharsPerSecond` in Go and `SPEECH_CHARS_PER_SECOND` in `lib/narration.ts`: change BOTH); a real 2D clip (does Kling keep
@@ -829,6 +829,39 @@ scale) sat in every shot and fixing it meant editing every shot. Now:
   and the api restarted. **Verified** against the dev stack: create with a cover, replace (old picture 404), remove, a 100 px picture
   refused (422 with the reason), deleting the profile removes the cover picture; the cards, list (desktop and phone) and the product
   thumbnail on screen. Test profile deleted.
+
+## Talking shots: a lip-sync model makes a person say the voice-over (built 2026-11-29)
+
+For the short-film mode: a shot can be a TALKING shot, made from its starting picture (a person) and its Thai voice-over by a lip-sync
+model, instead of by the video's model. Thai lip-sync is NOT confirmed by any vendor (no page lists Thai); it has to be heard.
+- **Per shot, not per video.** `video_shots.lipsync_model` ('' = an ordinary clip; else a key in `studio/lipsync.go`). Set with its own
+  call, `PUT /videos/{id}/shots/{shotId}/lipsync {lipsyncModel}` (clears the shot's OK), never with the plan, so saving a plan cannot
+  reset it. The shot card's Clip box has a switch "คลิปปกติ / 🗣 คนพูด" and a model list. A lip-sync model is NOT in the video-model
+  registry (a video's model cannot be one; a test checks it).
+- **Models** (`studio.LipsyncModels`, read from fal's API pages 2026-11-29): **OmniHuman 1.5** (`fal-ai/bytedance/omnihuman/v1.5`; inputs
+  `image_url`, `audio_url`, optional `prompt`, `resolution`; fal lists $0.16/s, one number with no split by resolution) and **VEED
+  Fabric 1.0** (`veed/fabric-1.0`, no `fal-ai/` prefix; `image_url`, `audio_url`, required `resolution`, no prompt; $0.15/s at 720p).
+  Both are asked for 720p so the two compare. Output is `video.url`. Adding a model = an entry in `lipsync.go` + a `Wire` case in
+  `generate.planLipsync`.
+- **Length and price follow the audio.** `studio.LipsyncSeconds`: the voice-over rounded UP to a second, at least 3, at most 15 (the
+  generation row holds 3–15; longer audio is refused with a message to shorten it). Price = list price × that. The attempt row stores
+  the lip-sync key in `generations.video_model` (so the daily limit, the rendering pill and the dashboard price and label it right via
+  `studio.ClipUSDFor` / `ClipLabel`). The shot's motion prompt is sent as written (no style wording) and is optional; Fabric ignores it.
+  A talking shot needs a starting picture and a voice-over (422 `voice` / `imageId` otherwise) and ignores the end picture and the
+  video's sound setting. `videos.planClip` is the one place that works out an attempt (ordinary or talking); `GET /studio/pricing`
+  also returns `lipsync` (models, price per second, resolution, max seconds). `lib/clip.ts` `shotClipInfo` mirrors it for the screen
+  (card, confirmation, storyboard total, video total; `scripts/clip.smoke.mjs`).
+- The worker (`runner.go`) reads the shot's voice-over when it runs and sends it as a base64 data URI (`audio_url`).
+- Existing DBs need `ALTER TABLE video_shots ADD COLUMN lipsync_model text NOT NULL DEFAULT '';` and api AND worker restarted.
+- **Verified** (fake generator, nothing spent): unit tests (registry, seconds rounding, prices, request bodies for both models, spend limit
+  with a talking clip, smoke test of the helper); against Postgres: refusal without a voice, a 8.4 s voice made a 9 s attempt stored as
+  `omnihuman-1.5`, approval without a prompt, switching back to an ordinary clip (length and price return); the card on screen.
+- **NOT verified (needs real money, the app asks first):** that fal accepts an audio DATA URI for `audio_url` (its generic Files text
+  says URL or data URI, the two fields are not named; if it refuses, the audio must be hosted: ask), that either model speaks Thai well
+  (the whole point), whether OmniHuman's `prompt` steers gestures (fal's page only says "guide the video generation"), the real prices
+  (resolution may change OmniHuman's), how different the two look from Kling next to each other in one film, and that a picture with
+  the mouth closed and the person facing the camera works best (a guess). A first test: one 5–8 s shot, the same picture and voice on
+  both models, then once more on OmniHuman with a gesture prompt (about $2–3 in all).
 
 ## Dashboard (built 2026-11-27)
 

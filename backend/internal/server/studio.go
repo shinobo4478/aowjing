@@ -142,5 +142,29 @@ func (s *Server) handleStudioPricing(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"models": out})
+	_ = json.NewEncoder(w).Encode(map[string]any{"models": out, "lipsync": lipsyncPricing()})
+}
+
+// pricingLipsync is one lip-sync (talking shot) model as the screen needs it. The clip is as
+// long as the shot's voice-over, so the screen multiplies the price per second by the audio.
+type pricingLipsync struct {
+	Key        string  `json:"key"`
+	Label      string  `json:"label"`
+	Resolution string  `json:"resolution"`
+	USDPerSec  float64 `json:"usdPerSecond"`
+	// TakesPrompt: the model accepts a text prompt (the shot's motion prompt is sent).
+	TakesPrompt bool `json:"takesPrompt"`
+	// MaxSeconds is the longest voice-over a talking shot takes.
+	MaxSeconds int `json:"maxSeconds"`
+}
+
+func lipsyncPricing() []pricingLipsync {
+	out := []pricingLipsync{}
+	for _, m := range studio.LipsyncModels() {
+		out = append(out, pricingLipsync{
+			Key: string(m.Key), Label: m.Label, Resolution: m.Resolution,
+			USDPerSec: m.USDPerSecond, TakesPrompt: m.TakesPrompt, MaxSeconds: studio.LipsyncMaxSeconds,
+		})
+	}
+	return out
 }

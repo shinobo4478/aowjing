@@ -17,11 +17,13 @@ import {
   renameVideo,
   reorderShots,
   setShotApproved,
+  setShotLipsync,
   setVideoModel,
   updateShot,
 } from "@/lib/api";
 import VideoModelField from "@/components/VideoModelField";
 import { formatUsd } from "@/lib/format";
+import { shotClipInfo } from "@/lib/clip";
 import { narratorInfo } from "@/lib/narration";
 import type { PromptTexts } from "@/lib/promptPair";
 import {
@@ -293,7 +295,8 @@ export default function VideoEditor({
 
   // Generating spends credits, so ask first, with the price.
   function confirmGenerate(shot: Shot, draft: ShotDraft) {
-    const price = perSecond === undefined ? undefined : perSecond * draft.seconds;
+    const info = shotClipInfo(shot, pricing?.lipsync, perSecond, draft.seconds);
+    const price = info.usd;
     const flow = shot.endImageId
       ? "from the starting picture to the end picture"
       : "from the starting picture";
@@ -301,7 +304,22 @@ export default function VideoEditor({
       title: `Generate shot ${shot.position}?`,
       content: (
         <>
-          {price !== undefined ? (
+          {info.talking ? (
+            <p style={{ margin: 0 }}>
+              A talking clip of <strong>{info.seconds} seconds</strong> (the length of the voice-over) by{" "}
+              {info.lipsync?.label ?? "the talking model"}: the person in the starting picture says the voice-over.{" "}
+              {price !== undefined ? (
+                <>
+                  <strong>≈ {formatUsd(price)}</strong>, charged to your fal.ai credits. This is fal’s list price, not yet seen on a bill.
+                </>
+              ) : (
+                "The price is not known."
+              )}
+              {shot.attempts > 0
+                ? ` This is attempt ${shot.attempts + 1}; the earlier ones stay in the Generations tab.`
+                : ""}
+            </p>
+          ) : price !== undefined ? (
             <p style={{ margin: 0 }}>
               A {draft.seconds}-second {silent}clip {flow}:{" "}
               <strong>≈ {formatUsd(price)}</strong>, charged to your fal.ai credits.{caveat}
@@ -322,7 +340,10 @@ export default function VideoEditor({
           {/* What the clip model will actually receive: the English made from the
               owner's Thai, shown so it can be checked before the money is spent. */}
           <p style={{ margin: "12px 0 0", fontSize: 13 }}>
-            <strong>English sent to the AI:</strong> {draft.prompt}
+            <strong>English sent to the AI:</strong>{" "}
+            {info.talking && !info.lipsync?.takesPrompt
+              ? "(this model takes no prompt: only the picture and the voice-over)"
+              : draft.prompt || "(none)"}
           </p>
         </>
       ),
@@ -393,8 +414,10 @@ export default function VideoEditor({
   function confirmMakeApproved() {
     const list = shots.filter(isReadyToMake);
     if (list.length === 0) return;
-    const seconds = list.reduce((n, s) => n + s.seconds, 0);
-    const price = perSecond === undefined ? undefined : perSecond * seconds;
+    const infos = list.map((s) => shotClipInfo(s, pricing?.lipsync, perSecond));
+    const seconds = infos.reduce((n, i) => n + i.seconds, 0);
+    const price = infos.some((i) => i.usd === undefined) ? undefined : infos.reduce((n, i) => n + (i.usd ?? 0), 0);
+    const talkingCount = infos.filter((i) => i.talking).length;
     modal.confirm({
       title: `Generate ${list.length} shot${list.length === 1 ? "" : "s"}?`,
       content: (
@@ -402,6 +425,7 @@ export default function VideoEditor({
           <p style={{ margin: "0 0 8px" }}>
             Shots {list.map((s) => s.position).join(", ")}: {seconds} seconds of
             {silent}clips
+            {talkingCount > 0 ? ` (${talkingCount} talking, as long as their voice-overs)` : ""}
             {price !== undefined ? (
               <>
                 , <strong>≈ {formatUsd(price)}</strong> in all
@@ -474,6 +498,10 @@ export default function VideoEditor({
     }, "Failed to change the video model.");
   }
 
+  async function chooseLipsync(shot: Shot, key: string) {
+    await run(async () => replaceShot(await setShotLipsync(videoId, shot.id, key)), "Failed to change how the shot is made.");
+  }
+
   async function removeVideo() {
     const ok = await run(() => deleteVideo(videoId), "Failed to delete the video.");
     if (ok) {
@@ -500,8 +528,9 @@ export default function VideoEditor({
     );
   }
 
-  const totalSeconds = shots.reduce((n, s) => n + s.seconds, 0);
-  const totalPrice = perSecond === undefined ? undefined : perSecond * totalSeconds;
+  const infos = shots.map((s) => shotClipInfo(s, pricing?.lipsync, perSecond));
+  const totalSeconds = shots.reduce((n, s, i) => n + (s.lipsyncModel ? infos[i].seconds : s.seconds), 0);
+  const totalPrice = infos.some((i) => i.usd === undefined) ? undefined : infos.reduce((n, i) => n + (i.usd ?? 0), 0);
 
   return (
     <div>
@@ -558,6 +587,7 @@ export default function VideoEditor({
       <Storyboard
         shots={shots}
         perSecond={perSecond}
+        lipsyncModels={pricing?.lipsync}
         busy={busy}
         onApprove={(s, a) => void approve(s, a)}
         onMakeApproved={confirmMakeApproved}
@@ -582,6 +612,8 @@ export default function VideoEditor({
             shot={shot}
             count={shots.length}
             perSecond={perSecond}
+            lipsyncModels={pricing?.lipsync}
+            onSetLipsync={(key) => void chooseLipsync(shot, key)}
             secondsOptions={secondsOptions}
             busy={busy}
             onSave={(d) => save(shot, d)}
