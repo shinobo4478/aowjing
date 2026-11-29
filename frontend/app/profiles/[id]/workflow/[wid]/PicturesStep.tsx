@@ -186,6 +186,7 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
           castIds,
           sceneImageIds: c.state.scene?.imageId ? [c.state.scene.imageId] : [],
           context: slotKey(shot.id, "start"),
+          aspect: c.video.aspect,
         });
         remember(slotKey(shot.id, "start"), k.id);
       } else {
@@ -199,6 +200,7 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
           sceneImageIds: [shot.imageId],
           sameCamera: true,
           context: slotKey(shot.id, "end"),
+          aspect: c.video.aspect,
         });
         remember(slotKey(shot.id, "end"), k.id);
       }

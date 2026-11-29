@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -99,7 +100,7 @@ func (rn *Runner) Run(ctx context.Context, keyframeID string) error {
 		Prompt:     row.Prompt,
 		References: refs,
 		Count:      int(row.Count),
-		Aspect:     studio.KeyframeAspect,
+		Aspect:     aspectKey(row.Aspect),
 	})
 	if err != nil {
 		return rn.fail(ctx, id, err)
@@ -113,6 +114,15 @@ func (rn *Runner) Run(ctx context.Context, keyframeID string) error {
 				firstErr = err
 			}
 			continue
+		}
+		// The models give shapes that are close but not exact (nano-banana's "9:16" is 768x1344, that
+		// is 4:7): cut to exactly the video's shape, so every clip made from it lands on the same shape.
+		if a, ok := studio.AspectFor(aspectKey(row.Aspect)); ok {
+			if cut, changed, err := images.CropToAspect(data, a.W, a.H); err != nil {
+				log.Printf("keyframe %s: not cut to %s: %v", keyframeID, a.Key, err)
+			} else if changed {
+				data = cut
+			}
 		}
 		img, err := rn.q.CreateImage(ctx, sqlc.CreateImageParams{
 			ContentType: contentType,
@@ -142,4 +152,12 @@ func (rn *Runner) fail(ctx context.Context, id pgtype.UUID, cause error) error {
 	return rn.q.FinishKeyframe(ctx, sqlc.FinishKeyframeParams{
 		ID: id, Status: "failed", Error: cause.Error(),
 	})
+}
+
+// aspectKey is the shape of a request; an old row without one is the default shape.
+func aspectKey(s string) string {
+	if studio.ValidAspect(s) {
+		return s
+	}
+	return studio.DefaultAspect
 }

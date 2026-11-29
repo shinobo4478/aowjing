@@ -31,7 +31,7 @@ func NewRunner(q *sqlc.Queries, fakeFal bool) *Runner {
 // API key from the settings store each time (it may have just been set); which
 // fal models it calls, and whether the clip has sound, come from the video model
 // and sound setting the clip was asked for (see studio.VideoModel).
-func (rn *Runner) generatorFor(ctx context.Context, provider, videoModel string, videoAudio bool) (generate.Generator, error) {
+func (rn *Runner) generatorFor(ctx context.Context, provider, videoModel string, videoAudio bool, aspect string) (generate.Generator, error) {
 	if provider == "fal" {
 		if rn.fakeFal {
 			return generate.FakeFalGenerator{}, nil
@@ -42,14 +42,14 @@ func (rn *Runner) generatorFor(ctx context.Context, provider, videoModel string,
 		} else if err != nil {
 			return nil, err
 		}
-		return generate.NewFalVideoGenerator(key, falSpec(videoModel, videoAudio)), nil
+		return generate.NewFalVideoGenerator(key, falSpec(videoModel, videoAudio, aspect)), nil
 	}
 	return generate.TextGenerator{}, nil
 }
 
 // falSpec turns a video model key and a sound setting into the fal models
 // and input shape the generator uses.
-func falSpec(videoModel string, videoAudio bool) generate.FalVideoSpec {
+func falSpec(videoModel string, videoAudio bool, aspect string) generate.FalVideoSpec {
 	// A talking clip names a lip-sync model: one endpoint, one resolution, no sound setting.
 	if lm, ok := studio.LipsyncFor(videoModel); ok {
 		return generate.FalVideoSpec{Wire: lm.Wire, Endpoint: lm.Endpoint, Resolution: lm.Resolution}
@@ -64,8 +64,9 @@ func falSpec(videoModel string, videoAudio bool) generate.FalVideoSpec {
 		DefaultSeconds: m.DefaultSeconds,
 		Audio:          videoAudio,
 		Resolution:     m.Resolution,
-		// A model that can be told the frame shape gets the first one it lists (9:16) for now.
-		AspectRatio: seedanceAspect(m),
+		// A model that can be told the frame shape (Veo, Seedance) gets the video's, or its first when
+		// it cannot make that one; the others follow the picture, which is cut to the shape.
+		AspectRatio: m.AspectFor(aspect),
 	}
 }
 
@@ -96,7 +97,7 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 		return err
 	}
 
-	gen, err := rn.generatorFor(ctx, row.Provider, row.VideoModel, row.VideoAudio)
+	gen, err := rn.generatorFor(ctx, row.Provider, row.VideoModel, row.VideoAudio, row.Aspect)
 	if err != nil {
 		return err
 	}
@@ -165,13 +166,4 @@ func leadIn(data []byte, contentType string) ([]byte, string) {
 		return data, contentType
 	}
 	return padded, contentType
-}
-
-// seedanceAspect is the frame shape to ask Seedance for ("" for every other model: they follow the
-// picture, or (Veo) are told in their own plan).
-func seedanceAspect(m studio.VideoModel) string {
-	if m.Wire == studio.WireSeedance && len(m.AspectRatios) > 0 {
-		return m.AspectRatios[0]
-	}
-	return ""
 }

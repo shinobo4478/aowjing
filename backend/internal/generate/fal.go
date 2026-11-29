@@ -290,7 +290,7 @@ func (g *FalVideoGenerator) planVeo(req Request) (string, map[string]any, error)
 	}
 	common := map[string]any{
 		"prompt":         req.Prompt,
-		"aspect_ratio":   "9:16",
+		"aspect_ratio":   g.veoAspect(),
 		"duration":       fmt.Sprintf("%ds", seconds),
 		"resolution":     "720p",
 		"generate_audio": g.spec.Audio,
@@ -311,4 +311,12 @@ func (g *FalVideoGenerator) planVeo(req Request) (string, map[string]any, error)
 	}
 	common["image_url"] = req.ImageURL
 	return g.spec.ImageModel, common, nil
+}
+
+// veoAspect is the frame shape to ask Veo for: the recipe's (the video's), 9:16 when none is given.
+func (g *FalVideoGenerator) veoAspect() string {
+	if g.spec.AspectRatio != "" {
+		return g.spec.AspectRatio
+	}
+	return "9:16"
 }

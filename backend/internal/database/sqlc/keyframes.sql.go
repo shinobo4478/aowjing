@@ -28,9 +28,9 @@ func (q *Queries) AddKeyframeImage(ctx context.Context, arg AddKeyframeImagePara
 }
 
 const createKeyframe = `-- name: CreateKeyframe :one
-INSERT INTO keyframes (profile_id, prompt, model, count, reference_count, extra_image_ids, cast_image_ids, context, status)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')
-RETURNING id, profile_id, prompt, model, count, reference_count, extra_image_ids, cast_image_ids, context, status, error, created_at
+INSERT INTO keyframes (profile_id, prompt, model, count, reference_count, extra_image_ids, cast_image_ids, context, aspect, status)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
+RETURNING id, profile_id, prompt, model, aspect, count, reference_count, extra_image_ids, cast_image_ids, context, status, error, created_at
 `
 
 type CreateKeyframeParams struct {
@@ -42,6 +42,7 @@ type CreateKeyframeParams struct {
 	ExtraImageIds  []pgtype.UUID `json:"extra_image_ids"`
 	CastImageIds   []pgtype.UUID `json:"cast_image_ids"`
 	Context        string        `json:"context"`
+	Aspect         string        `json:"aspect"`
 }
 
 func (q *Queries) CreateKeyframe(ctx context.Context, arg CreateKeyframeParams) (Keyframe, error) {
@@ -54,6 +55,7 @@ func (q *Queries) CreateKeyframe(ctx context.Context, arg CreateKeyframeParams) 
 		arg.ExtraImageIds,
 		arg.CastImageIds,
 		arg.Context,
+		arg.Aspect,
 	)
 	var i Keyframe
 	err := row.Scan(
@@ -61,6 +63,7 @@ func (q *Queries) CreateKeyframe(ctx context.Context, arg CreateKeyframeParams) 
 		&i.ProfileID,
 		&i.Prompt,
 		&i.Model,
+		&i.Aspect,
 		&i.Count,
 		&i.ReferenceCount,
 		&i.ExtraImageIds,
@@ -104,7 +107,7 @@ func (q *Queries) FinishKeyframe(ctx context.Context, arg FinishKeyframeParams) 
 }
 
 const getKeyframe = `-- name: GetKeyframe :one
-SELECT id, profile_id, prompt, model, count, reference_count, extra_image_ids, cast_image_ids, context, status, error, created_at FROM keyframes
+SELECT id, profile_id, prompt, model, aspect, count, reference_count, extra_image_ids, cast_image_ids, context, status, error, created_at FROM keyframes
 WHERE id = $1
 `
 
@@ -116,6 +119,7 @@ func (q *Queries) GetKeyframe(ctx context.Context, id pgtype.UUID) (Keyframe, er
 		&i.ProfileID,
 		&i.Prompt,
 		&i.Model,
+		&i.Aspect,
 		&i.Count,
 		&i.ReferenceCount,
 		&i.ExtraImageIds,
@@ -129,7 +133,7 @@ func (q *Queries) GetKeyframe(ctx context.Context, id pgtype.UUID) (Keyframe, er
 }
 
 const getLatestKeyframeByContext = `-- name: GetLatestKeyframeByContext :one
-SELECT id, profile_id, prompt, model, count, reference_count, extra_image_ids, cast_image_ids, context, status, error, created_at FROM keyframes
+SELECT id, profile_id, prompt, model, aspect, count, reference_count, extra_image_ids, cast_image_ids, context, status, error, created_at FROM keyframes
 WHERE profile_id = $1 AND context = $2 AND status <> 'failed'
 ORDER BY created_at DESC
 LIMIT 1
@@ -150,6 +154,7 @@ func (q *Queries) GetLatestKeyframeByContext(ctx context.Context, arg GetLatestK
 		&i.ProfileID,
 		&i.Prompt,
 		&i.Model,
+		&i.Aspect,
 		&i.Count,
 		&i.ReferenceCount,
 		&i.ExtraImageIds,

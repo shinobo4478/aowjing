@@ -1,6 +1,6 @@
 -- name: CreateVideo :one
-INSERT INTO videos (profile_id, title, scene, scene_th, video_model, video_audio)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO videos (profile_id, title, scene, scene_th, video_model, video_audio, aspect)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: GetVideo :one
@@ -8,7 +8,7 @@ SELECT * FROM videos
 WHERE id = $1;
 
 -- name: ListVideosByProfile :many
-SELECT v.id, v.profile_id, v.title, v.created_at, v.updated_at, v.video_model, v.video_audio,
+SELECT v.id, v.profile_id, v.title, v.created_at, v.updated_at, v.video_model, v.video_audio, v.aspect,
        COUNT(s.id)::int AS shot_count,
        COALESCE(SUM(s.seconds), 0)::int AS total_seconds,
        (SELECT s1.image_id FROM video_shots s1 WHERE s1.video_id = v.id AND s1.position = 1) AS thumb_image_id
@@ -216,6 +216,13 @@ RETURNING *;
 UPDATE video_shots
 SET lipsync_model = $2,
     approved = CASE WHEN lipsync_model = $2 THEN approved ELSE false END,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: UpdateVideoAspect :one
+UPDATE videos
+SET aspect = $2,
     updated_at = now()
 WHERE id = $1
 RETURNING *;

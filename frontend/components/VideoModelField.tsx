@@ -2,7 +2,7 @@
 
 import { Select, Switch, Typography } from "antd";
 import { formatUsd } from "@/lib/format";
-import { perSecondUsd, pricingFor, VIDEO_MODEL_OPTIONS, type StudioPricing } from "@/lib/types";
+import { modelTakesAspect, perSecondUsd, pricingFor, VIDEO_MODEL_OPTIONS, type StudioPricing } from "@/lib/types";
 
 /**
  * Picks the video model and whether clips have sound, for ONE video. The profile's own
@@ -15,6 +15,7 @@ export default function VideoModelField({
   onChange,
   pricing,
   disabled,
+  aspect,
 }: {
   model: string;
   audio: boolean;
@@ -22,6 +23,8 @@ export default function VideoModelField({
   /** When given, the price per second of the chosen model is shown. */
   pricing?: StudioPricing | null;
   disabled?: boolean;
+  /** The video's frame shape: a model that cannot make it (Veo: only 9:16 and 16:9) is not selectable. */
+  aspect?: string;
 }) {
   const info = pricingFor(pricing ?? null, model);
   // A model that always makes sound (Kling 4.0): the switch is on and locked, the price is the same.
@@ -35,7 +38,10 @@ export default function VideoModelField({
           aria-label="Video model"
           style={{ minWidth: 220 }}
           value={model}
-          options={VIDEO_MODEL_OPTIONS}
+          options={VIDEO_MODEL_OPTIONS.map((o) => ({
+            ...o,
+            disabled: aspect !== undefined && !modelTakesAspect(pricingFor(pricing ?? null, o.value), aspect),
+          }))}
           disabled={disabled}
           onChange={(m) => {
             // Moving to a model whose sound cannot be switched off sets it on (that is the truth and the

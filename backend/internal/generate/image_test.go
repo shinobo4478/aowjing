@@ -69,3 +69,28 @@ func TestImageInput(t *testing.T) {
 		})
 	}
 }
+
+func TestImageInputShapes(t *testing.T) {
+	for _, aspect := range []string{"9:16", "16:9", "1:1", "3:4", "4:3"} {
+		in, err := imageInput(ImageRequest{Model: "nano-banana", Prompt: "p", Count: 1, Aspect: aspect})
+		if err != nil || in["aspect_ratio"] != aspect {
+			t.Errorf("nano-banana %s: %v %v", aspect, in, err)
+		}
+		in, err = imageInput(ImageRequest{Model: "seedream", Prompt: "p", Count: 1, Aspect: aspect})
+		if err != nil {
+			t.Errorf("seedream %s: %v", aspect, err)
+			continue
+		}
+		size, ok := in["image_size"].(map[string]any)
+		if !ok {
+			t.Errorf("seedream %s: no image_size", aspect)
+			continue
+		}
+		// The pixel size must be the exact shape asked for.
+		w, h := size["width"].(int), size["height"].(int)
+		r := map[string][2]int{"9:16": {9, 16}, "16:9": {16, 9}, "1:1": {1, 1}, "3:4": {3, 4}, "4:3": {4, 3}}[aspect]
+		if w*r[1] != h*r[0] {
+			t.Errorf("seedream %s is %dx%d, not that shape", aspect, w, h)
+		}
+	}
+}

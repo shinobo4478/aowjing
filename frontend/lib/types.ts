@@ -199,6 +199,9 @@ export interface Video {
    *  video is made (the profile's own setting is only the default offered then) and kept on it. */
   videoModel: VideoModel;
   videoAudio: boolean;
+  /** The frame shape ("9:16", "16:9", "1:1", "3:4", "4:3"): its pictures are cut to exactly it and the
+   *  clips of the models that can be told a shape are made in it. Chosen when the video is made. */
+  aspect: string;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }
@@ -416,9 +419,24 @@ export interface PricingLipsync {
   maxSeconds: number;
 }
 
+/** A frame shape a video can have (GET /studio/pricing, `aspects`). */
+export interface AspectInfo {
+  key: string;
+  label: string;
+  w: number;
+  h: number;
+}
+
 export interface StudioPricing {
   models: PricingModel[];
   lipsync?: PricingLipsync[];
+  aspects?: AspectInfo[];
+}
+
+/** Whether the model can make a clip of this shape: one with no list of its own follows the picture, so it takes any. */
+export function modelTakesAspect(m: PricingModel | undefined, aspect: string): boolean {
+  const list = m?.aspectRatios;
+  return !list || list.length === 0 || list.includes(aspect);
 }
 
 /** The pricing entry for a video model key, if the list has loaded. */

@@ -120,6 +120,8 @@ var seedreamSizes = map[string][2]int{
 	"9:16": {1152, 2048},
 	"16:9": {2048, 1152},
 	"1:1":  {2048, 2048},
+	"3:4":  {1536, 2048},
+	"4:3":  {2048, 1536},
 }
 
 // imageInput builds the JSON body for a model. The two models name their

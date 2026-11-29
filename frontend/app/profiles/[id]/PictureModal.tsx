@@ -29,11 +29,14 @@ export default function PictureModal({
   initialPrompt = { english: "", thai: "" },
   context,
   scenePrefix,
+  aspect,
   onClose,
   onPick,
 }: {
   open: boolean;
   profileId: string;
+  /** The video's frame shape: pictures made or uploaded here are cut to exactly it. */
+  aspect?: string;
   /** The video's scene (English): put in front of the picture prompt of a STARTING
    *  picture when it is made ("" = none, as on older videos). */
   scenePrefix?: string;
@@ -72,6 +75,7 @@ export default function PictureModal({
           initialPrompt={initialPrompt}
           context={context}
           scenePrefix={scenePrefix}
+          aspect={aspect}
           onPick={onPick}
         />
       )}
@@ -86,9 +90,11 @@ function Chooser({
   initialPrompt,
   context,
   scenePrefix,
+  aspect,
   onPick,
 }: {
   profileId: string;
+  aspect?: string;
   context?: string;
   end: boolean;
   scenePrefix?: string;
@@ -140,7 +146,7 @@ function Chooser({
         // its message here and keeps the choice.
         let id: string;
         try {
-          id = (await uploadImage(picked!.file)).id;
+          id = (await uploadImage(picked!.file, aspect)).id;
         } catch (err) {
           const field =
             err instanceof ApiError && err.fieldErrors
@@ -184,6 +190,7 @@ function Chooser({
           onPromptChange={setMadePrompt}
           context={context}
           scenePrefix={end ? undefined : scenePrefix}
+          aspect={aspect}
         />
       )}
       {source === "past" && (

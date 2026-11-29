@@ -247,9 +247,11 @@ export function runGeneration(
 
 /** Uploads a JPG/PNG; the id goes to runGeneration as `imageId`. Sent as
  *  multipart, so no JSON Content-Type: the browser adds one with the boundary. */
-export function uploadImage(file: File) {
+export function uploadImage(file: File, aspect?: string) {
   const form = new FormData();
   form.append("file", file);
+  // The picture is for a video of this shape: the server cuts it to exactly that shape.
+  if (aspect) form.append("aspect", aspect);
   return request<{ image: { id: string; contentType: string; sizeBytes: number } }>(
     "/images",
     { method: "POST", body: form, headers: {} },
@@ -340,6 +342,9 @@ export function createKeyframe(input: {
   /** What the pictures are for ("shot:<id>:start" or ":end"): the request is then
    *  kept after the dialog closes and found again by getLatestKeyframe. */
   context?: string;
+  /** The frame shape of the video the pictures are for; each picture is cut to exactly it. Left
+   *  out = the default (9:16). */
+  aspect?: string;
 }) {
   return request<{ keyframe: Keyframe }>("/keyframes", {
     method: "POST",
@@ -380,10 +385,10 @@ export function listVideos(profileId: string) {
 
 /** `videoModel` / `videoAudio` choose the model and sound for the new video; left out they
  *  are the profile's defaults. */
-export function createVideo(profileId: string, title: string, videoModel?: string, videoAudio?: boolean) {
+export function createVideo(profileId: string, title: string, videoModel?: string, videoAudio?: boolean, aspect?: string) {
   return request<{ video: Video }>("/videos", {
     method: "POST",
-    body: JSON.stringify({ profileId, title, videoModel, videoAudio }),
+    body: JSON.stringify({ profileId, title, videoModel, videoAudio, aspect }),
   }).then((r) => r.video);
 }
 
@@ -485,6 +490,8 @@ export function draftVideo(input: {
   /** The model and sound of the new video; left out they are the profile's defaults. */
   videoModel?: string;
   videoAudio?: boolean;
+  /** The frame shape of the new video (default 9:16). */
+  aspect?: string;
 }) {
   return request<{ video: Video; costUsd: number; model: string; tooLongShots?: number }>("/videos/draft", {
     method: "POST",
@@ -890,4 +897,12 @@ export function setShotLipsync(videoId: string, shotId: string, lipsyncModel: st
     method: "PUT",
     body: JSON.stringify({ lipsyncModel }),
   }).then((r) => r.shot);
+}
+
+/** Changes the frame shape of a video. It affects the pictures and clips made after it; what was made stays. */
+export function setVideoAspect(id: string, aspect: string) {
+  return request<{ video: Video }>(`/videos/${id}/aspect`, {
+    method: "PUT",
+    body: JSON.stringify({ aspect }),
+  }).then((r) => r.video);
 }

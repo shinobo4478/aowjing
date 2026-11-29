@@ -157,9 +157,9 @@ func (q *Queries) CreateShotWithPlan(ctx context.Context, arg CreateShotWithPlan
 }
 
 const createVideo = `-- name: CreateVideo :one
-INSERT INTO videos (profile_id, title, scene, scene_th, video_model, video_audio)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, created_at, updated_at
+INSERT INTO videos (profile_id, title, scene, scene_th, video_model, video_audio, aspect)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, created_at, updated_at
 `
 
 type CreateVideoParams struct {
@@ -169,6 +169,7 @@ type CreateVideoParams struct {
 	SceneTh    string      `json:"scene_th"`
 	VideoModel string      `json:"video_model"`
 	VideoAudio bool        `json:"video_audio"`
+	Aspect     string      `json:"aspect"`
 }
 
 func (q *Queries) CreateVideo(ctx context.Context, arg CreateVideoParams) (Video, error) {
@@ -179,6 +180,7 @@ func (q *Queries) CreateVideo(ctx context.Context, arg CreateVideoParams) (Video
 		arg.SceneTh,
 		arg.VideoModel,
 		arg.VideoAudio,
+		arg.Aspect,
 	)
 	var i Video
 	err := row.Scan(
@@ -189,6 +191,7 @@ func (q *Queries) CreateVideo(ctx context.Context, arg CreateVideoParams) (Video
 		&i.SceneTh,
 		&i.VideoModel,
 		&i.VideoAudio,
+		&i.Aspect,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -254,7 +257,7 @@ func (q *Queries) GetShot(ctx context.Context, id pgtype.UUID) (VideoShot, error
 }
 
 const getVideo = `-- name: GetVideo :one
-SELECT id, profile_id, title, scene, scene_th, video_model, video_audio, created_at, updated_at FROM videos
+SELECT id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, created_at, updated_at FROM videos
 WHERE id = $1
 `
 
@@ -269,6 +272,7 @@ func (q *Queries) GetVideo(ctx context.Context, id pgtype.UUID) (Video, error) {
 		&i.SceneTh,
 		&i.VideoModel,
 		&i.VideoAudio,
+		&i.Aspect,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -528,7 +532,7 @@ func (q *Queries) ListVideoImageIDs(ctx context.Context, videoID pgtype.UUID) ([
 }
 
 const listVideosByProfile = `-- name: ListVideosByProfile :many
-SELECT v.id, v.profile_id, v.title, v.created_at, v.updated_at, v.video_model, v.video_audio,
+SELECT v.id, v.profile_id, v.title, v.created_at, v.updated_at, v.video_model, v.video_audio, v.aspect,
        COUNT(s.id)::int AS shot_count,
        COALESCE(SUM(s.seconds), 0)::int AS total_seconds,
        (SELECT s1.image_id FROM video_shots s1 WHERE s1.video_id = v.id AND s1.position = 1) AS thumb_image_id
@@ -547,6 +551,7 @@ type ListVideosByProfileRow struct {
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 	VideoModel   string             `json:"video_model"`
 	VideoAudio   bool               `json:"video_audio"`
+	Aspect       string             `json:"aspect"`
 	ShotCount    int32              `json:"shot_count"`
 	TotalSeconds int32              `json:"total_seconds"`
 	ThumbImageID pgtype.UUID        `json:"thumb_image_id"`
@@ -569,6 +574,7 @@ func (q *Queries) ListVideosByProfile(ctx context.Context, profileID pgtype.UUID
 			&i.UpdatedAt,
 			&i.VideoModel,
 			&i.VideoAudio,
+			&i.Aspect,
 			&i.ShotCount,
 			&i.TotalSeconds,
 			&i.ThumbImageID,
@@ -805,13 +811,44 @@ func (q *Queries) UpdateShot(ctx context.Context, arg UpdateShotParams) (VideoSh
 	return i, err
 }
 
+const updateVideoAspect = `-- name: UpdateVideoAspect :one
+UPDATE videos
+SET aspect = $2,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, created_at, updated_at
+`
+
+type UpdateVideoAspectParams struct {
+	ID     pgtype.UUID `json:"id"`
+	Aspect string      `json:"aspect"`
+}
+
+func (q *Queries) UpdateVideoAspect(ctx context.Context, arg UpdateVideoAspectParams) (Video, error) {
+	row := q.db.QueryRow(ctx, updateVideoAspect, arg.ID, arg.Aspect)
+	var i Video
+	err := row.Scan(
+		&i.ID,
+		&i.ProfileID,
+		&i.Title,
+		&i.Scene,
+		&i.SceneTh,
+		&i.VideoModel,
+		&i.VideoAudio,
+		&i.Aspect,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updateVideoModel = `-- name: UpdateVideoModel :one
 UPDATE videos
 SET video_model = $2,
     video_audio = $3,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, created_at, updated_at
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, created_at, updated_at
 `
 
 type UpdateVideoModelParams struct {
@@ -831,6 +868,7 @@ func (q *Queries) UpdateVideoModel(ctx context.Context, arg UpdateVideoModelPara
 		&i.SceneTh,
 		&i.VideoModel,
 		&i.VideoAudio,
+		&i.Aspect,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -843,7 +881,7 @@ SET scene = $2,
     scene_th = $3,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, created_at, updated_at
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, created_at, updated_at
 `
 
 type UpdateVideoSceneParams struct {
@@ -863,6 +901,7 @@ func (q *Queries) UpdateVideoScene(ctx context.Context, arg UpdateVideoScenePara
 		&i.SceneTh,
 		&i.VideoModel,
 		&i.VideoAudio,
+		&i.Aspect,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -874,7 +913,7 @@ UPDATE videos
 SET title = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, created_at, updated_at
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, created_at, updated_at
 `
 
 type UpdateVideoTitleParams struct {
@@ -893,6 +932,7 @@ func (q *Queries) UpdateVideoTitle(ctx context.Context, arg UpdateVideoTitlePara
 		&i.SceneTh,
 		&i.VideoModel,
 		&i.VideoAudio,
+		&i.Aspect,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

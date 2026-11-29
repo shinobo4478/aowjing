@@ -92,6 +92,7 @@ export default function SceneStep({ ctx, status }: { ctx: WfCtx; status: StepSta
           count: 1,
           castIds: [],
           context: sceneContext(workflow.id, i),
+          aspect: ctx.video.aspect,
         });
       }
       setTick((t) => t + 1);
