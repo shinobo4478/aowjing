@@ -37,8 +37,25 @@ func (q *Queries) AddCastImage(ctx context.Context, arg AddCastImageParams) (int
 	return position, err
 }
 
+const copyCastImages = `-- name: CopyCastImages :exec
+INSERT INTO cast_member_images (cast_id, image_id, position)
+SELECT $2::uuid, s.image_id, s.position FROM cast_member_images s WHERE s.cast_id = $1
+`
+
+type CopyCastImagesParams struct {
+	CastID  pgtype.UUID `json:"cast_id"`
+	Column2 pgtype.UUID `json:"column_2"`
+}
+
+// The pictures of a library member, linked (not copied) to its copy in a video: the
+// stored image is shared, and DeleteImageIfUnused keeps it while any member uses it.
+func (q *Queries) CopyCastImages(ctx context.Context, arg CopyCastImagesParams) error {
+	_, err := q.db.Exec(ctx, copyCastImages, arg.CastID, arg.Column2)
+	return err
+}
+
 const countCastMembers = `-- name: CountCastMembers :one
-SELECT count(*) FROM cast_members WHERE profile_id = $1
+SELECT count(*) FROM cast_members WHERE profile_id = $1 AND video_id IS NULL
 `
 
 func (q *Queries) CountCastMembers(ctx context.Context, profileID pgtype.UUID) (int64, error) {
@@ -48,11 +65,22 @@ func (q *Queries) CountCastMembers(ctx context.Context, profileID pgtype.UUID) (
 	return count, err
 }
 
+const countVideoCastMembers = `-- name: CountVideoCastMembers :one
+SELECT count(*) FROM cast_members WHERE video_id = $1
+`
+
+func (q *Queries) CountVideoCastMembers(ctx context.Context, videoID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countVideoCastMembers, videoID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createCastMember = `-- name: CreateCastMember :one
 INSERT INTO cast_members (profile_id, role, name, note, position)
 VALUES ($1, $2, $3, $4,
-        COALESCE((SELECT max(position) FROM cast_members WHERE profile_id = $1), 0) + 1)
-RETURNING id, profile_id, role, name, note, position, created_at
+        COALESCE((SELECT max(position) FROM cast_members WHERE profile_id = $1 AND video_id IS NULL), 0) + 1)
+RETURNING id, profile_id, role, name, note, position, created_at, video_id
 `
 
 type CreateCastMemberParams struct {
@@ -78,6 +106,44 @@ func (q *Queries) CreateCastMember(ctx context.Context, arg CreateCastMemberPara
 		&i.Note,
 		&i.Position,
 		&i.CreatedAt,
+		&i.VideoID,
+	)
+	return i, err
+}
+
+const createVideoCastMember = `-- name: CreateVideoCastMember :one
+INSERT INTO cast_members (profile_id, video_id, role, name, note, position)
+VALUES ($1, $2, $3, $4, $5,
+        COALESCE((SELECT max(position) FROM cast_members WHERE video_id = $2), 0) + 1)
+RETURNING id, profile_id, role, name, note, position, created_at, video_id
+`
+
+type CreateVideoCastMemberParams struct {
+	ProfileID pgtype.UUID `json:"profile_id"`
+	VideoID   pgtype.UUID `json:"video_id"`
+	Role      string      `json:"role"`
+	Name      string      `json:"name"`
+	Note      string      `json:"note"`
+}
+
+func (q *Queries) CreateVideoCastMember(ctx context.Context, arg CreateVideoCastMemberParams) (CastMember, error) {
+	row := q.db.QueryRow(ctx, createVideoCastMember,
+		arg.ProfileID,
+		arg.VideoID,
+		arg.Role,
+		arg.Name,
+		arg.Note,
+	)
+	var i CastMember
+	err := row.Scan(
+		&i.ID,
+		&i.ProfileID,
+		&i.Role,
+		&i.Name,
+		&i.Note,
+		&i.Position,
+		&i.CreatedAt,
+		&i.VideoID,
 	)
 	return i, err
 }
@@ -100,8 +166,26 @@ func (q *Queries) DeleteCastMember(ctx context.Context, arg DeleteCastMemberPara
 	return result.RowsAffected(), nil
 }
 
+const deleteVideoCastMember = `-- name: DeleteVideoCastMember :execrows
+DELETE FROM cast_members
+WHERE id = $1 AND video_id = $2
+`
+
+type DeleteVideoCastMemberParams struct {
+	ID      pgtype.UUID `json:"id"`
+	VideoID pgtype.UUID `json:"video_id"`
+}
+
+func (q *Queries) DeleteVideoCastMember(ctx context.Context, arg DeleteVideoCastMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteVideoCastMember, arg.ID, arg.VideoID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getCastMember = `-- name: GetCastMember :one
-SELECT id, profile_id, role, name, note, position, created_at FROM cast_members
+SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
 WHERE id = $1 AND profile_id = $2
 `
 
@@ -110,6 +194,7 @@ type GetCastMemberParams struct {
 	ProfileID pgtype.UUID `json:"profile_id"`
 }
 
+// Any member of the profile, library or video's (the picture routes use this).
 func (q *Queries) GetCastMember(ctx context.Context, arg GetCastMemberParams) (CastMember, error) {
 	row := q.db.QueryRow(ctx, getCastMember, arg.ID, arg.ProfileID)
 	var i CastMember
@@ -121,6 +206,33 @@ func (q *Queries) GetCastMember(ctx context.Context, arg GetCastMemberParams) (C
 		&i.Note,
 		&i.Position,
 		&i.CreatedAt,
+		&i.VideoID,
+	)
+	return i, err
+}
+
+const getVideoCastMember = `-- name: GetVideoCastMember :one
+SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
+WHERE id = $1 AND video_id = $2
+`
+
+type GetVideoCastMemberParams struct {
+	ID      pgtype.UUID `json:"id"`
+	VideoID pgtype.UUID `json:"video_id"`
+}
+
+func (q *Queries) GetVideoCastMember(ctx context.Context, arg GetVideoCastMemberParams) (CastMember, error) {
+	row := q.db.QueryRow(ctx, getVideoCastMember, arg.ID, arg.VideoID)
+	var i CastMember
+	err := row.Scan(
+		&i.ID,
+		&i.ProfileID,
+		&i.Role,
+		&i.Name,
+		&i.Note,
+		&i.Position,
+		&i.CreatedAt,
+		&i.VideoID,
 	)
 	return i, err
 }
@@ -153,12 +265,15 @@ func (q *Queries) ListCastMemberImageIDs(ctx context.Context, castID pgtype.UUID
 
 const listCastMembers = `-- name: ListCastMembers :many
 
-SELECT id, profile_id, role, name, note, position, created_at FROM cast_members
-WHERE profile_id = $1
+SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
+WHERE profile_id = $1 AND video_id IS NULL
 ORDER BY position, created_at
 `
 
-// A profile's cast: recurring characters, objects and places (see schema.sql).
+// Cast members: recurring characters, objects and places (see schema.sql). A member
+// belongs to the PROFILE's library (video_id IS NULL) or to ONE VIDEO (video_id set).
+// The profile queries below see the library only, so everything built before the
+// video cast existed behaves as it did.
 func (q *Queries) ListCastMembers(ctx context.Context, profileID pgtype.UUID) ([]CastMember, error) {
 	rows, err := q.db.Query(ctx, listCastMembers, profileID)
 	if err != nil {
@@ -176,6 +291,7 @@ func (q *Queries) ListCastMembers(ctx context.Context, profileID pgtype.UUID) ([
 			&i.Note,
 			&i.Position,
 			&i.CreatedAt,
+			&i.VideoID,
 		); err != nil {
 			return nil, err
 		}
@@ -188,7 +304,7 @@ func (q *Queries) ListCastMembers(ctx context.Context, profileID pgtype.UUID) ([
 }
 
 const listCastMembersByIDs = `-- name: ListCastMembersByIDs :many
-SELECT id, profile_id, role, name, note, position, created_at FROM cast_members
+SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
 WHERE profile_id = $1 AND id = ANY($2::uuid[])
 ORDER BY position, created_at
 `
@@ -198,8 +314,8 @@ type ListCastMembersByIDsParams struct {
 	Column2   []pgtype.UUID `json:"column_2"`
 }
 
-// The members a picture request ticked (only of that profile), in the cast's
-// own order, for the handler to describe in the prompt.
+// The members a picture request ticked (of that profile: its library or the cast of
+// any of its videos), in the cast's own order, for the handler to describe in the prompt.
 func (q *Queries) ListCastMembersByIDs(ctx context.Context, arg ListCastMembersByIDsParams) ([]CastMember, error) {
 	rows, err := q.db.Query(ctx, listCastMembersByIDs, arg.ProfileID, arg.Column2)
 	if err != nil {
@@ -217,6 +333,7 @@ func (q *Queries) ListCastMembersByIDs(ctx context.Context, arg ListCastMembersB
 			&i.Note,
 			&i.Position,
 			&i.CreatedAt,
+			&i.VideoID,
 		); err != nil {
 			return nil, err
 		}
@@ -232,11 +349,11 @@ const listCastPictures = `-- name: ListCastPictures :many
 SELECT ci.cast_id, ci.image_id, ci.position
 FROM cast_member_images ci
 JOIN cast_members m ON m.id = ci.cast_id
-WHERE m.profile_id = $1
+WHERE m.profile_id = $1 AND m.video_id IS NULL
 ORDER BY m.position, m.created_at, ci.position
 `
 
-// Every picture of a profile's cast, grouped by the caller.
+// Every picture of a profile's library, grouped by the caller.
 func (q *Queries) ListCastPictures(ctx context.Context, profileID pgtype.UUID) ([]CastMemberImage, error) {
 	rows, err := q.db.Query(ctx, listCastPictures, profileID)
 	if err != nil {
@@ -284,6 +401,71 @@ func (q *Queries) ListCastPicturesByCast(ctx context.Context, dollar_1 []pgtype.
 	return items, nil
 }
 
+const listVideoCastMembers = `-- name: ListVideoCastMembers :many
+
+SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
+WHERE video_id = $1
+ORDER BY position, created_at
+`
+
+// --- the cast of ONE video ---------------------------------------------------
+func (q *Queries) ListVideoCastMembers(ctx context.Context, videoID pgtype.UUID) ([]CastMember, error) {
+	rows, err := q.db.Query(ctx, listVideoCastMembers, videoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CastMember
+	for rows.Next() {
+		var i CastMember
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProfileID,
+			&i.Role,
+			&i.Name,
+			&i.Note,
+			&i.Position,
+			&i.CreatedAt,
+			&i.VideoID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVideoCastPictures = `-- name: ListVideoCastPictures :many
+SELECT ci.cast_id, ci.image_id, ci.position
+FROM cast_member_images ci
+JOIN cast_members m ON m.id = ci.cast_id
+WHERE m.video_id = $1
+ORDER BY m.position, m.created_at, ci.position
+`
+
+func (q *Queries) ListVideoCastPictures(ctx context.Context, videoID pgtype.UUID) ([]CastMemberImage, error) {
+	rows, err := q.db.Query(ctx, listVideoCastPictures, videoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CastMemberImage
+	for rows.Next() {
+		var i CastMemberImage
+		if err := rows.Scan(&i.CastID, &i.ImageID, &i.Position); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeCastImage = `-- name: RemoveCastImage :execrows
 DELETE FROM cast_member_images
 WHERE cast_id = $1 AND image_id = $2
@@ -306,7 +488,7 @@ const updateCastMember = `-- name: UpdateCastMember :one
 UPDATE cast_members
 SET role = $3, name = $4, note = $5
 WHERE id = $1 AND profile_id = $2
-RETURNING id, profile_id, role, name, note, position, created_at
+RETURNING id, profile_id, role, name, note, position, created_at, video_id
 `
 
 type UpdateCastMemberParams struct {
@@ -334,6 +516,44 @@ func (q *Queries) UpdateCastMember(ctx context.Context, arg UpdateCastMemberPara
 		&i.Note,
 		&i.Position,
 		&i.CreatedAt,
+		&i.VideoID,
+	)
+	return i, err
+}
+
+const updateVideoCastMember = `-- name: UpdateVideoCastMember :one
+UPDATE cast_members
+SET role = $3, name = $4, note = $5
+WHERE id = $1 AND video_id = $2
+RETURNING id, profile_id, role, name, note, position, created_at, video_id
+`
+
+type UpdateVideoCastMemberParams struct {
+	ID      pgtype.UUID `json:"id"`
+	VideoID pgtype.UUID `json:"video_id"`
+	Role    string      `json:"role"`
+	Name    string      `json:"name"`
+	Note    string      `json:"note"`
+}
+
+func (q *Queries) UpdateVideoCastMember(ctx context.Context, arg UpdateVideoCastMemberParams) (CastMember, error) {
+	row := q.db.QueryRow(ctx, updateVideoCastMember,
+		arg.ID,
+		arg.VideoID,
+		arg.Role,
+		arg.Name,
+		arg.Note,
+	)
+	var i CastMember
+	err := row.Scan(
+		&i.ID,
+		&i.ProfileID,
+		&i.Role,
+		&i.Name,
+		&i.Note,
+		&i.Position,
+		&i.CreatedAt,
+		&i.VideoID,
 	)
 	return i, err
 }

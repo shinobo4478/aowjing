@@ -50,7 +50,11 @@ WHERE e.video_id = $1 AND e.end_image_id IS NOT NULL
 UNION
 SELECT c.image_id
 FROM video_scenes c
-WHERE c.video_id = $1 AND c.image_id IS NOT NULL;
+WHERE c.video_id = $1 AND c.image_id IS NOT NULL
+UNION
+SELECT m.image_id
+FROM cast_member_images m JOIN cast_members cm ON cm.id = m.cast_id
+WHERE cm.video_id = $1;
 
 -- name: ListShots :many
 SELECT * FROM video_shots

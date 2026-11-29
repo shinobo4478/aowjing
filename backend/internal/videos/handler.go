@@ -61,6 +61,12 @@ func (h *Handler) Routes() http.Handler {
 	r.Put("/{id}/scenes/{sceneId}", h.updateScene)
 	r.Delete("/{id}/scenes/{sceneId}", h.deleteScene)
 	r.Put("/{id}/shot-scenes", h.assignScenes)
+	// The cast of this video (cast.go); its pictures use /profiles/{id}/cast/{castId}/images.
+	r.Get("/{id}/cast", h.listCast)
+	r.Post("/{id}/cast", h.createCast)
+	r.Post("/{id}/cast/import", h.importCast)
+	r.Patch("/{id}/cast/{castId}", h.updateCast)
+	r.Delete("/{id}/cast/{castId}", h.deleteCast)
 	r.Delete("/{id}", h.delete)
 
 	r.Post("/{id}/shots", h.addShot)

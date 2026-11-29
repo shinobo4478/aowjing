@@ -1,0 +1,303 @@
+package videos
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
+	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
+	"github.com/shinobo4478/aowjing/backend/internal/studio"
+)
+
+// The cast of ONE video: who appears in THIS film (hero, co-stars, props, a style
+// frame). It is the video's own, not the profile's: a profile makes many different
+// films, so characters are chosen per film. The profile keeps only a library of
+// subjects (cast_members with video_id NULL) that can be imported into a video.
+//
+// Pictures of a member (upload, add a stored picture, remove) use the profile's routes
+// (/profiles/{id}/cast/{castId}/images...): they only need the member to belong to the
+// profile, and a video's member does.
+const (
+	maxCastNameRunes = 60
+	maxCastNoteRunes = 120
+)
+
+type castDTO struct {
+	ID       string   `json:"id"`
+	Role     string   `json:"role"`
+	Name     string   `json:"name"`
+	Note     string   `json:"note"`
+	ImageIDs []string `json:"imageIds"`
+}
+
+func toCastDTO(m sqlc.CastMember, imageIDs []string) castDTO {
+	if imageIDs == nil {
+		imageIDs = []string{}
+	}
+	return castDTO{ID: pgconv.UUIDString(m.ID), Role: m.Role, Name: m.Name, Note: m.Note, ImageIDs: imageIDs}
+}
+
+type castInput struct {
+	Role string `json:"role"`
+	Name string `json:"name"`
+	Note string `json:"note"`
+}
+
+// validate trims the input and returns the field errors, empty when fine.
+func (in *castInput) validate() map[string]string {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Note = strings.TrimSpace(in.Note)
+	errs := map[string]string{}
+	if !studio.ValidCastRole(in.Role) {
+		errs["role"] = "Choose hero, costar, prop, place or style."
+	}
+	if in.Name == "" {
+		errs["name"] = "Give it a name."
+	} else if utf8.RuneCountInString(in.Name) > maxCastNameRunes {
+		errs["name"] = "The name must be " + strconv.Itoa(maxCastNameRunes) + " characters or fewer."
+	}
+	if utf8.RuneCountInString(in.Note) > maxCastNoteRunes {
+		errs["note"] = "The note must be " + strconv.Itoa(maxCastNoteRunes) + " characters or fewer."
+	}
+	return errs
+}
+
+func decodeCastInput(w http.ResponseWriter, r *http.Request) (castInput, bool) {
+	var in castInput
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON body.")
+		return in, false
+	}
+	if errs := in.validate(); len(errs) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"errors": errs})
+		return in, false
+	}
+	return in, true
+}
+
+// castFull answers with the video's cast (members with their pictures) and the limits
+// the screen shows.
+func (h *Handler) castFull(w http.ResponseWriter, r *http.Request, v sqlc.Video, code int) {
+	members, err := h.q.ListVideoCastMembers(r.Context(), v.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to list the cast.")
+		return
+	}
+	pics, err := h.q.ListVideoCastPictures(r.Context(), v.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to list the cast pictures.")
+		return
+	}
+	byCast := map[string][]string{}
+	for _, p := range pics { // ordered by member, then position
+		k := pgconv.UUIDString(p.CastID)
+		byCast[k] = append(byCast[k], pgconv.UUIDString(p.ImageID))
+	}
+	out := make([]castDTO, len(members))
+	for i, m := range members {
+		out[i] = toCastDTO(m, byCast[pgconv.UUIDString(m.ID)])
+	}
+	writeJSON(w, code, map[string]any{
+		"cast":              out,
+		"maxMembers":        studio.MaxCastMembers,
+		"maxMemberPictures": studio.MaxMemberPictures,
+	})
+}
+
+// listCast returns the video's cast in order, each with its pictures.
+func (h *Handler) listCast(w http.ResponseWriter, r *http.Request) {
+	v, ok := h.loadVideo(w, r)
+	if !ok {
+		return
+	}
+	h.castFull(w, r, v, http.StatusOK)
+}
+
+// castFullBody is the 422 for a video whose cast has reached the limit.
+func castFullBody() map[string]any {
+	return map[string]any{"errors": map[string]string{
+		"name": "A video can have up to " + strconv.Itoa(studio.MaxCastMembers) + " cast members. Remove one first.",
+	}}
+}
+
+// createCast adds a member with no pictures yet to the video.
+func (h *Handler) createCast(w http.ResponseWriter, r *http.Request) {
+	v, ok := h.loadVideo(w, r)
+	if !ok {
+		return
+	}
+	in, ok := decodeCastInput(w, r)
+	if !ok {
+		return
+	}
+	n, err := h.q.CountVideoCastMembers(r.Context(), v.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
+		return
+	}
+	if n >= studio.MaxCastMembers {
+		writeJSON(w, http.StatusUnprocessableEntity, castFullBody())
+		return
+	}
+	m, err := h.q.CreateVideoCastMember(r.Context(), sqlc.CreateVideoCastMemberParams{
+		ProfileID: v.ProfileID, VideoID: v.ID, Role: in.Role, Name: in.Name, Note: in.Note,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"member": toCastDTO(m, nil)})
+}
+
+// importCast copies a member of the profile's library into this video: the same role,
+// name and note and the SAME stored pictures (linked, not copied). Changing or removing
+// the copy never touches the library's member, and the other way round.
+func (h *Handler) importCast(w http.ResponseWriter, r *http.Request) {
+	v, ok := h.loadVideo(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		CastID string `json:"castId"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON body.")
+		return
+	}
+	srcID, err := pgconv.ParseUUID(body.CastID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "A valid castId is required.")
+		return
+	}
+	src, err := h.q.GetCastMember(r.Context(), sqlc.GetCastMemberParams{ID: srcID, ProfileID: v.ProfileID})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && src.VideoID.Valid) {
+		// Not found, another profile's, or a member of some video (only the library is imported).
+		writeError(w, http.StatusNotFound, "That library member was not found.")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to load the library member.")
+		return
+	}
+	n, err := h.q.CountVideoCastMembers(r.Context(), v.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
+		return
+	}
+	if n >= studio.MaxCastMembers {
+		writeJSON(w, http.StatusUnprocessableEntity, castFullBody())
+		return
+	}
+	// One transaction: a member without its pictures would be a half copy.
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
+		return
+	}
+	defer tx.Rollback(r.Context()) // a no-op after Commit
+	qtx := h.q.WithTx(tx)
+	m, err := qtx.CreateVideoCastMember(r.Context(), sqlc.CreateVideoCastMemberParams{
+		ProfileID: v.ProfileID, VideoID: v.ID, Role: src.Role, Name: src.Name, Note: src.Note,
+	})
+	if err == nil {
+		err = qtx.CopyCastImages(r.Context(), sqlc.CopyCastImagesParams{CastID: src.ID, Column2: m.ID})
+	}
+	if err == nil {
+		err = tx.Commit(r.Context())
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
+		return
+	}
+	h.castFull(w, r, v, http.StatusCreated)
+}
+
+// castFromPath reads {castId} and checks the member belongs to the video v.
+func (h *Handler) castFromPath(w http.ResponseWriter, r *http.Request, v sqlc.Video) (pgtype.UUID, bool) {
+	castID, err := pgconv.ParseUUID(chi.URLParam(r, "castId"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid cast member id.")
+		return castID, false
+	}
+	if _, err := h.q.GetVideoCastMember(r.Context(), sqlc.GetVideoCastMemberParams{ID: castID, VideoID: v.ID}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "Cast member not found.")
+		} else {
+			writeError(w, http.StatusInternalServerError, "Failed to load the cast member.")
+		}
+		return castID, false
+	}
+	return castID, true
+}
+
+// updateCast changes a member's role, name and note (pictures have their own routes).
+func (h *Handler) updateCast(w http.ResponseWriter, r *http.Request) {
+	v, ok := h.loadVideo(w, r)
+	if !ok {
+		return
+	}
+	castID, ok := h.castFromPath(w, r, v)
+	if !ok {
+		return
+	}
+	in, ok := decodeCastInput(w, r)
+	if !ok {
+		return
+	}
+	m, err := h.q.UpdateVideoCastMember(r.Context(), sqlc.UpdateVideoCastMemberParams{
+		ID: castID, VideoID: v.ID, Role: in.Role, Name: in.Name, Note: in.Note,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "Cast member not found.")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to update the cast member.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"member": toCastDTO(m, nil)})
+}
+
+// deleteCast removes a member from the video, and every picture of it nothing else uses.
+func (h *Handler) deleteCast(w http.ResponseWriter, r *http.Request) {
+	v, ok := h.loadVideo(w, r)
+	if !ok {
+		return
+	}
+	castID, ok := h.castFromPath(w, r, v)
+	if !ok {
+		return
+	}
+	// Collected first: the cascade drops the links, and then nothing says which
+	// pictures to clean up.
+	imageIDs, err := h.q.ListCastMemberImageIDs(r.Context(), castID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to remove the cast member.")
+		return
+	}
+	n, err := h.q.DeleteVideoCastMember(r.Context(), sqlc.DeleteVideoCastMemberParams{ID: castID, VideoID: v.ID})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to remove the cast member.")
+		return
+	}
+	if n == 0 {
+		writeError(w, http.StatusNotFound, "Cast member not found.")
+		return
+	}
+	for _, id := range imageIDs {
+		_ = h.q.DeleteImageIfUnused(r.Context(), id)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

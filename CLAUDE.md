@@ -1419,6 +1419,27 @@ lead (after the style reference), and a picture prompt that frames the lead tigh
 profile already has. The same film's shot 2 asked for bottles "on the floor behind her shoulder" in a face close-up and the model put them ON her shoulder: the standing prompt now says a tight frame never lists floor-level
 or far-away things, and `promptLint` warns (`picture-closeup-floor`). Not tried on a real model after the fix (the owner re-makes shots 1–2 to see).
 
+## The cast belongs to the video, not the profile (PR 1 of 5, backend only, built 2026-11-29)
+
+Owner's direction: a Profile is an account with an identity and a job (its style, look, narrator voice, tone, channels); it makes MANY different films, so WHO appears is chosen per
+film (the video / its Workflow), never fixed on the profile. Found by an audit the same day: the cast hung on the profile everywhere (schema, Caster step, Draft, shot pictures, picture dialog).
+Plan, each a small PR from `main`: **1 this one** (data + API), 2 the style frame leaves the Cast (a profile Look), 3 Draft / revise / review / Workflow / `pickCastIds` read the VIDEO's cast,
+4 screens (a Cast panel in the video editor with "import from the library"; the profile's Cast tab becomes the library + style), 5 a profile `default_format` (film / product / explainer / general) and Workflow for 3d/2d.
+- **Data:** `cast_members.video_id` (nullable, `ON DELETE CASCADE`). `video_id` NULL = the profile's **library** (what existed before, so every old row stays valid); set = that video's own cast. A video
+  member keeps `profile_id` too (the video's profile), so `POST /keyframes` (`ListCastMembersByIDs`, by profile) and the picture routes accept it unchanged. Max 8 members per video (`studio.MaxCastMembers`).
+- **The profile queries see the library only** (`ListCastMembers`, `ListCastPictures`, `CountCastMembers`, `CreateCastMember` position): Draft, the Workflow and the Cast tab behave exactly as before this PR. Nothing reads the video cast yet (PR 3).
+- **API** (`videos/cast.go`): `GET /videos/{id}/cast`, `POST /videos/{id}/cast {role,name,note}`, `PATCH|DELETE /videos/{id}/cast/{castId}` (a member of another video is a 404),
+  `POST /videos/{id}/cast/import {castId}` copies a LIBRARY member into the video: same role/name/note and the SAME stored pictures (linked, `CopyCastImages`, in one transaction); removing the copy keeps
+  the library's member and picture (`DeleteImageIfUnused` sees the other link). A member of a video is not importable. **Pictures of a video member use the profile's routes**
+  (`/profiles/{id}/cast/{castId}/images`, `…/images/existing`, `DELETE …/images/{imageId}`): they only check the member belongs to the profile. Deleting a video removes its cast and, like its shots'
+  pictures, the pictures nothing else uses (`ListVideoImageIDs` now includes them).
+- Existing DBs need `ALTER TABLE cast_members ADD COLUMN IF NOT EXISTS video_id uuid REFERENCES videos (id) ON DELETE CASCADE; CREATE INDEX IF NOT EXISTS cast_members_video_id_idx ON cast_members (video_id) WHERE video_id IS NOT NULL;`
+  and api AND worker restarted (`SELECT *` on `cast_members`).
+- **Verified** against a THROWAWAY Postgres database made from `schema.sql` (dropped afterwards; the owner's dev DB was not touched): `TestVideoCastAgainstPostgres` (runs only with `TEST_DATABASE_URL`):
+  create goes to one video and the other video and the library do not see it, cross-video update/delete 404, bad role 422, import links the picture, importing a video's member 404, deleting the copy keeps the library's
+  picture, the 8-member limit, deleting the video removes its cast; plus table tests for the input. `go test ./...` passes. **Not verified:** a picture request that ticks a video member (by construction the
+  same query as before), and the dev DB (the `ALTER` above is not applied yet).
+
 ## Explicitly OUT of scope (still not built)
 
 - TikTok / Instagram integration — after YouTube is solid
