@@ -108,7 +108,8 @@ LIMIT 5;
 -- few seconds.
 -- name: RunningClips :many
 SELECT g.id, g.seconds, g.created_at, g.image_id, g.image_url, p.id AS profile_id, p.name AS profile_name, g.video_model,
-       COALESCE(v.title, '')::text AS video_title, COALESCE(s.position, 0)::smallint AS shot_position
+       COALESCE(v.title, '')::text AS video_title, COALESCE(s.position, 0)::smallint AS shot_position,
+       v.id AS video_id, s.id AS shot_id
 FROM generations g
 JOIN profiles p ON p.id = g.profile_id
 LEFT JOIN video_shots s ON s.id = g.shot_id

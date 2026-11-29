@@ -20,8 +20,11 @@ type runningItem struct {
 	Model   string `json:"model,omitempty"`   // clips only: the video model's label
 	// ImageID is the stored picture the clip starts from (GET /images/{id}); ImageURL a pasted link
 	// instead. Clips only, both empty when the clip has none.
-	ImageID   string `json:"imageId,omitempty"`
-	ImageURL  string `json:"imageUrl,omitempty"`
+	ImageID  string `json:"imageId,omitempty"`
+	ImageURL string `json:"imageUrl,omitempty"`
+	// VideoID and ShotID: the video and shot the clip belongs to (shot clips only), so the screen can open it.
+	VideoID   string `json:"videoId,omitempty"`
+	ShotID    string `json:"shotId,omitempty"`
 	CreatedAt string `json:"createdAt"`
 }
 
@@ -54,6 +57,10 @@ func (h *Handler) running(w http.ResponseWriter, r *http.Request) {
 		}
 		if c.ImageID.Valid {
 			item.ImageID = pgconv.UUIDString(c.ImageID)
+		}
+		if c.VideoID.Valid && c.ShotID.Valid {
+			item.VideoID = pgconv.UUIDString(c.VideoID)
+			item.ShotID = pgconv.UUIDString(c.ShotID)
 		}
 		items = append(items, item)
 	}
