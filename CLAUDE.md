@@ -708,6 +708,24 @@ the default for controlled motion and is ~5x cheaper. Veo Fast offers only image
 were not read) and its with-sound price is not seen on a bill. Existing DBs need `ALTER TABLE profiles ADD COLUMN video_model text NOT NULL DEFAULT 'kling-v3',
 ADD COLUMN video_audio boolean NOT NULL DEFAULT false;`.
 
+**More models and how a frame shape is chosen (read from fal's pages 2026-11-29; nothing tried, Thai is not mentioned by any of them):**
+- *Frame shape:* Kling v3 and Kling 4.0 image-to-video have NO aspect field: the output follows the start picture (Kling v3 measured 724×1268 = the
+  picture's 0.5714). OmniHuman and Fabric have only `resolution` and snap the picture to their own grid (704×1248, 736×1312). Veo (we send 9:16) and
+  Seedance 2.0 (`aspect_ratio`: auto, 9:16, …) do take one. So the lever for the others is the PICTURE's shape (see "Owner's verdict on the lead-in").
+- *Kling 4.0* (`kling/v4/image-to-video`): 3–30 s, 720p $0.157/s, 1080p $0.235/s, 4K $0.549/s (about 1.9× Kling v3 silent $0.084/s), start + up to 8 middle
+  + end pictures, `multi_prompt`; no audio field (sound is written in the prompt, stereo output); fal's own guide says the API is "coming soon" while the
+  endpoint page lists it as live: availability unclear.
+- *Seedance 2.0* (`bytedance/seedance-2.0/image-to-video`): 4–15 s, `aspect_ratio` incl. 9:16, `end_image_url`, `return_last_frame` (the last frame comes
+  back: continuity between shots without ffmpeg), native audio on by default (`generate_audio`, same price on or off; fal's guide: strongest on effects
+  and ambience, dialogue lip-sync works but test it first), $0.3034/s at 720p (Fast tier $0.2419/s; 3.6× / 2.9× Kling v3). The page lists 1080p/4k, the
+  guide says only 480p/720p exist on fal: conflict.
+- *Video-to-video lip-sync* (keeps the clip's own look; whether it keeps its size is NOT stated): `veed/lipsync` $0.40/min (video + audio, no limits
+  stated), `fal-ai/kling-video/lipsync/audio-to-video` $0.014 per input second rounded up to 5 s (video 2–10 s, mp4/mov ≤100 MB, 720p or 1080p,
+  720–1920 px; audio 2–60 s ≤5 MB), Sync Lipsync v2 Pro about $5/min. **Idea to test (cheap, ≈ $0.4 + $0.05):** a normal Kling clip of a person facing
+  the camera, then one of these with the Thai voice-over: same engine, size and look as the other Kling shots; quality in Thai unknown.
+- Sound is a per-VIDEO setting (`videos.video_audio`); a talking shot ignores it (its audio is the voice-over). Mixed Kling (silent) + Fabric works
+  today. Fabric has no room tone, Kling with sound makes its own ambience (Chinese/English only): keep Kling silent and lay one music/ambience bed in the editor.
+
 ## Prompt rules and a prompt linter (built 2026-11-28)
 
 After the owner's first short-film test (the mistakes are listed with the Draft modes in the Realistic /
