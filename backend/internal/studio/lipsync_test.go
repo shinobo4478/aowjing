@@ -69,3 +69,10 @@ func TestLipsyncClipMsCountsTheLeadIn(t *testing.T) {
 		t.Error("14.8 s of voice + the lead-in is over 15 s and must be refused")
 	}
 }
+
+func TestFabricIsTheFirstLipsyncModel(t *testing.T) {
+	ms := LipsyncModels()
+	if len(ms) < 2 || ms[0].Key != LipsyncFabric {
+		t.Errorf("the first lip-sync model must be Fabric (a shot switched to talking starts with it); got %+v", ms)
+	}
+}
