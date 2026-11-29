@@ -883,6 +883,16 @@ model, instead of by the video's model. Thai lip-sync is NOT confirmed by any ve
   `https://rest.fal.ai/storage/upload/initiate?storage_type=fal-cdn-v3` with `{file_name, content_type}` and the key gives `{file_url,
   upload_url}`, PUT the bytes to `upload_url` with no key, `file_url` is public; fal's docs do not describe this REST flow, it was checked
   by hand with a probe file and by a unit test; how long fal keeps the file is not documented). A picture as a data URI WAS accepted.
+- **Playback of a talking clip (owner's finding, 2026-11-29: after the cut from shot 1 to shot 2 the mouth had already shut when the word
+  "สวัสดีค่ะ" was heard).** A lip-sync clip CARRIES the voice-over itself, synced by the model (checked on the Fabric clip: it has an audio
+  track, 5.72 s = the audio's length, 736×1312). The shot player and "เล่นทั้งวิดีโอ" were made for SILENT clips: they mute the clip and
+  start the separate voice-over mp3 by script, which begins a moment after the picture, so the mouth runs ahead of the word. Now a take
+  made by a lip-sync model (`attempt.talking`, from `generations.video_model`) plays with its own sound and no separate audio is laid over
+  it; `plan.txt` and the clip list say "use the clip's audio, do not lay the mp3 over it" (in the editor too: the zip's `audio/shot-NN.mp3`
+  of a talking shot is only a copy). Also seen: frame 0 of the Fabric clip is not the start picture (a soft smile, mouth closed) but a
+  pursed mouth, i.e. the model starts articulating at once, with no lead-in. **Candidate fix, not built (ask the owner):** put about 0.3–0.5 s
+  of silence in front of the voice-over before it goes to the model, so the face settles before the first word and the cut from the shot
+  before is calm (costs about $0.06 more per clip; MP3 silence frames must match the file's header; verify with one real clip).
 - **NOT verified (needs real money, the app asks first):** that the uploaded link then works for a real clip, that either model speaks Thai well
   (the whole point), whether OmniHuman's `prompt` steers gestures (fal's page only says "guide the video generation"), the real prices
   (resolution may change OmniHuman's), how different the two look from Kling next to each other in one film, and that a picture with

@@ -3,6 +3,7 @@ package videos
 import (
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
+	"github.com/shinobo4478/aowjing/backend/internal/studio"
 )
 
 // videoDTO is the API JSON shape for one video. ShotCount and TotalSeconds are
@@ -37,6 +38,9 @@ type attemptDTO struct {
 	Error     string `json:"error"`
 	Seconds   int    `json:"seconds"`
 	CreatedAt string `json:"createdAt"`
+	// Talking: this clip was made by a lip-sync model, so it carries the voice-over IN SYNC with the
+	// mouth and must be played with its own sound (never with the shot's separate voice-over).
+	Talking bool `json:"talking"`
 }
 
 type shotDTO struct {
@@ -123,6 +127,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 			Error:     latest.Error,
 			Seconds:   int(latest.Seconds),
 			CreatedAt: pgconv.TimeString(latest.CreatedAt),
+			Talking:   studio.ValidLipsync(latest.VideoModel),
 		}
 	}
 	if take != nil {
@@ -134,6 +139,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 			Error:     take.Error,
 			Seconds:   int(take.Seconds),
 			CreatedAt: pgconv.TimeString(take.CreatedAt),
+			Talking:   studio.ValidLipsync(take.VideoModel),
 		}
 	}
 	return d

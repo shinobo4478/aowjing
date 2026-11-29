@@ -203,6 +203,9 @@ export interface ShotAttempt {
   error: string;
   seconds: number;
   createdAt: string; // ISO 8601
+  /** Made by a lip-sync model: the clip carries the voice-over in sync with the mouth, so it is
+   *  played with its own sound and never with the shot's separate voice-over. */
+  talking: boolean;
 }
 
 /** One shot of a video: the editable plan plus its newest attempt. */

@@ -43,6 +43,7 @@ export default function ClipList({
       const lines = [`Shot ${s.position} · ${s.take?.seconds ?? s.seconds} s`];
       lines.push(s.take?.output ? `clip: ${s.take.output}` : "clip: (not made yet)");
       if (s.voice) lines.push(`voice-over: ${(s.voice.durationMs / 1000).toFixed(1)} s (download it from the app)`);
+      if (s.take?.talking) lines.push("talking clip: its own sound IS the voice-over, in sync with the mouth; use the clip's audio, do not lay the voice-over file over it");
       if (s.narrationTh.trim() !== "") lines.push(`narration: ${s.narrationTh.trim()}`);
       return lines.join("\n");
     });
@@ -101,6 +102,12 @@ export default function ClipList({
                   ({(s.voice.durationMs / 1000).toFixed(1)} s{s.voice.current ? "" : ", the narration has changed since"})
                 </Typography.Text>
               </>
+            )}
+            {s.take?.talking && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {" "}
+                · 🗣 คลิปคนพูด: เสียงพากย์อยู่ในคลิปแล้ว ใช้เสียงของคลิป อย่าวางไฟล์เสียงซ้อน
+              </Typography.Text>
             )}
             {s.narrationTh.trim() !== "" && !s.voice && (
               <Typography.Text type="warning" style={{ fontSize: 12 }}>

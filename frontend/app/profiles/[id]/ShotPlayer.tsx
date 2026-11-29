@@ -20,12 +20,17 @@ export default function ShotPlayer({
   videoSrc,
   voiceSrc,
   voiceCurrent,
+  ownAudio,
 }: {
   videoSrc: string;
   /** The narration audio; undefined when the shot has none (then it is just the clip). */
   voiceSrc?: string;
   /** False when the narration text changed after this audio was made. */
   voiceCurrent?: boolean;
+  /** A talking clip: its own sound IS the voice-over, synced to the mouth by the model. The clip is
+   *  played as it is (with sound) and no separate voice-over is laid over it: a second audio started
+   *  by script lags the picture by a moment, so the mouth would seem to be ahead of the word. */
+  ownAudio?: boolean;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
@@ -68,6 +73,11 @@ export default function ShotPlayer({
         onPlaying={onPlay}
         style={{ width: "100%", maxHeight: 360, borderRadius: 10, background: "#000" }}
       />
+      {ownAudio && (
+        <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
+          🗣 คลิปคนพูด: เสียงพากย์มากับคลิปและตรงกับปาก (ไม่ได้เล่นไฟล์เสียงแยก)
+        </Typography.Text>
+      )}
       {voiceSrc !== undefined && (
         <>
           {/* Hidden: it follows the video above. preload=auto so it is ready when

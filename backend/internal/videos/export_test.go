@@ -145,3 +145,22 @@ func keys(m map[string]*zip.File) []string {
 	}
 	return out
 }
+
+func TestPlanSaysATalkingClipCarriesItsOwnVoice(t *testing.T) {
+	shots := []exportShot{
+		{Position: 1, Seconds: 5, ClipURL: "https://f/1.mp4", Audio: []byte("MP3-1")},
+		{Position: 2, Seconds: 6, ClipURL: "https://f/2.mp4", Audio: []byte("MP3-2"), Talking: true},
+	}
+	var buf bytes.Buffer
+	if err := writeExportZip(context.Background(), &buf, "v", shots,
+		fakeClips(map[string]string{"https://f/1.mp4": "C1", "https://f/2.mp4": "C2"})); err != nil {
+		t.Fatal(err)
+	}
+	plan := content(t, readZip(t, buf.Bytes())["plan.txt"])
+	if n := strings.Count(plan, "this is a talking clip"); n != 1 {
+		t.Errorf("the note must appear once, for shot 2 only; got %d:\n%s", n, plan)
+	}
+	if !strings.Contains(plan, "do not lay the mp3 over it") {
+		t.Errorf("the note must say what to do:\n%s", plan)
+	}
+}
