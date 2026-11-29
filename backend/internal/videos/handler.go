@@ -1135,6 +1135,8 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 	v, err := h.q.CreateVideo(r.Context(), sqlc.CreateVideoParams{
 		ProfileID: profileID, Title: title, Scene: d.Scene, SceneTh: d.SceneTh,
 		VideoModel: string(modelKey), VideoAudio: audio, Aspect: aspect, Camera: camera,
+		// What the owner typed, kept to show on the video page (the source material is not kept).
+		Topic: strings.TrimSpace(body.Topic),
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "The draft was written but the video was not saved.")

@@ -1,6 +1,6 @@
 -- name: CreateVideo :one
-INSERT INTO videos (profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO videos (profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
 
 -- name: GetVideo :one

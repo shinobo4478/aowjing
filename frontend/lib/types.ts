@@ -212,6 +212,9 @@ export interface Video {
   /** How the camera behaves in its clips: "gentle" or "static". It decides the camera sentence the script helper
    *  writes for each shot (not a model field). */
   camera: string;
+  /** What the owner typed as the topic when the AI drafted the video ("" for a video made by hand); shown
+   *  read-only on the video page. */
+  topic: string;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }

@@ -193,6 +193,10 @@ CREATE TABLE IF NOT EXISTS videos (
     -- How the camera behaves in its clips: 'gentle' (a slow small push-in on most shots) or 'static'. It only
     -- changes what the script helper writes as each shot's camera sentence; chosen when the video is made.
     camera      text       NOT NULL DEFAULT 'gentle',
+    -- What the owner typed as the topic of the AI draft (the idea / plot it was written from), kept so the
+    -- video page can show it; it is read-only (changing it would not change the shots). '' for a video made
+    -- by hand or before this existed.
+    topic       text       NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );

@@ -605,6 +605,27 @@ export default function VideoEditor({
         in your editor afterwards.
       </Typography.Paragraph>
 
+      {video.topic !== "" && (
+        <div style={{ margin: "0 0 16px" }}>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            หัวข้อที่ให้ AI ร่าง · Topic (อ่านอย่างเดียว)
+          </Typography.Text>
+          <div
+            style={{
+              marginTop: 4,
+              padding: "8px 12px",
+              border: "1px solid var(--acmp-dashed, #d9d9d9)",
+              borderRadius: 8,
+              whiteSpace: "pre-wrap",
+              maxHeight: 160,
+              overflowY: "auto",
+            }}
+          >
+            {video.topic}
+          </div>
+        </div>
+      )}
+
       <div style={{ margin: "0 0 16px" }}>
         <Typography.Text>โมเดลวิดีโอของวิดีโอนี้ · Video model</Typography.Text>
         <div style={{ marginTop: 4 }}>

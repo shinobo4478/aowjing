@@ -31,6 +31,9 @@ type videoDTO struct {
 	// Camera is how the camera behaves in its clips ("gentle" or "static"): it decides the camera sentence the
 	// script helper writes for each shot.
 	Camera string `json:"camera"`
+	// Topic is what the owner typed when the AI drafted the video ("" for a video made by hand): shown
+	// on the video page, read-only.
+	Topic string `json:"topic"`
 	// ThumbImageID is the starting picture of shot 1 (GET /images/{id}), "" when it has none
 	// (or only a pasted link). Filled in the list only.
 	ThumbImageID string `json:"thumbImageId"`
@@ -106,6 +109,7 @@ func toVideoDTO(v sqlc.Video, shotCount, totalSeconds int) videoDTO {
 		VideoAudio:   v.VideoAudio,
 		Aspect:       v.Aspect,
 		Camera:       v.Camera,
+		Topic:        v.Topic,
 		ShotCount:    shotCount,
 		TotalSeconds: totalSeconds,
 		CreatedAt:    pgconv.TimeString(v.CreatedAt),
