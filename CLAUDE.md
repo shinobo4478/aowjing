@@ -899,6 +899,13 @@ model, instead of by the video's model. Thai lip-sync is NOT confirmed by any ve
   audio's real length); the card says so. The separate stored voice-over is NOT padded (a talking clip plays with its own sound). A file that is not
   such an MP3 is sent as it is (logged). **To judge with one real clip:** does frame 0 now match the start picture, and does the cut from shot 1 flow?
   If 0.4 s is not enough or too much, change the one constant. Trim the calm start in the editor if not wanted.
+- **Owner's verdict on the lead-in (2026-11-29): 0.4 s is just right.** Also found, measured on the owner's clips (`videoWidth × videoHeight`):
+  start picture 768×1344 (0.5714, that is 4:7, not 9:16 = 0.5625); **Kling 724×1268 (0.5710: follows the picture)**, OmniHuman 704×1248 (0.5641),
+  **Fabric 736×1312 (0.5610)**. So a Fabric take is about 1.8% narrower than a Kling one: next to it, in an editor whose canvas follows the first
+  clip, it shows thin black side bars (the owner noticed). It is NOT cropped: the person sits at the same place in frame as in the picture (the lip-sync
+  model re-scales the picture to its own pixel grid). In CapCut: set the canvas to 9:16 and fill each clip (the three are within 2%, under 1% is cut
+  from the sides). **Idea, not built (ask the owner):** make every generated picture exactly 9:16 (768×1344 → 756×1344, a 6 px crop each side with the
+  standard library, no resampling), then Kling clips are 9:16 too and all three models land within 0.3% of each other; existing pictures stay as they are.
 - **NOT verified (needs real money, the app asks first):** that the uploaded link then works for a real clip, that either model speaks Thai well
   (the whole point), whether OmniHuman's `prompt` steers gestures (fal's page only says "guide the video generation"), the real prices
   (resolution may change OmniHuman's), how different the two look from Kling next to each other in one film, and that a picture with
