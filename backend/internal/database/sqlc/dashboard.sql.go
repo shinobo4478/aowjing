@@ -409,7 +409,8 @@ func (q *Queries) DashUnpinnedProducts(ctx context.Context) ([]DashUnpinnedProdu
 
 const runningClips = `-- name: RunningClips :many
 SELECT g.id, g.seconds, g.created_at, g.image_id, g.image_url, p.id AS profile_id, p.name AS profile_name, g.video_model,
-       COALESCE(v.title, '')::text AS video_title, COALESCE(s.position, 0)::smallint AS shot_position
+       COALESCE(v.title, '')::text AS video_title, COALESCE(s.position, 0)::smallint AS shot_position,
+       v.id AS video_id, s.id AS shot_id
 FROM generations g
 JOIN profiles p ON p.id = g.profile_id
 LEFT JOIN video_shots s ON s.id = g.shot_id
@@ -430,6 +431,8 @@ type RunningClipsRow struct {
 	VideoModel   string             `json:"video_model"`
 	VideoTitle   string             `json:"video_title"`
 	ShotPosition int16              `json:"shot_position"`
+	VideoID      pgtype.UUID        `json:"video_id"`
+	ShotID       pgtype.UUID        `json:"shot_id"`
 }
 
 // Everything being made right now, for the menu bar: clips (with the video and

@@ -1,8 +1,12 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Card, Col, Row, Statistic, Tag, Typography } from "antd";
 import { formatDateTime, formatUsd } from "@/lib/format";
 import type { Dashboard as DashboardData } from "@/lib/types";
+import { RunningRow } from "./RunningBadge";
+import { useRunning } from "./useRunning";
 
 // Pieces shared by the home page (app/page.tsx) and the full dashboard
 // (app/Dashboard.tsx).
@@ -101,6 +105,26 @@ export function RowLink({ href, children }: { href: string; children: ReactNode 
   );
 }
 
+/** What is being made right now: the same rows as the menu bar's popover (picture, label, timer), each opening its video, shot or profile. */
+function RenderingCard() {
+  const items = useRunning();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (items.length === 0) return;
+    const iv = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, [items.length]);
+  return (
+    <Card size="small" title={`Rendering now (${items.length})`}>
+      {items.length === 0 ? (
+        <Typography.Text type="secondary">Nothing is rendering.</Typography.Text>
+      ) : (
+        items.map((item) => <RunningRow key={item.id} item={item} now={now} onNavigate={() => {}} />)
+      )}
+    </Card>
+  );
+}
+
 /** The clips being made right now and the latest failures, as two cards. */
 export function ActiveJobs({ active }: { active: DashboardData["active"] }) {
   const needsAttention = active.pending.length + active.failed.length;
@@ -115,20 +139,7 @@ export function ActiveJobs({ active }: { active: DashboardData["active"] }) {
     ) : (
       <Row gutter={[16, 16]}>
         <Col xs={24} md={12}>
-          <Card size="small" title={`Rendering now (${active.pending.length})`}>
-            {active.pending.length === 0 ? (
-              <Typography.Text type="secondary">No clip is rendering.</Typography.Text>
-            ) : (
-              active.pending.map((p) => (
-                <RowLink key={p.id} href={profileLink(p.profileId, "generations")}>
-                  <strong>{p.profileName}</strong>{" "}
-                  <Typography.Text type="secondary">
-                    · {p.seconds} s{p.fromShot ? " · video shot" : ""} · started {ago(p.createdAt)}
-                  </Typography.Text>
-                </RowLink>
-              ))
-            )}
-          </Card>
+          <RenderingCard />
         </Col>
         <Col xs={24} md={12}>
           <Card size="small" title={`Latest failures (${active.failed.length})`}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Popconfirm, Space, Spin, Typography } from "antd";
 import {
@@ -125,6 +126,15 @@ export default function VideoEditor({
       cancelled = true;
     };
   }, [videoId]);
+
+  // A link from the "rendering" list carries ?shot=<id>: scroll to that shot once the cards exist.
+  const wantedShot = useSearchParams().get("shot");
+  const scrolled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wantedShot || scrolled.current === wantedShot || !shots.some((s) => s.id === wantedShot)) return;
+    scrolled.current = wantedShot;
+    setTimeout(() => document.getElementById(`shot-${wantedShot}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+  }, [wantedShot, shots]);
 
   // The profile's narrator voice: its label and price (null: none chosen). Runs
   // again when the profile's voice is changed, so the change shows without a

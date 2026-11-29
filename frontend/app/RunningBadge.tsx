@@ -13,8 +13,12 @@ function elapsed(since: string, now: number): string {
   return m > 0 ? `${m} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`;
 }
 
-function Row({ item, now, onNavigate }: { item: RunningItem; now: number; onNavigate: () => void }) {
-  const tab = item.kind === "clip" ? "?tab=generations" : "";
+export function RunningRow({ item, now, onNavigate }: { item: RunningItem; now: number; onNavigate: () => void }) {
+  // A shot clip opens its video and scrolls to the shot; any other clip, the profile's Generations tab.
+  const href =
+    item.kind === "clip" && item.videoId && item.shotId
+      ? `/profiles/${item.profileId}?tab=videos&video=${item.videoId}&shot=${item.shotId}`
+      : `/profiles/${item.profileId}${item.kind === "clip" ? "?tab=generations" : ""}`;
   const thumb = item.imageId ? imageSrc(item.imageId) : item.imageUrl || "";
   const detail = [
     item.profileName,
@@ -24,7 +28,7 @@ function Row({ item, now, onNavigate }: { item: RunningItem; now: number; onNavi
     .join(" · ");
   return (
     <Link
-      href={`/profiles/${item.profileId}${tab}`}
+      href={href}
       onClick={onNavigate}
       style={{ display: "flex", gap: 12, alignItems: "center", padding: "8px 0", color: "inherit" }}
     >
@@ -85,7 +89,7 @@ export default function RunningBadge() {
   const content = (
     <div style={{ width: compact ? "100%" : 320 }}>
       {items.map((item) => (
-        <Row key={item.id} item={item} now={now} onNavigate={() => setOpen(false)} />
+        <RunningRow key={item.id} item={item} now={now} onNavigate={() => setOpen(false)} />
       ))}
       <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 6 }}>
         Clips usually take several minutes. This list updates by itself.
