@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -81,6 +82,20 @@ func (g *FalVideoGenerator) Generate(ctx context.Context, req Request) (Result, 
 		}
 		req.AudioURL = url
 	}
+	// ...and so does the picture when it came as a data URI: OmniHuman took one, but Fabric
+	// refuses an image_url longer than 2083 characters (422 url_too_long), and a picture as a
+	// data URI is far longer. Uploading it for both keeps the two models on the same footing.
+	if g.isLipsync() && strings.HasPrefix(req.ImageURL, "data:") {
+		contentType, data, ok := decodeDataURI(req.ImageURL)
+		if !ok {
+			return Result{}, errors.New("the starting picture could not be read; choose it again")
+		}
+		url, err := g.fal.upload(ctx, "start"+imageExt(contentType), contentType, data)
+		if err != nil {
+			return Result{}, fmt.Errorf("could not upload the starting picture to fal: %w", err)
+		}
+		req.ImageURL = url
+	}
 
 	model, input, err := g.plan(req)
 	if err != nil {
@@ -138,7 +153,8 @@ func (g *FalVideoGenerator) plan(req Request) (model string, input map[string]an
 // takes an optional text prompt that guides the video, sent when there is one; Fabric has
 // no prompt field. Read from fal's API pages, 2026-11-29. audio_url must be a LINK: fal
 // refused a base64 data URI there (422 file_download_error), so Generate uploads the audio to
-// fal's CDN first (falClient.upload). image_url as a data URI was accepted.
+// fal's CDN first (falClient.upload). The picture is uploaded too: OmniHuman took it as a data
+// URI but Fabric refused it (422 url_too_long, image_url at most 2083 characters).
 func (g *FalVideoGenerator) planLipsync(req Request) (string, map[string]any, error) {
 	if req.ImageURL == "" {
 		return "", nil, errors.New("a talking clip needs a picture of the person; give the shot a starting picture")
