@@ -788,7 +788,7 @@ repriced and relabelled clips already made, and one video could not mix models. 
   status pending), polled every 5 s while busy, 20 s idle, and at once after any POST to /generations, /videos or
   /keyframes; the credit balance refreshes when the list shrinks.
   Each clip row shows the picture it starts from (`imageId` or a pasted `imageUrl` on that reply; clips only). The pill is centred with `vertical-align: middle` (the header's space item is a 60 px line box, so an inline-flex button sat on the baseline, 5 px high).
-- **Compare takes (`TakesModal.tsx`):** every take is the same height (340 px); a failed or still-rendering one shows a stand-in of that size, and a failed one has a "ดู error" button that opens the reason in a popover instead of printing a whole fal error reply in the card.
+- **Compare takes (`TakesModal.tsx`):** every take is the same height (340 px); a failed or still-rendering one shows a black "video that did not load" player of that size (greyed control bar), a failed one with the overlay "ไม่สำเร็จ" and a "ดู error" button that opens the reason in a popover instead of printing a whole fal error reply in the card.
 - The sun/moon theme switch's chosen item is now a circle (antd rounds it less than the track by default).
 - **Status tag (`components/Tally.tsx`):** a glowing dot in a capsule tinted with the status colour (`--tally`); Rendering
   still pulses, Done and Failed are still. Stronger capsule/glow in light mode.
