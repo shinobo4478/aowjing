@@ -152,7 +152,11 @@ func Sum(clips []sqlc.SpendClipsSinceRow, frames []sqlc.SpendKeyframesSinceRow) 
 		case c.Status == "failed":
 			// nothing was made, and fal has shown no charge
 		default:
-			total += ClipUSD(studio.ModelFor(c.VideoModel), int(c.Seconds), c.VideoAudio)
+			if _, talking := studio.LipsyncFor(c.VideoModel); talking {
+				total += studio.ClipUSDFor(c.VideoModel, int(c.Seconds), false)
+			} else {
+				total += ClipUSD(studio.ModelFor(c.VideoModel), int(c.Seconds), c.VideoAudio)
+			}
 		}
 	}
 	for _, f := range frames {

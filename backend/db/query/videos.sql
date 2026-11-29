@@ -206,3 +206,13 @@ SET video_model = $2,
     updated_at = now()
 WHERE id = $1
 RETURNING *;
+
+-- Sets which lip-sync model makes this shot ('' = an ordinary clip). It changes what the
+-- clip will be, so the approval is cleared like any change to the plan.
+-- name: SetShotLipsync :one
+UPDATE video_shots
+SET lipsync_model = $2,
+    approved = CASE WHEN lipsync_model = $2 THEN approved ELSE false END,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;

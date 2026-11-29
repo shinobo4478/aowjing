@@ -1,0 +1,98 @@
+package videos
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
+	"github.com/shinobo4478/aowjing/backend/internal/spendcap"
+	"github.com/shinobo4478/aowjing/backend/internal/studio"
+)
+
+// clipPlan is what one attempt at a shot will be: the prompt, length, model and price, worked
+// out from the shot and its video before anything is saved or paid for.
+type clipPlan struct {
+	prompt  string
+	seconds int16
+	// model is a video model key, or a lip-sync model key for a talking shot.
+	model string
+	audio bool
+	// endImageID is the picture the clip ends on (never set for a talking clip).
+	endImageID pgtype.UUID
+	// usd is the list price of the attempt, for the confirmation and the spending limit.
+	usd float64
+}
+
+// planClip checks a shot has what its kind of clip needs and works out the attempt.
+//
+// An ordinary shot (lipsync_model "") is made by the video's model from its starting picture
+// and motion prompt, at the length set on the shot. A TALKING shot (a lip-sync model chosen)
+// sends its starting picture and its voice-over to that model; the clip is as long as the
+// voice-over (rounded up to a second), so the length on the shot is not used and the price
+// follows the audio. A text-only clip is never made: a shot always starts from a picture.
+func (h *Handler) planClip(ctx context.Context, v sqlc.Video, profile sqlc.Profile, shot sqlc.VideoShot) (clipPlan, *queueError) {
+	hasPicture := shot.ImageUrl != "" || shot.ImageID.Valid
+
+	if shot.LipsyncModel != "" {
+		lm, ok := studio.LipsyncFor(shot.LipsyncModel)
+		if !ok {
+			return clipPlan{}, &queueError{field: "lipsyncModel", msg: "This shot's talking model is not known any more; choose another."}
+		}
+		if !hasPicture {
+			return clipPlan{}, &queueError{field: "imageId", msg: "A talking shot needs a picture of the person: give the shot a starting picture first."}
+		}
+		audio, err := h.q.GetShotAudioForClip(ctx, shot.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return clipPlan{}, &queueError{field: "voice", msg: "A talking shot says its voice-over: make the shot's voice first."}
+		}
+		if err != nil {
+			return clipPlan{}, &queueError{code: http.StatusInternalServerError, msg: "Failed to read the shot's voice-over."}
+		}
+		seconds, ok := studio.LipsyncSeconds(int(audio.DurationMs))
+		if !ok {
+			return clipPlan{}, &queueError{field: "voice", msg: "The voice-over is " + strconv.Itoa(seconds) + " s; a talking shot takes up to " + strconv.Itoa(studio.LipsyncMaxSeconds) + " s. Shorten the narration and make the voice again."}
+		}
+		return clipPlan{
+			// The motion prompt goes as written, with no style wording: that wording is for
+			// the video models. It is optional here (OmniHuman's prompt is optional, Fabric has none).
+			prompt:  shot.Prompt,
+			seconds: int16(seconds),
+			model:   string(lm.Key),
+			usd:     studio.ClipUSDFor(string(lm.Key), seconds, false),
+		}, nil
+	}
+
+	if shot.Prompt == "" {
+		return clipPlan{}, &queueError{field: "prompt", msg: "Write the shot's prompt first."}
+	}
+	// A shot starts from a picture. That is the path whose length and price are
+	// known; a text-only clip has neither a length setting nor a checked price.
+	if !hasPicture {
+		return clipPlan{}, &queueError{field: "imageId", msg: "Give the shot a starting picture first: make one, reuse one or upload one."}
+	}
+	// The video model decides which lengths exist (Veo: 4, 6 or 8) and whether an
+	// end picture can be used. Checked here, before anything is paid for, so a
+	// shot kept from before the model was switched says what to change.
+	m := studio.ModelFor(v.VideoModel)
+	if !m.ValidSeconds(int(shot.Seconds)) {
+		return clipPlan{}, &queueError{field: "seconds", msg: m.Label + " makes shots of " + m.SecondsList() + " seconds; this shot is " + strconv.Itoa(int(shot.Seconds)) + " s. Change its length."}
+	}
+	if shot.EndImageID.Valid && !m.EndPicture {
+		return clipPlan{}, &queueError{field: "endImageId", msg: m.Label + " cannot use an end picture. Remove the shot's end picture, or switch the video's model."}
+	}
+	return clipPlan{
+		// The style's wording is added here, so the stored prompt is exactly what
+		// fal receives (as for a clip made from a template).
+		prompt:     studio.For(profile.VideoStyle).Compose(shot.Prompt, true),
+		seconds:    shot.Seconds,
+		model:      string(m.Key),
+		audio:      v.VideoAudio,
+		endImageID: shot.EndImageID,
+		usd:        spendcap.ClipUSD(m, int(shot.Seconds), v.VideoAudio),
+	}, nil
+}

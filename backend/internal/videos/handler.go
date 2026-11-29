@@ -11,7 +11,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -71,6 +70,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Get("/{id}/shots/{shotId}/voice/audio", h.voiceAudio)
 	r.Delete("/{id}/shots/{shotId}/voice", h.deleteVoice)
 	r.Put("/{id}/shots/{shotId}/approved", h.setApproved)
+	r.Put("/{id}/shots/{shotId}/lipsync", h.setLipsync)
 	r.Get("/{id}/shots/{shotId}/attempts", h.listAttempts)
 	r.Put("/{id}/shots/{shotId}/take", h.setTake)
 	r.Post("/{id}/generate", h.generateShots)
@@ -497,50 +497,38 @@ func (h *Handler) queueShot(ctx context.Context, v sqlc.Video, profile sqlc.Prof
 	if profile.Provider != "fal" {
 		return attemptDTO{}, &queueError{field: "shot", msg: "This profile does not make video; switch its generator to fal.ai video."}
 	}
-	if shot.Prompt == "" {
-		return attemptDTO{}, &queueError{field: "prompt", msg: "Write the shot's prompt first."}
-	}
-	// A shot starts from a picture. That is the path whose length and price are
-	// known; a text-only clip has neither a length setting nor a checked price.
-	if shot.ImageUrl == "" && !shot.ImageID.Valid {
-		return attemptDTO{}, &queueError{field: "imageId", msg: "Give the shot a starting picture first: make one, reuse one or upload one."}
-	}
-	// The video model decides which lengths exist (Veo: 4, 6 or 8) and whether an
-	// end picture can be used. Checked here, before anything is paid for, so a
-	// shot kept from before the model was switched says what to change.
-	if m := studio.ModelFor(v.VideoModel); !m.ValidSeconds(int(shot.Seconds)) {
-		return attemptDTO{}, &queueError{field: "seconds", msg: m.Label + " makes shots of " + m.SecondsList() + " seconds; this shot is " + strconv.Itoa(int(shot.Seconds)) + " s. Change its length."}
-	} else if shot.EndImageID.Valid && !m.EndPicture {
-		return attemptDTO{}, &queueError{field: "endImageId", msg: m.Label + " cannot use an end picture. Remove the shot's end picture, or switch the video's model."}
+	// What kind of clip this is (an ordinary one or a talking one), its length, price and
+	// prompt, with everything it needs checked before anything is paid for.
+	clip, qerr := h.planClip(ctx, v, profile, shot)
+	if qerr != nil {
+		return attemptDTO{}, qerr
 	}
 	if latest != nil && latest.Status == "pending" {
 		return attemptDTO{}, &queueError{code: http.StatusConflict, msg: "This shot is already being made."}
 	}
 	// The daily spending limit (Settings). In "generate all" the shots queued
 	// before this one already count (they are pending rows), so the total is held.
-	m := studio.ModelFor(v.VideoModel)
-	if over, err := spendcap.Check(ctx, h.q, spendcap.ClipUSD(m, int(shot.Seconds), v.VideoAudio), time.Now()); err != nil {
+	if over, err := spendcap.Check(ctx, h.q, clip.usd, time.Now()); err != nil {
 		log.Printf("spendcap: %v", err)
 	} else if over != nil {
 		return attemptDTO{}, &queueError{code: http.StatusPaymentRequired, msg: over.Error()}
 	}
 
 	row, err := h.q.CreateGeneration(ctx, sqlc.CreateGenerationParams{
-		ProfileID: v.ProfileID,
-		// The style's wording is added here, so the stored prompt is exactly what
-		// fal receives (as for a clip made from a template).
-		InputPrompt: studio.For(profile.VideoStyle).Compose(shot.Prompt, true),
+		ProfileID:   v.ProfileID,
+		InputPrompt: clip.prompt,
 		ImageUrl:    shot.ImageUrl,
 		ImageID:     shot.ImageID,
-		EndImageID:  shot.EndImageID,
+		EndImageID:  clip.endImageID,
 		Status:      "pending",
 		Provider:    profile.Provider,
-		Seconds:     shot.Seconds,
+		Seconds:     clip.seconds,
 		ShotID:      shot.ID,
-		// The model is the video's, copied onto the attempt: its price and label must not
-		// change if the video's (or the profile's) setting is changed later.
-		VideoModel: string(m.Key),
-		VideoAudio: v.VideoAudio,
+		// The model is the one this clip is made with (the video's, or the shot's talking
+		// model), copied onto the attempt: its price and label must not change if the
+		// video's (or the profile's) setting is changed later.
+		VideoModel: clip.model,
+		VideoAudio: clip.audio,
 	})
 	if err != nil {
 		return attemptDTO{}, &queueError{code: http.StatusInternalServerError, msg: "Failed to save the attempt."}
@@ -577,8 +565,8 @@ func (h *Handler) setApproved(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if body.Approved && (shot.Prompt == "" || (shot.ImageUrl == "" && !shot.ImageID.Valid)) {
-		writeFieldError(w, "approved", "Give the shot a prompt and a starting picture before approving it.")
+	if body.Approved && ((shot.Prompt == "" && shot.LipsyncModel == "") || (shot.ImageUrl == "" && !shot.ImageID.Valid)) {
+		writeFieldError(w, "approved", "Give the shot a prompt (a talking shot needs none) and a starting picture before approving it.")
 		return
 	}
 	updated, err := h.q.SetShotApproved(r.Context(), sqlc.SetShotApprovedParams{ID: shot.ID, Approved: body.Approved})

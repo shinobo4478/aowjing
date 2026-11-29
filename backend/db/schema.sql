@@ -231,6 +231,10 @@ CREATE TABLE IF NOT EXISTS video_shots (
     -- The owner looked at the storyboard and OKed this plan, so it may be made
     -- in bulk. Changing the prompt, length or picture clears it (UpdateShot).
     approved   boolean     NOT NULL DEFAULT false,
+    -- '' = an ordinary clip made by the video's model. A lip-sync model key (see
+    -- studio/lipsync.go) makes this a TALKING shot: its starting picture and its
+    -- voice-over go to that model and the clip is as long as the audio.
+    lipsync_model text     NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (video_id, position) DEFERRABLE INITIALLY DEFERRED

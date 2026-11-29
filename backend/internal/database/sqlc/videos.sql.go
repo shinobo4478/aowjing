@@ -50,7 +50,7 @@ VALUES (
     $2,
     $3
 )
-RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, created_at, updated_at, chosen_generation_id
+RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, lipsync_model, created_at, updated_at, chosen_generation_id
 `
 
 type CreateShotParams struct {
@@ -79,6 +79,7 @@ func (q *Queries) CreateShot(ctx context.Context, arg CreateShotParams) (VideoSh
 		&i.ImageID,
 		&i.EndImageID,
 		&i.Approved,
+		&i.LipsyncModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ChosenGenerationID,
@@ -101,7 +102,7 @@ VALUES (
     $8,
     $9
 )
-RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, created_at, updated_at, chosen_generation_id
+RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, lipsync_model, created_at, updated_at, chosen_generation_id
 `
 
 type CreateShotWithPlanParams struct {
@@ -147,6 +148,7 @@ func (q *Queries) CreateShotWithPlan(ctx context.Context, arg CreateShotWithPlan
 		&i.ImageID,
 		&i.EndImageID,
 		&i.Approved,
+		&i.LipsyncModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ChosenGenerationID,
@@ -220,7 +222,7 @@ func (q *Queries) DeleteVideo(ctx context.Context, id pgtype.UUID) (int64, error
 }
 
 const getShot = `-- name: GetShot :one
-SELECT id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, created_at, updated_at, chosen_generation_id FROM video_shots
+SELECT id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, lipsync_model, created_at, updated_at, chosen_generation_id FROM video_shots
 WHERE id = $1
 `
 
@@ -243,6 +245,7 @@ func (q *Queries) GetShot(ctx context.Context, id pgtype.UUID) (VideoShot, error
 		&i.ImageID,
 		&i.EndImageID,
 		&i.Approved,
+		&i.LipsyncModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ChosenGenerationID,
@@ -438,7 +441,7 @@ func (q *Queries) ListShotTakes(ctx context.Context, videoID pgtype.UUID) ([]Lis
 }
 
 const listShots = `-- name: ListShots :many
-SELECT id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, created_at, updated_at, chosen_generation_id FROM video_shots
+SELECT id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, lipsync_model, created_at, updated_at, chosen_generation_id FROM video_shots
 WHERE video_id = $1
 ORDER BY position
 `
@@ -468,6 +471,7 @@ func (q *Queries) ListShots(ctx context.Context, videoID pgtype.UUID) ([]VideoSh
 			&i.ImageID,
 			&i.EndImageID,
 			&i.Approved,
+			&i.LipsyncModel,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ChosenGenerationID,
@@ -575,7 +579,7 @@ UPDATE video_shots
 SET approved = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, created_at, updated_at, chosen_generation_id
+RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, lipsync_model, created_at, updated_at, chosen_generation_id
 `
 
 type SetShotApprovedParams struct {
@@ -602,6 +606,7 @@ func (q *Queries) SetShotApproved(ctx context.Context, arg SetShotApprovedParams
 		&i.ImageID,
 		&i.EndImageID,
 		&i.Approved,
+		&i.LipsyncModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ChosenGenerationID,
@@ -614,7 +619,7 @@ UPDATE video_shots
 SET chosen_generation_id = $2::uuid,
     updated_at = now()
 WHERE id = $1
-RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, created_at, updated_at, chosen_generation_id
+RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, lipsync_model, created_at, updated_at, chosen_generation_id
 `
 
 type SetShotChosenParams struct {
@@ -643,6 +648,50 @@ func (q *Queries) SetShotChosen(ctx context.Context, arg SetShotChosenParams) (V
 		&i.ImageID,
 		&i.EndImageID,
 		&i.Approved,
+		&i.LipsyncModel,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ChosenGenerationID,
+	)
+	return i, err
+}
+
+const setShotLipsync = `-- name: SetShotLipsync :one
+UPDATE video_shots
+SET lipsync_model = $2,
+    approved = CASE WHEN lipsync_model = $2 THEN approved ELSE false END,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, lipsync_model, created_at, updated_at, chosen_generation_id
+`
+
+type SetShotLipsyncParams struct {
+	ID           pgtype.UUID `json:"id"`
+	LipsyncModel string      `json:"lipsync_model"`
+}
+
+// Sets which lip-sync model makes this shot (” = an ordinary clip). It changes what the
+// clip will be, so the approval is cleared like any change to the plan.
+func (q *Queries) SetShotLipsync(ctx context.Context, arg SetShotLipsyncParams) (VideoShot, error) {
+	row := q.db.QueryRow(ctx, setShotLipsync, arg.ID, arg.LipsyncModel)
+	var i VideoShot
+	err := row.Scan(
+		&i.ID,
+		&i.VideoID,
+		&i.Position,
+		&i.Prompt,
+		&i.PicturePrompt,
+		&i.EndPicturePrompt,
+		&i.PromptTh,
+		&i.PicturePromptTh,
+		&i.EndPicturePromptTh,
+		&i.NarrationTh,
+		&i.Seconds,
+		&i.ImageUrl,
+		&i.ImageID,
+		&i.EndImageID,
+		&i.Approved,
+		&i.LipsyncModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ChosenGenerationID,
@@ -687,7 +736,7 @@ SET approved = CASE
     narration_th = $12::text,
     updated_at = now()
 WHERE id = $1
-RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, created_at, updated_at, chosen_generation_id
+RETURNING id, video_id, position, prompt, picture_prompt, end_picture_prompt, prompt_th, picture_prompt_th, end_picture_prompt_th, narration_th, seconds, image_url, image_id, end_image_id, approved, lipsync_model, created_at, updated_at, chosen_generation_id
 `
 
 type UpdateShotParams struct {
@@ -739,6 +788,7 @@ func (q *Queries) UpdateShot(ctx context.Context, arg UpdateShotParams) (VideoSh
 		&i.ImageID,
 		&i.EndImageID,
 		&i.Approved,
+		&i.LipsyncModel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ChosenGenerationID,

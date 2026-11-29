@@ -12,8 +12,14 @@ import (
 // inputs are shaped. It is plain data so this package does not depend on the
 // studio package that owns the model registry; the worker fills it from there.
 type FalVideoSpec struct {
-	// Wire is "kling" or "veo": the family whose input shape to use.
+	// Wire is "kling" or "veo" (video models), or "omnihuman" or "fabric" (lip-sync
+	// models, which make a person talk from a picture and an audio file): the family
+	// whose input shape to use.
 	Wire string
+	// Endpoint and Resolution are for the lip-sync wires: the one fal model id to call,
+	// and the resolution to ask for.
+	Endpoint   string
+	Resolution string
 	// TextModel makes a clip from a prompt alone ("" = a picture is required);
 	// ImageModel starts from a picture; FirstLastModel is a separate endpoint for
 	// a clip that also has an end picture ("" = the model takes it as a field on
@@ -94,10 +100,37 @@ func (g *FalVideoGenerator) Generate(ctx context.Context, req Request) (Result, 
 // family wants. It returns an error when the model has no endpoint for what was
 // asked (a text-only clip, or an end picture, on a model that cannot).
 func (g *FalVideoGenerator) plan(req Request) (model string, input map[string]any, err error) {
-	if g.spec.Wire == "veo" {
+	switch g.spec.Wire {
+	case "veo":
 		return g.planVeo(req)
+	case "omnihuman", "fabric":
+		return g.planLipsync(req)
 	}
 	return g.planKling(req)
+}
+
+// planLipsync: a talking clip. Both models take image_url + audio_url (a link or a data
+// URI) and resolution; the length is the audio's, so no duration is sent. OmniHuman also
+// takes an optional text prompt that guides the video, sent when there is one; Fabric has
+// no prompt field. Read from fal's API pages, 2026-11-29. That an audio DATA URI is accepted
+// is not stated for these two fields (fal's generic Files text says a file input may be a
+// URL or a Base64 data URI), so it is unverified until the first real clip.
+func (g *FalVideoGenerator) planLipsync(req Request) (string, map[string]any, error) {
+	if req.ImageURL == "" {
+		return "", nil, errors.New("a talking clip needs a picture of the person; give the shot a starting picture")
+	}
+	if req.AudioURL == "" {
+		return "", nil, errors.New("a talking clip needs the shot's voice-over; make the voice first")
+	}
+	input := map[string]any{
+		"image_url":  req.ImageURL,
+		"audio_url":  req.AudioURL,
+		"resolution": g.spec.Resolution,
+	}
+	if g.spec.Wire == "omnihuman" && req.Prompt != "" {
+		input["prompt"] = req.Prompt
+	}
+	return g.spec.Endpoint, input, nil
 }
 
 // planKling: with an image it uses the image-to-video model, whose image field

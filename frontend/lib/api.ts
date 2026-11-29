@@ -880,4 +880,13 @@ export function attachCastImage(profileId: string, castId: string, imageId: stri
     method: "POST",
     body: JSON.stringify({ imageId }),
   }).then((r) => r.imageId);
+
+/** Chooses how the shot's clip is made: "" = an ordinary clip by the video's model, or a
+ *  lip-sync model key = a talking shot (its picture + voice-over go to that model). Clears
+ *  the shot's OK. */
+export function setShotLipsync(videoId: string, shotId: string, lipsyncModel: string) {
+  return request<{ shot: Shot }>(`/videos/${videoId}/shots/${shotId}/lipsync`, {
+    method: "PUT",
+    body: JSON.stringify({ lipsyncModel }),
+  }).then((r) => r.shot);
 }

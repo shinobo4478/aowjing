@@ -48,6 +48,10 @@ func (rn *Runner) generatorFor(ctx context.Context, provider, videoModel string,
 // falSpec turns a video model key and a sound setting into the fal models
 // and input shape the generator uses.
 func falSpec(videoModel string, videoAudio bool) generate.FalVideoSpec {
+	// A talking clip names a lip-sync model: one endpoint, one resolution, no sound setting.
+	if lm, ok := studio.LipsyncFor(videoModel); ok {
+		return generate.FalVideoSpec{Wire: lm.Wire, Endpoint: lm.Endpoint, Resolution: lm.Resolution}
+	}
 	m := studio.ModelFor(videoModel)
 	return generate.FalVideoSpec{
 		Wire:           string(m.Wire),
@@ -109,7 +113,25 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 
 	finish := sqlc.FinishGenerationParams{ID: id, Provider: row.Provider, OutputKind: "text"}
 	req := generate.Request{Prompt: row.InputPrompt, ImageURL: imageURL, EndImageURL: endURL, Seconds: int(row.Seconds)}
-	res, genErr := gen.Generate(ctx, req)
+
+	// A talking clip also carries the shot's voice-over, read now (the row was queued with
+	// the shot's audio in place; if it is gone, say so rather than ask the model without it).
+	var res generate.Result
+	var genErr error
+	if _, talking := studio.LipsyncFor(row.VideoModel); talking {
+		audio, err := rn.q.GetShotAudioForClip(ctx, row.ShotID)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			genErr = errors.New("the shot's voice-over is gone; make the voice again, then generate")
+		case err != nil:
+			return err
+		default:
+			req.AudioURL = images.DataURI(audio.ContentType, audio.Data)
+			res, genErr = gen.Generate(ctx, req)
+		}
+	} else {
+		res, genErr = gen.Generate(ctx, req)
+	}
 	// Keep fal's request id even when the clip failed after it was submitted:
 	// the bill can still exist, and the id is how to find it.
 	finish.FalRequestID = res.RequestID

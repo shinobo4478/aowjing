@@ -41,6 +41,10 @@ type Request struct {
 	// Seconds is the clip length for an image-to-video clip (fal takes 3 to
 	// 15). 0 means the default, 5.
 	Seconds int
+	// AudioURL is the speech a talking (lip-sync) clip says, a public link or a data URI.
+	// Only lip-sync models use it, and they require it; the clip is as long as the audio, so
+	// Seconds is not sent to them.
+	AudioURL string
 }
 
 // Generator turns a request into a generation.
