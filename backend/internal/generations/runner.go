@@ -25,11 +25,11 @@ func NewRunner(q *sqlc.Queries, fakeFal bool) *Runner {
 	return &Runner{q: q, fakeFal: fakeFal}
 }
 
-// generatorFor maps a profile's provider key to a Generator. "fal" reads the
+// generatorFor maps a clip's provider key to a Generator. "fal" reads the
 // API key from the settings store each time (it may have just been set); which
-// fal models it calls, and whether the clip has sound, come from the profile's
-// video model and sound setting (see studio.VideoModel).
-func (rn *Runner) generatorFor(ctx context.Context, provider string, profile sqlc.Profile) (generate.Generator, error) {
+// fal models it calls, and whether the clip has sound, come from the video model
+// and sound setting the clip was asked for (see studio.VideoModel).
+func (rn *Runner) generatorFor(ctx context.Context, provider, videoModel string, videoAudio bool) (generate.Generator, error) {
 	if provider == "fal" {
 		if rn.fakeFal {
 			return generate.FakeFalGenerator{}, nil
@@ -40,15 +40,15 @@ func (rn *Runner) generatorFor(ctx context.Context, provider string, profile sql
 		} else if err != nil {
 			return nil, err
 		}
-		return generate.NewFalVideoGenerator(key, falSpec(profile)), nil
+		return generate.NewFalVideoGenerator(key, falSpec(videoModel, videoAudio)), nil
 	}
 	return generate.TextGenerator{}, nil
 }
 
-// falSpec turns a profile's video model and sound setting into the fal models
+// falSpec turns a video model key and a sound setting into the fal models
 // and input shape the generator uses.
-func falSpec(profile sqlc.Profile) generate.FalVideoSpec {
-	m := studio.ModelFor(profile.VideoModel)
+func falSpec(videoModel string, videoAudio bool) generate.FalVideoSpec {
+	m := studio.ModelFor(videoModel)
 	return generate.FalVideoSpec{
 		Wire:           string(m.Wire),
 		TextModel:      m.TextModel,
@@ -56,7 +56,7 @@ func falSpec(profile sqlc.Profile) generate.FalVideoSpec {
 		FirstLastModel: m.FirstLastModel,
 		EndPicture:     m.EndPicture,
 		DefaultSeconds: m.DefaultSeconds,
-		Audio:          profile.VideoAudio,
+		Audio:          videoAudio,
 	}
 }
 
@@ -87,11 +87,7 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 		return err
 	}
 
-	profile, err := rn.q.GetProfile(ctx, row.ProfileID)
-	if err != nil {
-		return err
-	}
-	gen, err := rn.generatorFor(ctx, row.Provider, profile)
+	gen, err := rn.generatorFor(ctx, row.Provider, row.VideoModel, row.VideoAudio)
 	if err != nil {
 		return err
 	}

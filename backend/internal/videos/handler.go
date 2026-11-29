@@ -56,6 +56,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Get("/{id}", h.get)
 	r.Patch("/{id}", h.rename)
 	r.Put("/{id}/scene", h.setScene)
+	r.Put("/{id}/model", h.setModel)
 	r.Delete("/{id}", h.delete)
 
 	r.Post("/{id}/shots", h.addShot)
@@ -101,6 +102,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	for i, row := range rows {
 		out[i] = toVideoDTO(sqlc.Video{
 			ID: row.ID, ProfileID: row.ProfileID, Title: row.Title,
+			VideoModel: row.VideoModel, VideoAudio: row.VideoAudio,
 			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		}, int(row.ShotCount), int(row.TotalSeconds))
 		if row.ThumbImageID.Valid {
@@ -115,6 +117,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ProfileID string `json:"profileId"`
 		Title     string `json:"title"`
+		// VideoModel and VideoAudio choose the model and the sound for this video; left
+		// out, they come from the profile (its default).
+		VideoModel string `json:"videoModel"`
+		VideoAudio *bool  `json:"videoAudio"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -143,12 +149,19 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	v, err := h.q.CreateVideo(r.Context(), sqlc.CreateVideoParams{ProfileID: profileID, Title: title})
+	modelKey, audio, err := studio.ResolveModel(body.VideoModel, body.VideoAudio, profile.VideoModel, profile.VideoAudio)
+	if err != nil {
+		writeFieldError(w, "videoModel", "Unknown video model.")
+		return
+	}
+	v, err := h.q.CreateVideo(r.Context(), sqlc.CreateVideoParams{
+		ProfileID: profileID, Title: title, VideoModel: string(modelKey), VideoAudio: audio,
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to create the video.")
 		return
 	}
-	firstSeconds := studio.ModelFor(profile.VideoModel).DefaultSeconds
+	firstSeconds := studio.ModelFor(v.VideoModel).DefaultSeconds
 	if _, err := h.q.CreateShot(r.Context(), sqlc.CreateShotParams{
 		VideoID: v.ID, Seconds: int16(firstSeconds),
 	}); err != nil {
@@ -259,10 +272,8 @@ func (h *Handler) addShot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Seconds == 0 {
-		// No length given: the model's own default (Veo's is not 5).
-		if p, err := h.q.GetProfile(r.Context(), v.ProfileID); err == nil {
-			in.Seconds = studio.ModelFor(p.VideoModel).DefaultSeconds
-		}
+		// No length given: the video's model's own default (Veo's is not 5).
+		in.Seconds = studio.ModelFor(v.VideoModel).DefaultSeconds
 	}
 	if errs := in.normalizeAndValidate(); len(errs) > 0 {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"errors": errs})
@@ -497,18 +508,18 @@ func (h *Handler) queueShot(ctx context.Context, v sqlc.Video, profile sqlc.Prof
 	// The video model decides which lengths exist (Veo: 4, 6 or 8) and whether an
 	// end picture can be used. Checked here, before anything is paid for, so a
 	// shot kept from before the model was switched says what to change.
-	if m := studio.ModelFor(profile.VideoModel); !m.ValidSeconds(int(shot.Seconds)) {
+	if m := studio.ModelFor(v.VideoModel); !m.ValidSeconds(int(shot.Seconds)) {
 		return attemptDTO{}, &queueError{field: "seconds", msg: m.Label + " makes shots of " + m.SecondsList() + " seconds; this shot is " + strconv.Itoa(int(shot.Seconds)) + " s. Change its length."}
 	} else if shot.EndImageID.Valid && !m.EndPicture {
-		return attemptDTO{}, &queueError{field: "endImageId", msg: m.Label + " cannot use an end picture. Remove the shot's end picture, or switch the profile's video model."}
+		return attemptDTO{}, &queueError{field: "endImageId", msg: m.Label + " cannot use an end picture. Remove the shot's end picture, or switch the video's model."}
 	}
 	if latest != nil && latest.Status == "pending" {
 		return attemptDTO{}, &queueError{code: http.StatusConflict, msg: "This shot is already being made."}
 	}
 	// The daily spending limit (Settings). In "generate all" the shots queued
 	// before this one already count (they are pending rows), so the total is held.
-	m := studio.ModelFor(profile.VideoModel)
-	if over, err := spendcap.Check(ctx, h.q, spendcap.ClipUSD(m, int(shot.Seconds), profile.VideoAudio), time.Now()); err != nil {
+	m := studio.ModelFor(v.VideoModel)
+	if over, err := spendcap.Check(ctx, h.q, spendcap.ClipUSD(m, int(shot.Seconds), v.VideoAudio), time.Now()); err != nil {
 		log.Printf("spendcap: %v", err)
 	} else if over != nil {
 		return attemptDTO{}, &queueError{code: http.StatusPaymentRequired, msg: over.Error()}
@@ -526,6 +537,10 @@ func (h *Handler) queueShot(ctx context.Context, v sqlc.Video, profile sqlc.Prof
 		Provider:    profile.Provider,
 		Seconds:     shot.Seconds,
 		ShotID:      shot.ID,
+		// The model is the video's, copied onto the attempt: its price and label must not
+		// change if the video's (or the profile's) setting is changed later.
+		VideoModel: string(m.Key),
+		VideoAudio: v.VideoAudio,
 	})
 	if err != nil {
 		return attemptDTO{}, &queueError{code: http.StatusInternalServerError, msg: "Failed to save the attempt."}
@@ -946,6 +961,10 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		// product a product video is about (required for that mode).
 		Mode      string `json:"mode"`
 		ProductID string `json:"productId"`
+		// VideoModel and VideoAudio choose the model and the sound for the new video;
+		// left out, they come from the profile (its default).
+		VideoModel string `json:"videoModel"`
+		VideoAudio *bool  `json:"videoAudio"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -968,7 +987,12 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "profileId", "Videos are for fal.ai video profiles; this profile uses "+profile.Provider+".")
 		return
 	}
-	model := studio.ModelFor(profile.VideoModel)
+	modelKey, audio, err := studio.ResolveModel(body.VideoModel, body.VideoAudio, profile.VideoModel, profile.VideoAudio)
+	if err != nil {
+		writeFieldError(w, "videoModel", "Unknown video model.")
+		return
+	}
+	model := studio.ModelFor(string(modelKey))
 	if !scriptwriter.ValidMode(body.Mode) {
 		writeFieldError(w, "mode", "Choose general, product, film or explainer.")
 		return
@@ -1032,7 +1056,10 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 	}
 	title = truncateRunes(title, maxTitleRunes)
 
-	v, err := h.q.CreateVideo(r.Context(), sqlc.CreateVideoParams{ProfileID: profileID, Title: title, Scene: d.Scene, SceneTh: d.SceneTh})
+	v, err := h.q.CreateVideo(r.Context(), sqlc.CreateVideoParams{
+		ProfileID: profileID, Title: title, Scene: d.Scene, SceneTh: d.SceneTh,
+		VideoModel: string(modelKey), VideoAudio: audio,
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "The draft was written but the video was not saved.")
 		return

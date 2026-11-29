@@ -1,6 +1,6 @@
 -- name: CreateVideo :one
-INSERT INTO videos (profile_id, title, scene, scene_th)
-VALUES ($1, $2, $3, $4)
+INSERT INTO videos (profile_id, title, scene, scene_th, video_model, video_audio)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: GetVideo :one
@@ -8,7 +8,7 @@ SELECT * FROM videos
 WHERE id = $1;
 
 -- name: ListVideosByProfile :many
-SELECT v.id, v.profile_id, v.title, v.created_at, v.updated_at,
+SELECT v.id, v.profile_id, v.title, v.created_at, v.updated_at, v.video_model, v.video_audio,
        COUNT(s.id)::int AS shot_count,
        COALESCE(SUM(s.seconds), 0)::int AS total_seconds,
        (SELECT s1.image_id FROM video_shots s1 WHERE s1.video_id = v.id AND s1.position = 1) AS thumb_image_id
@@ -198,3 +198,11 @@ SELECT DISTINCT ON (g.shot_id)
 FROM generations g
 WHERE g.shot_id IN (SELECT id FROM video_shots WHERE video_id = $1)
 ORDER BY g.shot_id, g.created_at DESC;
+
+-- name: UpdateVideoModel :one
+UPDATE videos
+SET video_model = $2,
+    video_audio = $3,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;

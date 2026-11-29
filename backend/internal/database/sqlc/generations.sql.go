@@ -14,9 +14,9 @@ import (
 const createGeneration = `-- name: CreateGeneration :one
 INSERT INTO generations (
     profile_id, prompt_template_id, input_prompt, image_url, image_id, output, status, error, provider, model,
-    seconds, shot_id, end_image_id
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, profile_id, prompt_template_id, input_prompt, image_url, image_id, end_image_id, seconds, shot_id, output, output_kind, status, error, provider, model, fal_request_id, cost_usd, created_at
+    seconds, shot_id, end_image_id, video_model, video_audio
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+RETURNING id, profile_id, prompt_template_id, input_prompt, image_url, image_id, end_image_id, seconds, shot_id, output, output_kind, status, error, provider, model, video_model, video_audio, fal_request_id, cost_usd, created_at
 `
 
 type CreateGenerationParams struct {
@@ -33,6 +33,8 @@ type CreateGenerationParams struct {
 	Seconds          int16       `json:"seconds"`
 	ShotID           pgtype.UUID `json:"shot_id"`
 	EndImageID       pgtype.UUID `json:"end_image_id"`
+	VideoModel       string      `json:"video_model"`
+	VideoAudio       bool        `json:"video_audio"`
 }
 
 func (q *Queries) CreateGeneration(ctx context.Context, arg CreateGenerationParams) (Generation, error) {
@@ -50,6 +52,8 @@ func (q *Queries) CreateGeneration(ctx context.Context, arg CreateGenerationPara
 		arg.Seconds,
 		arg.ShotID,
 		arg.EndImageID,
+		arg.VideoModel,
+		arg.VideoAudio,
 	)
 	var i Generation
 	err := row.Scan(
@@ -68,6 +72,8 @@ func (q *Queries) CreateGeneration(ctx context.Context, arg CreateGenerationPara
 		&i.Error,
 		&i.Provider,
 		&i.Model,
+		&i.VideoModel,
+		&i.VideoAudio,
 		&i.FalRequestID,
 		&i.CostUsd,
 		&i.CreatedAt,
@@ -126,7 +132,7 @@ func (q *Queries) FinishGeneration(ctx context.Context, arg FinishGenerationPara
 }
 
 const getGeneration = `-- name: GetGeneration :one
-SELECT g.id, g.profile_id, g.prompt_template_id, g.input_prompt, g.image_url, g.image_id, g.end_image_id, g.seconds, g.shot_id, g.output, g.output_kind, g.status, g.error, g.provider, g.model, g.fal_request_id, g.cost_usd, g.created_at, pt.name AS template_name
+SELECT g.id, g.profile_id, g.prompt_template_id, g.input_prompt, g.image_url, g.image_id, g.end_image_id, g.seconds, g.shot_id, g.output, g.output_kind, g.status, g.error, g.provider, g.model, g.video_model, g.video_audio, g.fal_request_id, g.cost_usd, g.created_at, pt.name AS template_name
 FROM generations g
 LEFT JOIN prompt_templates pt ON pt.id = g.prompt_template_id
 WHERE g.id = $1
@@ -148,6 +154,8 @@ type GetGenerationRow struct {
 	Error            string             `json:"error"`
 	Provider         string             `json:"provider"`
 	Model            string             `json:"model"`
+	VideoModel       string             `json:"video_model"`
+	VideoAudio       bool               `json:"video_audio"`
 	FalRequestID     string             `json:"fal_request_id"`
 	CostUsd          *float64           `json:"cost_usd"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
@@ -173,6 +181,8 @@ func (q *Queries) GetGeneration(ctx context.Context, id pgtype.UUID) (GetGenerat
 		&i.Error,
 		&i.Provider,
 		&i.Model,
+		&i.VideoModel,
+		&i.VideoAudio,
 		&i.FalRequestID,
 		&i.CostUsd,
 		&i.CreatedAt,
@@ -182,7 +192,7 @@ func (q *Queries) GetGeneration(ctx context.Context, id pgtype.UUID) (GetGenerat
 }
 
 const listGenerationsByProfile = `-- name: ListGenerationsByProfile :many
-SELECT g.id, g.profile_id, g.prompt_template_id, g.input_prompt, g.image_url, g.image_id, g.end_image_id, g.seconds, g.shot_id, g.output, g.output_kind, g.status, g.error, g.provider, g.model, g.fal_request_id, g.cost_usd, g.created_at, pt.name AS template_name
+SELECT g.id, g.profile_id, g.prompt_template_id, g.input_prompt, g.image_url, g.image_id, g.end_image_id, g.seconds, g.shot_id, g.output, g.output_kind, g.status, g.error, g.provider, g.model, g.video_model, g.video_audio, g.fal_request_id, g.cost_usd, g.created_at, pt.name AS template_name
 FROM generations g
 LEFT JOIN prompt_templates pt ON pt.id = g.prompt_template_id
 WHERE g.profile_id = $1
@@ -205,6 +215,8 @@ type ListGenerationsByProfileRow struct {
 	Error            string             `json:"error"`
 	Provider         string             `json:"provider"`
 	Model            string             `json:"model"`
+	VideoModel       string             `json:"video_model"`
+	VideoAudio       bool               `json:"video_audio"`
 	FalRequestID     string             `json:"fal_request_id"`
 	CostUsd          *float64           `json:"cost_usd"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
@@ -236,6 +248,8 @@ func (q *Queries) ListGenerationsByProfile(ctx context.Context, profileID pgtype
 			&i.Error,
 			&i.Provider,
 			&i.Model,
+			&i.VideoModel,
+			&i.VideoAudio,
 			&i.FalRequestID,
 			&i.CostUsd,
 			&i.CreatedAt,

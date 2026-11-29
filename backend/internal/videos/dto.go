@@ -17,6 +17,11 @@ type videoDTO struct {
 	// picture prompt of each shot when its picture is made. "" on older videos.
 	Scene   string `json:"scene"`
 	SceneTh string `json:"sceneTh"`
+	// VideoModel (a studio.ModelKey) and VideoAudio: the model this video's clips are made
+	// with and whether they have sound. Chosen when the video is made; the profile's own
+	// setting is only the default offered then.
+	VideoModel string `json:"videoModel"`
+	VideoAudio bool   `json:"videoAudio"`
 	// ThumbImageID is the starting picture of shot 1 (GET /images/{id}), "" when it has none
 	// (or only a pasted link). Filled in the list only.
 	ThumbImageID string `json:"thumbImageId"`
@@ -77,6 +82,8 @@ func toVideoDTO(v sqlc.Video, shotCount, totalSeconds int) videoDTO {
 		Title:        v.Title,
 		Scene:        v.Scene,
 		SceneTh:      v.SceneTh,
+		VideoModel:   v.VideoModel,
+		VideoAudio:   v.VideoAudio,
 		ShotCount:    shotCount,
 		TotalSeconds: totalSeconds,
 		CreatedAt:    pgconv.TimeString(v.CreatedAt),

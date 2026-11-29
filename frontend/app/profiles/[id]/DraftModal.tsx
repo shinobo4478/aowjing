@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Select, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
+import VideoModelField from "@/components/VideoModelField";
 import { ApiError, draftVideo, getStudioPricing, listCast, listPickableProducts } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
 import { CAST_ROLES, pricingFor, type CastMember, type PickableProduct, type StudioPricing, type Video } from "@/lib/types";
@@ -46,12 +47,15 @@ export default function DraftModal({
   open,
   profileId,
   videoModel,
+  videoAudio,
   onClose,
   onDrafted,
 }: {
   open: boolean;
   profileId: string;
+  /** The profile's default model and sound: what the video's own choice starts at. */
   videoModel: string;
+  videoAudio: boolean;
   onClose: () => void;
   onDrafted: (video: Video) => void;
 }) {
@@ -65,21 +69,26 @@ export default function DraftModal({
       destroyOnHidden
       {...mobileModal}
     >
-      {open && <DraftForm profileId={profileId} videoModel={videoModel} onDrafted={onDrafted} />}
+      {open && <DraftForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} onDrafted={onDrafted} />}
     </Modal>
   );
 }
 
 function DraftForm({
   profileId,
-  videoModel,
+  defaultModel,
+  defaultAudio,
   onDrafted,
 }: {
   profileId: string;
-  videoModel: string;
+  defaultModel: string;
+  defaultAudio: boolean;
   onDrafted: (video: Video) => void;
 }) {
   const { message, modal } = App.useApp();
+  // This video's own model and sound; they start at the profile's defaults.
+  const [videoModel, setVideoModel] = useState(defaultModel);
+  const [videoAudio, setVideoAudio] = useState(defaultAudio);
   const [topic, setTopic] = useState("");
   // Optional material the draft must be based on (a checked article, notes).
   const [source, setSource] = useState("");
@@ -107,6 +116,16 @@ function DraftForm({
       });
   }, []);
   const secondsOptions = pricingFor(pricing, videoModel)?.seconds ?? Array.from({ length: 13 }, (_, i) => i + 3);
+
+  // Another model may not take the chosen length (Veo: 4, 6 or 8): move to the nearest it does.
+  function changeModel(model: string, audio: boolean) {
+    setVideoModel(model);
+    setVideoAudio(audio);
+    const options = pricingFor(pricing, model)?.seconds;
+    if (options && options.length > 0 && !options.includes(seconds)) {
+      setSeconds(options.reduce((best, s) => (Math.abs(s - seconds) < Math.abs(best - seconds) ? s : best), options[0]));
+    }
+  }
 
   // The profile's cast (the AI is told who exists) and the products that have
   // pictures (a product video is about one of them).
@@ -187,6 +206,8 @@ function DraftForm({
         title: title.trim() || undefined,
         mode,
         productId: mode === "product" ? productId : undefined,
+        videoModel,
+        videoAudio,
       });
       refreshCredits();
       message.success(`Drafted with ${r.model}. It cost ${formatUsd(r.costUsd)}.`);
@@ -318,7 +339,19 @@ function DraftForm({
         )}
       </div>
 
-      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 28 }}>
+      <div style={{ marginTop: 28 }}>
+        <Typography.Text>โมเดลวิดีโอ · Video model</Typography.Text>
+        <div style={{ marginTop: 4 }}>
+          <VideoModelField model={videoModel} audio={videoAudio} onChange={changeModel} pricing={pricing} />
+        </div>
+        {errors.videoModel && (
+          <Typography.Text type="danger" style={{ display: "block", marginTop: 4 }}>
+            {errors.videoModel}
+          </Typography.Text>
+        )}
+      </div>
+
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 20 }}>
         <div>
           <Typography.Text>Shots</Typography.Text>
           <div>

@@ -13,9 +13,8 @@ import (
 
 const spendClipsSince = `-- name: SpendClipsSince :many
 
-SELECT g.cost_usd, g.seconds, g.status, p.video_model, p.video_audio
+SELECT g.cost_usd, g.seconds, g.status, g.video_model, g.video_audio
 FROM generations g
-JOIN profiles p ON p.id = g.profile_id
 WHERE g.provider = 'fal' AND g.created_at >= $1::timestamptz
 `
 
@@ -28,7 +27,7 @@ type SpendClipsSinceRow struct {
 }
 
 // What the daily spending limit counts (internal/spendcap). Everything fal was
-// asked to make since `since`, with what the profile's model costs, so a clip
+// asked to make since `since`, with the model each clip was asked for, so a clip
 // whose bill has not arrived yet can be counted at its estimate instead of $0.
 func (q *Queries) SpendClipsSince(ctx context.Context, since pgtype.Timestamptz) ([]SpendClipsSinceRow, error) {
 	rows, err := q.db.Query(ctx, spendClipsSince, since)

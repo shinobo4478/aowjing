@@ -667,7 +667,7 @@ LLM route, told to act as a strict reviewer under the studio's rules, and lists 
 
 ## Video models (built 2026-11-27)
 
-A Profile now picks its **video model** (`profiles.video_model`: `kling-v3` default, `veo-3.1`, `veo-3.1-fast`) and
+A Profile now picks its **video model** (since 2026-11-29 only the DEFAULT for its videos: see "The video model belongs to the video") (`profiles.video_model`: `kling-v3` default, `veo-3.1`, `veo-3.1-fast`) and
 whether clips have **sound** (`profiles.video_audio`, off by default; a switch on the profile form). Registry:
 `internal/studio/models.go` (fal ids, allowed lengths, default length, price per second, whether text-only clips and an
 end picture are possible). `internal/generate/fal.go` builds the input per model family: Kling as before; **Veo**
@@ -716,6 +716,32 @@ draft may take facts, numbers and claims ONLY from it (`scriptwriter.userSourceB
 copied into picture/motion prompts as writing. No source = asked exactly as before. No schema change; the source is not stored
 (it is part of one draft request). **Unverified on a real model:** that it really stays inside the material (check the narration
 against the source by eye) and what a long source adds to the cost (input tokens only).
+
+## The video model belongs to the video, not the profile (built 2026-11-29)
+
+Before, every clip read its model from the PROFILE at the moment it was made, priced or labelled, so changing a profile's model
+repriced and relabelled clips already made, and one video could not mix models. Now:
+- **Profile = a default.** `profiles.video_model` / `video_audio` are only what a new video starts with (the profile form and slate say
+  "Default"); clips made from a prompt template (no video) also take the profile's and keep it.
+- **Video = chosen when it is made.** `videos.video_model` / `video_audio`; `POST /videos` and `POST /videos/draft` take `videoModel`
+  and `videoAudio` (left out = the profile's; an unknown key is a 422 `videoModel`, never quietly another model, `studio.ResolveModel`).
+  `PUT /videos/{id}/model {videoModel, videoAudio}` changes it later (a field left out stays as it is). The New video box, the Draft
+  box and the video's own page show a `VideoModelField` (model + sound + price per second). The Draft box moves the shot length to the
+  nearest one the chosen model takes (Veo: 4, 6 or 8).
+- **Attempt = keeps what it was asked for.** `generations.video_model` / `video_audio` are copied from the video (or profile) when the
+  clip is queued; the worker (`runner.go`), the daily limit (`spend.sql`), the rendering pill (`dashboard.sql`) read these, never the
+  profile. Shots made after a change use the new model; a shot whose length the new model does not take says what to change before
+  anything is paid (existing check in `queueShot`).
+- Existing DBs need: `ALTER TABLE videos ADD COLUMN video_model text NOT NULL DEFAULT 'kling-v3', ADD COLUMN video_audio boolean NOT NULL
+  DEFAULT false; ALTER TABLE generations ADD COLUMN video_model text NOT NULL DEFAULT 'kling-v3', ADD COLUMN video_audio boolean NOT NULL
+  DEFAULT false;` then fill them from the profile: `UPDATE videos v SET video_model = p.video_model, video_audio = p.video_audio FROM
+  profiles p WHERE p.id = v.profile_id;` and the same for `generations g`. Restart api AND worker (`GetGeneration` reads `g.*`).
+- **Verified** against Postgres with the fake generator (nothing spent): default from the profile, an explicit model (Veo + sound) on a
+  video whose profile is Kling, the attempt stored as Veo + sound while the profile stays Kling, `PUT /model`, the dashboard and spend
+  queries, an unknown model refused; the New video box on screen with the price line. Unit test for `ResolveModel`.
+  **Not tried:** the Draft box and the video page's selector on screen, a real clip on a non-default model.
+- **Why now:** lip-sync clips (a talking person from a picture + the Thai voice-over; OmniHuman 1.5 takes a `prompt`, $0.16/s on fal's page,
+  audio under 30 s at 1080p) will be a different kind of model, chosen per video and later per shot. Not built yet: see the next PR.
 
 ## Price check, daily limit and the rendering indicator (built 2026-11-27)
 
