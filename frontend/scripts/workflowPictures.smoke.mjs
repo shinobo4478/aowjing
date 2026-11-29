@@ -153,9 +153,24 @@ console.log("all cases passed");
   ];
   const ids = ["style", "bear", "germ", "brush"];
   check("a shot that never names the germ leaves it out", castForShot(ids, members, "หมีตัวกลมๆ ใส่ชุดนอนยืนหน้าอ่างล้างหน้า", "A round bear in star pyjamas at the sink."), ["style", "bear"]);
-  check("the Thai name with its title dropped still counts", castForShot(ids, members, "เชื้อโรคโผล่ขึ้นมาจากอ่างล้างหน้า", ""), ["style", "bear", "germ"]);
+  check("the Thai name with its title dropped still counts", castForShot(ids, members, "เชื้อโรคโผล่ขึ้นมาจากอ่างล้างหน้า", ""), ["style", "germ"]);
   check("a named prop comes along", castForShot(ids, members, "หมีหยิบแปรงสีฟัน", ""), ["style", "bear", "brush"]);
-  check("a part of the name in brackets counts", castForShot(ids, members, "ตัวสีเขียวยืนบนขอบอ่าง", ""), ["style", "bear", "germ"]);
+  check("a part of the name in brackets counts", castForShot(ids, members, "ตัวสีเขียวยืนบนขอบอ่าง", ""), ["style", "germ"]);
   check("an unknown id is dropped", castForShot(["ghost", "bear"], members, ""), ["bear"]);
   check("name variants", nameVariants("น้องเชื้อโรค (สีเขียว)").includes("เชื้อโรค"), true);
+}
+
+// A shot of the co-star alone does not get the lead's face; an unnamed protagonist still does.
+{
+  const members = [
+    { id: "style", role: "style", name: "Style" },
+    { id: "bear", role: "hero", name: "น้องหมี" },
+    { id: "germ", role: "costar", name: "น้องเชื้อโรค" },
+  ];
+  const ids = ["style", "bear", "germ"];
+  check("co-star alone: no lead", castForShot(ids, members, "เชื้อโรคตัวเขียวนั่งบนขอบอ่าง", "A small green germ sits on the sink edge."), ["style", "germ"]);
+  check("lead and co-star together", castForShot(ids, members, "หมีมองเชื้อโรค", ""), ["style", "bear", "germ"]);
+  check("the lead named by its role word", castForShot(ids, members, "", "The lead character brushes slowly."), ["style", "bear"]);
+  check("the lead named by its role word beside the co-star", castForShot(ids, members, "เชื้อโรคมองขึ้น", "The germ looks up at the lead character."), ["style", "bear", "germ"]);
+  check("nobody named: the lead stays", castForShot(ids, members, "ห้องน้ำตอนกลางคืน", "A bathroom at night."), ["style", "bear"]);
 }

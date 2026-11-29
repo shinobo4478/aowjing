@@ -203,17 +203,28 @@ export interface ShotCastMember {
 }
 
 /**
- * Of the members chosen for the film, the ones that go into ONE shot's picture: the style reference
- * and the lead always, any other (a co-star, a prop) only when the shot's own picture prompt names
- * it. Sending a member the shot does not mention makes the model draw it anyway (a germ that only
- * appears in shot 3 turned up in shot 1). Whoever the owner wants in a picture the prompt does not
- * name can be ticked in that shot's own picture dialog.
+ * Of the members chosen for the film, the ones that go into ONE shot's picture. The style reference
+ * always goes. A co-star or a prop goes only when the shot's own picture prompt names it: sending a
+ * member the shot does not mention makes the model draw it anyway (a germ that only appears in shot
+ * 3 turned up in shot 1). The lead goes when the prompt names it ("the lead character" in English,
+ * or its name) AND ALSO when the prompt names no one else (an unnamed protagonist is still the lead);
+ * it stays out when the shot names only other members, because a shot of the co-star alone must
+ * not get the lead's face drawn in. Whoever the owner wants in a picture the prompt does not name
+ * can be ticked in that shot's own picture dialog.
  */
 export function castForShot(ids: string[], members: ShotCastMember[], ...prompts: string[]): string[] {
   const byId = new Map(members.map((m) => [m.id, m]));
+  const text = prompts.join("\n");
+  // The members other than the lead that this shot names.
+  const present = ids.filter((id) => {
+    const m = byId.get(id);
+    return m !== undefined && m.role !== "style" && m.role !== "hero" && isNamedIn(m.name, text);
+  });
   return ids.filter((id) => {
     const m = byId.get(id);
     if (!m) return false;
-    return m.role === "style" || m.role === "hero" || isNamedIn(m.name, ...prompts);
+    if (m.role === "style") return true;
+    if (m.role === "hero") return /\blead character\b/i.test(text) || isNamedIn(m.name, text) || present.length === 0;
+    return present.includes(id);
   });
 }
