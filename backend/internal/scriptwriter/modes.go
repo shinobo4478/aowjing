@@ -191,6 +191,9 @@ func systemFor(b Brief) string {
 	if len(storyCast(b.Cast)) > 0 {
 		s += "\n" + castRules
 	}
+	if b.MultiPrompt && b.Mode != ModeExplainer {
+		s += "\n" + multiPromptRules
+	}
 	return s
 }
 
@@ -206,3 +209,13 @@ func storyCast(cast []CastNote) []CastNote {
 	}
 	return out
 }
+
+// multiPromptRules is added when the video's model can cut between beats inside one clip (Kling 4.0
+// multi_prompt). It changes ONE rule of the standing prompt (a new view normally ends the shot): now
+// a shot may carry the cut itself, which saves a picture and a shot to fix by hand.
+const multiPromptRules = `
+BEATS (this video's model can cut between views INSIDE one clip): a shot may be told as "beats" instead of one "motionPrompt". This REPLACES the rule above that a new view must be the next shot, but only for a shot told as beats: there the new view is a later beat.
+- Use beats ONLY when the story cuts to another view of the same moment (the other side, a character's point of view, a close-up of a detail) that is not in the starting picture. Most shots stay ordinary: one "motionPrompt" and no "beats".
+- A shot with beats has "beats": [{"motionPrompt": string, "motionPromptTh": string, "seconds": number}, ...], two to four of them, and NO "motionPrompt" and an empty "endPicturePrompt" on that shot. Each beat is 3 to 15 seconds; the shot is their sum (at most 30). Beat 1 starts from the starting picture and says what moves, ending on a clear pose. A later beat that changes the view starts with "Cut to" and names the new camera position and what it shows (for example "Cut to a low camera inside the sink looking straight up: the bear's face leans down over the rim, wide-eyed, close to the camera."). Name people and things with plain nouns, as in any motion prompt.
+- Keep the "picturePrompt" of such a shot to the FIRST view only. The length asked for per shot does not apply to a shot with beats: give each beat the seconds it needs (about 2.5 seconds per action), and keep the whole video near the length the brief implies.
+`

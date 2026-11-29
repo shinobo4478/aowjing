@@ -79,6 +79,9 @@ type shotDTO struct {
 	// LipsyncModel: "" for an ordinary clip; a lip-sync model key (studio/lipsync.go) for a
 	// TALKING shot, made from its picture and voice-over, as long as the voice-over.
 	LipsyncModel string `json:"lipsyncModel"`
+	// Beats: the shot told as ordered beats (a cut between them, Kling 4.0); [] for an ordinary shot.
+	// While it has beats, Seconds and Prompt are the beats added up and joined.
+	Beats []beat `json:"beats"`
 	// Latest is the newest attempt, nil if the shot has never been generated;
 	// Attempts counts all of them (each was paid for).
 	Latest   *attemptDTO `json:"latest"`
@@ -125,6 +128,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 		EndImageID:         pgconv.UUIDString(s.EndImageID),
 		Approved:           s.Approved,
 		LipsyncModel:       s.LipsyncModel,
+		Beats:              beatsOrEmpty(s.Beats),
 		SceneID:            sceneIDString(s.SceneID),
 	}
 	if latest != nil {
@@ -160,4 +164,12 @@ func sceneIDString(id pgtype.UUID) string {
 		return ""
 	}
 	return pgconv.UUIDString(id)
+}
+
+// beatsOrEmpty is the shot's beats for the screen: always a list ([] when it has none).
+func beatsOrEmpty(raw []byte) []beat {
+	if bs := parseBeats(raw); bs != nil {
+		return bs
+	}
+	return []beat{}
 }

@@ -1,0 +1,114 @@
+package videos
+
+import (
+	"encoding/json"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/shinobo4478/aowjing/backend/internal/studio"
+)
+
+// A shot may be told as BEATS: an ordered list of (prompt, seconds) that one clip cuts between
+// (Kling 4.0 multi_prompt: one start picture, a prompt and a length per beat). Tried on 2026-11-29:
+// a two-beat clip of 4 s + 4 s made a hard cut to a view that was not in the start picture. fal does
+// not state the item limit, the least length of a beat or whether an end picture works with it, so
+// those are cautious choices here: at most MaxBeats beats of MinBeatSeconds to MaxBeatSeconds each,
+// at least two (one beat is an ordinary shot), and no end picture.
+const (
+	MaxBeats        = 4
+	MinBeats        = 2
+	MinBeatSeconds  = 3
+	MaxBeatSeconds  = 15
+	maxBeatsSeconds = studio.MaxClipSeconds
+)
+
+// beat is one beat as the screen sends it and the shot stores it.
+type beat struct {
+	// Prompt is what the clip model receives (English); PromptTh is the owner's Thai twin.
+	Prompt   string `json:"prompt"`
+	PromptTh string `json:"promptTh"`
+	Seconds  int    `json:"seconds"`
+}
+
+// parseBeats reads the stored JSON; anything unreadable is "no beats" (an ordinary shot).
+func parseBeats(raw []byte) []beat {
+	if len(raw) == 0 {
+		return nil
+	}
+	var out []beat
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil
+	}
+	return out
+}
+
+// encodeBeats is the JSON stored in the table ("[]" for none).
+func encodeBeats(bs []beat) []byte {
+	if len(bs) == 0 {
+		return []byte("[]")
+	}
+	b, _ := json.Marshal(bs)
+	return b
+}
+
+// normalizeBeats trims the beats and returns a message when they are not usable (empty list is fine:
+// no beats).
+func normalizeBeats(bs []beat) (string, bool) {
+	if len(bs) == 0 {
+		return "", true
+	}
+	if len(bs) < MinBeats {
+		return "A shot with beats has at least two; with one it is an ordinary shot.", false
+	}
+	if len(bs) > MaxBeats {
+		return "A shot takes at most " + itoa(MaxBeats) + " beats.", false
+	}
+	total := 0
+	for i := range bs {
+		bs[i].Prompt = strings.TrimSpace(bs[i].Prompt)
+		bs[i].PromptTh = strings.TrimSpace(bs[i].PromptTh)
+		switch {
+		case bs[i].Prompt == "":
+			return "Beat " + itoa(i+1) + " needs a prompt.", false
+		case utf8.RuneCountInString(bs[i].Prompt) > maxPromptRunes || utf8.RuneCountInString(bs[i].PromptTh) > maxPromptRunes:
+			return "Beat " + itoa(i+1) + " is too long (2000 characters at most).", false
+		case bs[i].Seconds < MinBeatSeconds || bs[i].Seconds > MaxBeatSeconds:
+			return "Beat " + itoa(i+1) + " is " + itoa(bs[i].Seconds) + " s; a beat is " + itoa(MinBeatSeconds) + " to " + itoa(MaxBeatSeconds) + " seconds.", false
+		}
+		total += bs[i].Seconds
+	}
+	if total > maxBeatsSeconds {
+		return "The beats add up to " + itoa(total) + " s; a shot is at most " + itoa(maxBeatsSeconds) + " seconds.", false
+	}
+	return "", true
+}
+
+// beatsTotal is the shot's length: the beats added up.
+func beatsTotal(bs []beat) int {
+	n := 0
+	for _, b := range bs {
+		n += b.Seconds
+	}
+	return n
+}
+
+// beatsText joins the texts of the beats in order (English, or Thai when th is set): what a shot's
+// own prompt and promptTh hold while it has beats, so lists, checks and the plan file still read it.
+func beatsText(bs []beat, th bool) string {
+	parts := make([]string, 0, len(bs))
+	for _, b := range bs {
+		t := b.Prompt
+		if th {
+			t = b.PromptTh
+		}
+		if t = strings.TrimSpace(t); t != "" {
+			parts = append(parts, t)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func itoa(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}

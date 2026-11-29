@@ -50,6 +50,15 @@ type Request struct {
 	// ignored when AudioURL is already set.
 	AudioData        []byte
 	AudioContentType string
+	// Beats, when set, are the clip told as ordered beats the model cuts between (Kling 4.0
+	// multi_prompt); Seconds is then their sum and Prompt is not sent.
+	Beats []Beat
+}
+
+// Beat is one prompt of a multi-prompt clip and how many seconds it gets.
+type Beat struct {
+	Prompt  string `json:"prompt"`
+	Seconds int    `json:"seconds"`
 }
 
 // Generator turns a request into a generation.

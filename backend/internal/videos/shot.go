@@ -49,6 +49,10 @@ type shotInput struct {
 	// end_image_url): it flows from the starting picture to this one. Only with a
 	// starting picture, and a stored picture only (never a link).
 	EndImageID string `json:"endImageId"`
+	// Beats makes the shot a clip that cuts between several prompts (beats.go). Left out = unchanged;
+	// [] = back to an ordinary shot; a list = the beats, whose seconds and texts then set the shot's
+	// own length and prompt.
+	Beats *[]beat `json:"beats"`
 }
 
 // normalizeAndValidate trims the input and returns a message per field; an
@@ -86,6 +90,16 @@ func (in *shotInput) normalizeAndValidate() map[string]string {
 		errs["picturePrompt"] = "The picture prompt must be 2000 characters or fewer."
 	}
 
+	// Beats, when given, are the shot: their length and texts replace the prompt and seconds sent.
+	if in.Beats != nil && len(*in.Beats) > 0 {
+		if msg, ok := normalizeBeats(*in.Beats); !ok {
+			errs["beats"] = msg
+		} else {
+			in.Seconds = beatsTotal(*in.Beats)
+			in.Prompt = beatsText(*in.Beats, false)
+			in.PromptTh = beatsText(*in.Beats, true)
+		}
+	}
 	if in.Seconds == 0 {
 		in.Seconds = studio.DefaultClipSeconds
 	}

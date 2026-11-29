@@ -1,0 +1,127 @@
+"use client";
+
+import { useState } from "react";
+import { App, Button, Input, InputNumber, Typography } from "antd";
+import { translatePrompt } from "@/lib/api";
+import { hasThaiLetters } from "@/lib/promptPair";
+import { BEAT_LIMITS, beatsTotal, type Beat } from "@/lib/beats";
+
+/**
+ * The motion of a shot told as BEATS: an ordered list of (prompt, seconds) that ONE clip cuts between
+ * (Kling 4.0 multi_prompt, one starting picture). The first beat starts from the picture; a later
+ * beat may "Cut to" another view that is not in the picture. The shot's length is the beats added up.
+ * Each beat has the owner's Thai and the English the model receives (a button translates the Thai).
+ */
+export default function BeatsEditor({
+  beats,
+  onChange,
+  onBackToOrdinary,
+  disabled,
+}: {
+  beats: Beat[];
+  onChange: (next: Beat[]) => void;
+  /** Turns the shot back into an ordinary one (its beats become the single motion prompt). */
+  onBackToOrdinary: () => void;
+  disabled?: boolean;
+}) {
+  const { message } = App.useApp();
+  const [translating, setTranslating] = useState<number | null>(null);
+  const total = beatsTotal(beats);
+
+  const set = (i: number, patch: Partial<Beat>) => onChange(beats.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+
+  async function translate(i: number) {
+    const th = beats[i].promptTh.trim();
+    if (th === "") return;
+    setTranslating(i);
+    try {
+      const r = await translatePrompt({ kind: "motion", direction: "toEnglish", text: th });
+      set(i, { prompt: r.text });
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "The translation failed.");
+    } finally {
+      setTranslating(null);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 12 }}>
+      <Typography.Text strong>จังหวะของคลิป · Beats</Typography.Text>
+      <Typography.Paragraph type="secondary" style={{ margin: "2px 0 8px", fontSize: 12 }}>
+        คลิปเดียว ตัดต่อระหว่างจังหวะเอง (Kling 4.0) จังหวะแรกเริ่มจากรูปเริ่มต้น จังหวะถัดไปเขียนว่า “Cut to …” แล้วบอกมุมกล้องใหม่และสิ่งที่เห็น
+        ไม่ต้องมีรูปของมุมนั้น ความยาวช็อต = ผลรวมของทุกจังหวะ ({total} วินาที) ไม่ใช้ภาพจบ
+      </Typography.Paragraph>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {beats.map((b, i) => {
+          const englishThai = hasThaiLetters(b.prompt);
+          return (
+            <div
+              key={i}
+              style={{ border: "1px solid var(--acmp-dashed, #d9d9d9)", borderRadius: 8, padding: 8 }}
+            >
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
+                <Typography.Text strong>จังหวะ {i + 1}</Typography.Text>
+                <InputNumber
+                  size="small"
+                  min={BEAT_LIMITS.minSeconds}
+                  max={BEAT_LIMITS.maxSeconds}
+                  value={b.seconds}
+                  disabled={disabled}
+                  onChange={(v) => set(i, { seconds: typeof v === "number" ? Math.round(v) : BEAT_LIMITS.minSeconds })}
+                  addonAfter="วินาที"
+                  aria-label={`Seconds of beat ${i + 1}`}
+                />
+                {beats.length > BEAT_LIMITS.min && (
+                  <Button size="small" type="text" danger disabled={disabled} onClick={() => onChange(beats.filter((_, j) => j !== i))}>
+                    ลบจังหวะนี้
+                  </Button>
+                )}
+              </div>
+              <Input.TextArea
+                aria-label={`Beat ${i + 1}, Thai`}
+                placeholder="ไทย: เช่น ตัดไปกล้องต่ำในอ่าง มองขึ้นเห็นหน้าหมีชะโงกลงมา"
+                value={b.promptTh}
+                disabled={disabled}
+                autoSize={{ minRows: 1, maxRows: 5 }}
+                onChange={(e) => set(i, { promptTh: e.target.value })}
+              />
+              <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0 4px" }}>
+                <Button size="small" loading={translating === i} disabled={disabled || b.promptTh.trim() === ""} onClick={() => void translate(i)}>
+                  แปลเป็นอังกฤษ
+                </Button>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  English (ที่โมเดลได้รับ)
+                </Typography.Text>
+              </div>
+              <Input.TextArea
+                aria-label={`Beat ${i + 1}, English`}
+                value={b.prompt}
+                disabled={disabled}
+                status={englishThai ? "error" : undefined}
+                autoSize={{ minRows: 1, maxRows: 6 }}
+                onChange={(e) => set(i, { prompt: e.target.value })}
+              />
+              {englishThai && (
+                <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                  ช่อง English มีตัวอักษรไทย กด “แปลเป็นอังกฤษ” หรือพิมพ์เป็นอังกฤษ
+                </Typography.Text>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <Button
+          size="small"
+          disabled={disabled || beats.length >= BEAT_LIMITS.max || total + BEAT_LIMITS.minSeconds > BEAT_LIMITS.maxTotal}
+          onClick={() => onChange([...beats, { prompt: "", promptTh: "", seconds: 4 }])}
+        >
+          + เพิ่มจังหวะ ({beats.length}/{BEAT_LIMITS.max})
+        </Button>
+        <Button size="small" type="text" disabled={disabled} onClick={onBackToOrdinary}>
+          กลับเป็นคลิปปกติ (ไม่ตัดมุม)
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -272,6 +272,11 @@ CREATE TABLE IF NOT EXISTS video_shots (
     -- studio/lipsync.go) makes this a TALKING shot: its starting picture and its
     -- voice-over go to that model and the clip is as long as the audio.
     lipsync_model text     NOT NULL DEFAULT '',
+    -- The shot as an ordered list of BEATS, each [{"prompt": English, "promptTh": Thai, "seconds": n}], for a
+    -- clip that cuts between views inside one take (Kling 4.0 multi_prompt: one start picture, a prompt and
+    -- a length per beat). '[]' = an ordinary shot (prompt + seconds as before). When it is set, the shot's
+    -- seconds are the sum of the beats and its prompt their texts in order (kept so lists and checks work).
+    beats      jsonb       NOT NULL DEFAULT '[]',
     -- The scene (place) this shot happens in; NULL = the video's own scene. A deleted scene sets it back to NULL.
     scene_id   uuid        REFERENCES video_scenes (id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -331,6 +336,9 @@ CREATE TABLE IF NOT EXISTS generations (
     video_audio        boolean     NOT NULL DEFAULT false,
     -- The frame shape of its video, for the models that are told one (Veo, Seedance).
     aspect             text        NOT NULL DEFAULT '9:16',
+    -- The beats this clip was asked for, [{"prompt": English with the style wording, "seconds": n}], copied from
+    -- its shot when queued ([] = one prompt). The worker sends them as multi_prompt (Kling 4.0).
+    beats              jsonb       NOT NULL DEFAULT '[]',
     -- fal's id for the request that made this clip (set when the job is sent;
     -- '' for text-only runs and clips made before this column existed). It is
     -- the key for looking the real bill up in fal's billing events.

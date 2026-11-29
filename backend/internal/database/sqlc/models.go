@@ -55,6 +55,7 @@ type Generation struct {
 	VideoModel       string             `json:"video_model"`
 	VideoAudio       bool               `json:"video_audio"`
 	Aspect           string             `json:"aspect"`
+	Beats            []byte             `json:"beats"`
 	FalRequestID     string             `json:"fal_request_id"`
 	CostUsd          *float64           `json:"cost_usd"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
@@ -208,6 +209,7 @@ type VideoShot struct {
 	EndImageID         pgtype.UUID        `json:"end_image_id"`
 	Approved           bool               `json:"approved"`
 	LipsyncModel       string             `json:"lipsync_model"`
+	Beats              []byte             `json:"beats"`
 	SceneID            pgtype.UUID        `json:"scene_id"`
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`

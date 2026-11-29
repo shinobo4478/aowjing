@@ -1,3 +1,4 @@
+import type { Beat } from "./beats";
 // Domain types for Phase 1. These mirror what the Go backend will eventually
 // return over REST/JSON, so keep them in sync with the backend's sqlc models
 // once that exists.
@@ -277,6 +278,9 @@ export interface Shot {
    *  shot: its starting picture and voice-over go to that model and the clip is as long as the
    *  voice-over. Changed by its own call (setShotLipsync), never by saving the plan. */
   lipsyncModel: string;
+  /** The shot told as ordered beats a clip cuts between (Kling 4.0 multi_prompt); [] = an ordinary
+   *  shot. While it has beats, `seconds` is their sum and `prompt` their texts in order. */
+  beats: Beat[];
   /** null if the shot has never been generated. */
   latest: ShotAttempt | null;
   /** How many attempts there have been; each was paid for. */
@@ -305,6 +309,9 @@ export interface ShotInput {
   imageId: string;
   /** A stored picture to end on; only with a starting picture. "" for none. */
   endImageId: string;
+  /** Left out = the shot keeps its beats; [] = back to an ordinary shot; a list = the beats (their
+   *  seconds and texts then set the shot's own). */
+  beats?: Beat[];
 }
 
 /** What a cast member is in a picture. Mirrors studio.CastRole. */
@@ -417,6 +424,8 @@ export interface PricingModel {
   /** The model always makes sound and cannot be told not to (Kling 4.0): the price is the same either
    *  way and the owner mutes it later. */
   soundFixedOn?: boolean;
+  /** One clip can hold several beats with a cut between them (Kling 4.0). */
+  multiPrompt?: boolean;
   /** The frame shapes the model can be told to make, best first; empty: it follows the picture. */
   aspectRatios?: string[];
 }

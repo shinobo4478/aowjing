@@ -2,6 +2,7 @@ package generations
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 
@@ -119,6 +120,13 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 
 	finish := sqlc.FinishGenerationParams{ID: id, Provider: row.Provider, OutputKind: "text"}
 	req := generate.Request{Prompt: row.InputPrompt, ImageURL: imageURL, EndImageURL: endURL, Seconds: int(row.Seconds)}
+	// A clip told as beats (Kling 4.0 multi_prompt): the beats were saved on the row when it was queued.
+	if len(row.Beats) > 0 {
+		var beats []generate.Beat
+		if err := json.Unmarshal(row.Beats, &beats); err == nil && len(beats) > 0 {
+			req.Beats = beats
+		}
+	}
 
 	// A talking clip also carries the shot's voice-over, read now (the row was queued with
 	// the shot's audio in place; if it is gone, say so rather than ask the model without it).

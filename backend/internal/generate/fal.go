@@ -238,6 +238,20 @@ func (g *FalVideoGenerator) planKling4(req Request) (string, map[string]any, err
 		"start_image_url": req.ImageURL,
 		"duration":        seconds, // an integer on this endpoint, not the string v3 takes
 	}
+	if len(req.Beats) > 0 {
+		// One start picture, a prompt and a length per beat; the clip cuts between them (tried
+		// 2026-11-29: 4 s + 4 s gave a hard cut to a view that was not in the picture). The total is
+		// the sum of the beats, and there is no top-level prompt. No end picture with beats.
+		items := make([]map[string]any, len(req.Beats))
+		total := 0
+		for i, b := range req.Beats {
+			items[i] = map[string]any{"prompt": b.Prompt, "duration": b.Seconds}
+			total += b.Seconds
+		}
+		delete(input, "prompt")
+		input["multi_prompt"] = items
+		input["duration"] = total
+	}
 	if g.spec.Resolution != "" {
 		input["resolution"] = g.spec.Resolution
 	}

@@ -203,6 +203,20 @@ func TestFalPlanKling4(t *testing.T) {
 			req:  Request{Prompt: "x", ImageURL: "https://f/a.jpg", EndImageURL: "https://f/b.jpg"},
 			want: map[string]any{"prompt": "x", "start_image_url": "https://f/a.jpg", "end_image_url": "https://f/b.jpg", "duration": 5, "resolution": "720p"},
 		},
+		{
+			name: "beats are sent as multi_prompt, the length is their sum and there is no top-level prompt",
+			req: Request{
+				Prompt: "ignored", ImageURL: "https://f/a.jpg", Seconds: 99,
+				Beats: []Beat{{Prompt: "walks to the sink", Seconds: 4}, {Prompt: "Cut to a low camera inside the sink", Seconds: 4}},
+			},
+			want: map[string]any{
+				"start_image_url": "https://f/a.jpg", "duration": 8, "resolution": "720p",
+				"multi_prompt": []map[string]any{
+					{"prompt": "walks to the sink", "duration": 4},
+					{"prompt": "Cut to a low camera inside the sink", "duration": 4},
+				},
+			},
+		},
 		{name: "a picture is required", req: Request{Prompt: "x"}, wantErr: true},
 	}
 	for _, tt := range tests {

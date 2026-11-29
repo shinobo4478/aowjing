@@ -123,7 +123,7 @@ func draftFrom(ctx context.Context, llm generate.LLM, model string, b Brief) (Dr
 		MaxTokens:   1000 + 900*b.Shots, // room for the JSON with its Thai twins (Thai costs more tokens)
 		Temperature: 0.8,
 	}
-	opt := parseOptions{}
+	opt := parseOptions{MultiPrompt: b.MultiPrompt}
 	if b.Mode == ModeExplainer {
 		req.MaxTokens += 300 * b.Shots // the narration of every shot, in Thai
 		opt = parseOptions{Narration: true, SecondsOptions: b.SecondsOptions}
