@@ -200,8 +200,8 @@ function Themed({ children }: { children: React.ReactNode }) {
           // tooltips black on black. Give the tooltip its own pair: a dark bubble
           // with light text on paper, a raised grey one with chalk text on black.
           Tooltip: {
-            colorBgSpotlight: dark ? "#2A2A2F" : "#1B1A17",
-            colorTextLightSolid: dark ? c.chalk : "#F4F2ED",
+            colorBgSpotlight: dark ? "#2A2A2F" : "#10252A",
+            colorTextLightSolid: dark ? c.chalk : "#EEF4F3",
           },
         },
       }}

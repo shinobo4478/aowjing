@@ -23,7 +23,7 @@ export const viewport: Viewport = {
   // scrollbars to match; `themeColor` tints the mobile browser chrome.
   colorScheme: "dark light",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F4F2ED" },
+    { media: "(prefers-color-scheme: light)", color: "#EEF4F3" },
     { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
 };
