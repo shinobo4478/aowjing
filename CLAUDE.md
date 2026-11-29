@@ -1373,6 +1373,13 @@ refuses others). Merged by the owner after their review (2026-11-29).
 - **Storage:** table `workflows` (profile, video (UNIQUE, SET NULL), idea, `state jsonb`); the server only stores the state (≤ 64 KB, an
   object) and does the LLM proposals; the screen is the state machine (`WorkflowState` in `lib/types.ts`). `keyframes.context` also allows
   `wf:<uuid>:cast|scene:<n>` and the orphan sweep drops those of a deleted workflow. Deleting a workflow keeps its video and pictures.
+- **The cast can be edited before its pictures are made (2026-11-29, owner: the AI proposed a foreign badminton player and there was no way to change it).** Each member card in
+  the Caster step has "✎ แก้พรอมต์": its name, its picture prompt in Thai (what the owner edits; say "Thai man, 50, …") with "แปลเป็นอังกฤษ" (`POST /videos/translate`, kind picture; a fraction of a cent),
+  the English prompt the picture model gets (editable by hand; refuses Thai letters; Save is blocked while the Thai has changed and the English has not been translated or edited), and the note
+  (English, ≤150 chars, refuses Thai letters). Saving changes only the saved proposal; **"สร้างรูปใหม่ (≈ price)" on the card makes new candidates for that ONE member** (asks first; the
+  others keep theirs) and "ให้ AI เสนอใหม่" proposes the whole cast again. The proposal prompt now says **people are Thai by default** unless the idea or the channel notes name another origin, and to
+  say so in both the picture prompt and the note (`scriptwriter.castSystem`, with a test). Verified in fake mode on a throwaway workflow (edit, translate, save, new pictures for one card only; deleted);
+  the rule's effect on a real model is NOT yet seen (a proposal costs cents: the owner can press "ให้ AI เสนอใหม่").
 - Existing DBs need `CREATE TABLE workflows …` and its index (see `db/schema.sql`), and the api restarted.
 - **Verified** only with the fake model and fake image generator (nothing spent): the whole path on a throwaway realistic profile (draft, cast
   proposed, pictures made and chosen, members added with their pictures, scene options and pictures, a scene chosen and saved on the video, five

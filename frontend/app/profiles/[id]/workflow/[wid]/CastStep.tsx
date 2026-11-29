@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { App, Button, Checkbox, Space, Tag, Typography } from "antd";
+import { App, Button, Checkbox, Input, Space, Tag, Typography } from "antd";
 import { ZoomLink } from "@/components/ZoomableImage";
 import {
   attachCastImage,
@@ -11,8 +11,10 @@ import {
   getLatestKeyframe,
   imageSrc,
   proposeWorkflowCast,
+  translatePrompt,
 } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
+import { hasThaiLetters } from "@/lib/promptPair";
 import { CAST_ROLES, type WorkflowCastProposal } from "@/lib/types";
 import { refreshCredits } from "../../../../CreditsBadge";
 import FlowStep, { type StepStatus } from "./FlowStep";
@@ -120,6 +122,44 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
     }
   }
 
+  /** New pictures for ONE member (after its prompt was edited): asks first with the price, replaces only its candidates. */
+  function confirmRegenerate(i: number) {
+    const p = cast.proposals[i];
+    const total = ctx.pricePerPicture * CANDIDATES;
+    modal.confirm({
+      title: `สร้างรูปใหม่ของ "${p.name}"?`,
+      content: (
+        <>
+          <p style={{ margin: "0 0 8px" }}>
+            {CANDIDATES} รูปให้เลือก × {formatUsd(ctx.pricePerPicture)} ≈ <strong>{formatUsd(total)}</strong> หักจากเครดิต fal.ai
+          </p>
+          <p style={{ margin: 0, fontSize: 13 }}>ใช้พรอมต์ที่แก้ไว้ รูปเดิมของรายการนี้ถูกแทนที่ รายการอื่นไม่เปลี่ยน</p>
+        </>
+      ),
+      okText: `สร้างรูป (≈ ${formatUsd(total)})`,
+      cancelText: "ยกเลิก",
+      onOk: async () => {
+        setBusy(true);
+        try {
+          await createKeyframe({
+            profileId: profile.id,
+            prompt: p.pictureEn,
+            model: ctx.model,
+            count: CANDIDATES,
+            castIds: [],
+            context: castContext(workflow.id, i),
+          });
+          setProposals((list) => list.map((x, j) => (j === i ? { ...x, chosenImageId: "" } : x)));
+          setTick((t) => t + 1);
+        } catch (err) {
+          message.error(err instanceof Error ? err.message : "Could not make the pictures.");
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
+  }
+
   async function addToCast() {
     setBusy(true);
     const castIds: string[] = [];
@@ -191,6 +231,9 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
                 proposal={p}
                 locked={cast.done}
                 tick={tick}
+                busy={busy}
+                pricePerPicture={ctx.pricePerPicture * CANDIDATES}
+                onRegenerate={() => confirmRegenerate(i)}
                 onChange={(patchP) => setProposals((list) => list.map((x, j) => (j === i ? { ...x, ...patchP } : x)))}
               />
             ))}
@@ -203,6 +246,9 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
               </Button>
               <Button disabled={!allChosen || busy} onClick={() => void addToCast()}>
                 เพิ่ม {included.length} รายการเข้า Cast
+              </Button>
+              <Button onClick={confirmPropose} disabled={busy}>
+                ให้ AI เสนอใหม่
               </Button>
               <Button type="text" onClick={skip}>
                 ข้าม
@@ -231,6 +277,9 @@ function MemberCard({
   proposal,
   locked,
   tick,
+  busy,
+  pricePerPicture,
+  onRegenerate,
   onChange,
 }: {
   ctx: WfCtx;
@@ -238,8 +287,48 @@ function MemberCard({
   proposal: WorkflowCastProposal;
   locked: boolean;
   tick: number;
+  busy: boolean;
+  /** What a new set of this member's pictures costs. */
+  pricePerPicture: number;
+  onRegenerate: () => void;
   onChange: (change: Partial<WorkflowCastProposal>) => void;
 }) {
+  const { message } = App.useApp();
+  // Editing the member: its name, its note and its picture prompt (Thai for the owner, English for the model).
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({ name: "", note: "", th: "", en: "" });
+  const [translating, setTranslating] = useState(false);
+  // The Thai text the English was last made from (or was last hand-edited alongside).
+  const [syncedTh, setSyncedTh] = useState("");
+  const staleEn = draft.th.trim() !== syncedTh.trim();
+  const enHasThai = hasThaiLetters(draft.en);
+  const canSave = draft.name.trim() !== "" && draft.en.trim() !== "" && !enHasThai && !staleEn;
+
+  function startEdit() {
+    setDraft({ name: proposal.name, note: proposal.note, th: proposal.pictureTh, en: proposal.pictureEn });
+    setSyncedTh(proposal.pictureTh);
+    setEditing(true);
+  }
+
+  async function translate() {
+    setTranslating(true);
+    try {
+      const r = await translatePrompt({ kind: "picture", direction: "toEnglish", text: draft.th });
+      setDraft((d) => ({ ...d, en: r.text }));
+      setSyncedTh(draft.th);
+      message.success(`แปลแล้ว (≈ ${formatUsd(r.costUsd)})`);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "Could not translate.");
+    } finally {
+      setTranslating(false);
+    }
+  }
+
+  function save() {
+    onChange({ name: draft.name.trim(), note: draft.note.trim(), pictureTh: draft.th.trim(), pictureEn: draft.en.trim() });
+    setEditing(false);
+    message.info("บันทึกพรอมต์แล้ว รูปเดิมยังเป็นของพรอมต์เก่า กด \"สร้างรูปใหม่\" ที่การ์ดนี้เพื่อสร้างตามที่แก้");
+  }
   const { kf, refresh } = useKeyframeContext(ctx.profile.id, castContext(ctx.workflow.id, index));
   // A new request was made for this card (the step bumps `tick`): ask for it.
   const firstTick = useRef(tick);
@@ -265,6 +354,80 @@ function MemberCard({
       <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 2 }}>
         note: {proposal.note || "—"}
       </Typography.Text>
+      {!locked && !editing && (
+        <Space size={4} wrap style={{ marginTop: 4 }}>
+          <Button size="small" type="link" style={{ padding: 0 }} onClick={startEdit}>
+            ✎ แก้พรอมต์
+          </Button>
+          {proposal.include && (
+            <Button size="small" type="link" style={{ padding: 0 }} disabled={busy} onClick={onRegenerate}>
+              สร้างรูปใหม่ (≈ {formatUsd(pricePerPicture)})
+            </Button>
+          )}
+        </Space>
+      )}
+      {editing && (
+        <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
+          <div>
+            <Typography.Text style={{ fontSize: 12 }}>ชื่อ</Typography.Text>
+            <Input value={draft.name} maxLength={60} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />
+          </div>
+          <div>
+            <Typography.Text style={{ fontSize: 12 }}>
+              พรอมต์รูป (ภาษาไทย) เช่น ระบุว่าเป็นคนไทย อายุ ผม เสื้อผ้า
+            </Typography.Text>
+            <Input.TextArea
+              value={draft.th}
+              autoSize={{ minRows: 2, maxRows: 6 }}
+              maxLength={600}
+              onChange={(e) => setDraft((d) => ({ ...d, th: e.target.value }))}
+            />
+            <Button size="small" style={{ marginTop: 4 }} loading={translating} disabled={draft.th.trim() === ""} onClick={() => void translate()}>
+              แปลเป็นอังกฤษ (ไม่ถึงเซ็นต์)
+            </Button>
+          </div>
+          <div>
+            <Typography.Text style={{ fontSize: 12 }}>พรอมต์ที่ส่งให้โมเดลรูป (English) แก้เองได้</Typography.Text>
+            <Input.TextArea
+              value={draft.en}
+              autoSize={{ minRows: 2, maxRows: 6 }}
+              maxLength={800}
+              status={enHasThai ? "error" : undefined}
+              onChange={(e) => {
+                setDraft((d) => ({ ...d, en: e.target.value }));
+                setSyncedTh(draft.th); // a hand-edited English counts as matching the Thai
+              }}
+            />
+            {enHasThai && (
+              <Typography.Text type="danger" style={{ display: "block", fontSize: 12 }}>
+                ช่องอังกฤษมีตัวอักษรไทย กดแปลหรือแก้ให้เป็นอังกฤษล้วน
+              </Typography.Text>
+            )}
+            {staleEn && !enHasThai && (
+              <Typography.Text type="warning" style={{ display: "block", fontSize: 12 }}>
+                แก้ภาษาไทยแล้ว ยังไม่ได้แปล กด “แปลเป็นอังกฤษ” หรือแก้ช่องอังกฤษเอง
+              </Typography.Text>
+            )}
+          </div>
+          <div>
+            <Typography.Text style={{ fontSize: 12 }}>note (English: ลักษณะที่ต้องคงเดิมทุกช็อต)</Typography.Text>
+            <Input value={draft.note} maxLength={150} onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))} />
+            {hasThaiLetters(draft.note) && (
+              <Typography.Text type="danger" style={{ display: "block", fontSize: 12 }}>
+                note ต้องเป็นอังกฤษ (ส่งให้โมเดลรูปตามที่พิมพ์)
+              </Typography.Text>
+            )}
+          </div>
+          <Space>
+            <Button type="primary" size="small" disabled={!canSave || hasThaiLetters(draft.note)} onClick={save}>
+              บันทึก
+            </Button>
+            <Button size="small" onClick={() => setEditing(false)}>
+              ยกเลิก
+            </Button>
+          </Space>
+        </div>
+      )}
 
       {proposal.include && kf?.status === "pending" && (
         <Typography.Text type="warning" style={{ display: "block", marginTop: 8, fontSize: 12 }}>

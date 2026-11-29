@@ -113,3 +113,13 @@ func TestFakeLLMProposes(t *testing.T) {
 		t.Fatalf("the fake scenes are not usable: %v %+v", err, s)
 	}
 }
+
+// The owner's channel is Thai: a person the AI proposes must be Thai unless the idea says otherwise, and the
+// picture prompt and note must say so (the picture model picked a foreign badminton player when they did not).
+func TestCastSystemMakesPeopleThaiByDefault(t *testing.T) {
+	for _, want := range []string{"PEOPLE ARE THAI", "Unless the owner's idea or the channel notes name another origin", `"picturePrompt" and "note"`} {
+		if !strings.Contains(castSystem, want) {
+			t.Errorf("the cast system prompt must contain %q", want)
+		}
+	}
+}
