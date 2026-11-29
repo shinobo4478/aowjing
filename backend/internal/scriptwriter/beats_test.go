@@ -68,3 +68,40 @@ func TestMultiPromptRulesOnlyForModelsThatCanCut(t *testing.T) {
 		t.Error("an explainer is timed by its narration: no beats")
 	}
 }
+
+func TestBeatsRulesGiveEachBeatItsOwnCameraClause(t *testing.T) {
+	got := systemFor(Brief{Topic: "x", MultiPrompt: true})
+	for _, want := range []string{
+		"CAMERA in beats",
+		`Held still at this angle.`,
+		`Never "Static camera, no zoom." in a beat that starts with "Cut to"`,
+		"never one camera sentence at the very end of the shot",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the beats rules lost %q", want)
+		}
+	}
+}
+
+func TestReviewerSeesBeatsAsBeatsAndIsToldACutIsIntended(t *testing.T) {
+	r := ReviewRequest{Shots: []ReviewShot{{
+		Position: 1, Seconds: 8, PicturePrompt: "The bear at the sink.",
+		MotionPrompt: "joined text that must not be shown for a beats shot",
+		Beats: []Beat{
+			{Prompt: "The bear leans over the sink. Static camera, no zoom.", Seconds: 4},
+			{Prompt: "Cut to a low camera inside the sink. Held still at this angle.", Seconds: 4},
+		},
+	}, {
+		Position: 2, Seconds: 5, PicturePrompt: "p", MotionPrompt: "The bear brushes. Static camera, no zoom.",
+	}}}
+	p := reviewPrompt(r)
+	if !strings.Contains(p, "beat 2 (4 s): Cut to a low camera inside the sink.") || strings.Contains(p, "must not be shown") {
+		t.Errorf("a beats shot must be shown as its beats:\n%s", p)
+	}
+	if !strings.Contains(p, "- motionPrompt: The bear brushes.") {
+		t.Errorf("an ordinary shot is still shown as one motion prompt:\n%s", p)
+	}
+	if !strings.Contains(reviewTask, `NEVER a "camera" finding`) {
+		t.Error("the reviewer is not told that a cut between beats is intended")
+	}
+}
