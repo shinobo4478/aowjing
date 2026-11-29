@@ -1440,6 +1440,14 @@ Plan, each a small PR from `main`: **1 this one** (data + API), 2 the style fram
   picture, the 8-member limit, deleting the video removes its cast; plus table tests for the input. `go test ./...` passes. **Not verified:** a picture request that ticks a video member (by construction the
   same query as before), and the dev DB (the `ALTER` above is not applied yet).
 
+## The style frame is the profile's look, not cast (PR 2 of 5, backend only, built 2026-11-29)
+
+An example frame of the profile's drawing style is identity (like look notes), not who appears in a film. It stays stored as the profile's library member with the role `style` (so a picture request ticks it exactly as before) but now has its own place:
+- `GET /profiles/{id}/style-frame` (`{styleFrame: null}` or `{castId, imageId}`), `PUT` (multipart `file`, JPG/PNG up to 4 MB; makes it THE frame and replaces the old one, whose stored picture is removed if nothing else uses it) and `DELETE` (`profiles/style_frame.go`). One frame per profile; a refused file changes nothing.
+- **A video's cast never holds one:** `POST /videos/{id}/cast` refuses the role `style` (422) and `/cast/import` refuses a style member (404). The profile's own `/cast` routes still accept `style` so the present Cast tab keeps working until PR 4.
+- No schema change: nothing to `ALTER`. Restart the api. Nothing in the screens uses the new route yet (PR 4).
+- **Verified** against a THROWAWAY database (dropped): `TestStyleFrameAgainstPostgres` (none → set → replace keeps one member and removes the old picture → a non-picture is refused → delete), and the video cast test now checks the refusals; `go test ./...` passes (the two integration tests run only with `TEST_DATABASE_URL`).
+
 ## Explicitly OUT of scope (still not built)
 
 - TikTok / Instagram integration — after YouTube is solid

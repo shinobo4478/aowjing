@@ -42,6 +42,11 @@ func (h *Handler) Routes() http.Handler {
 	r.Put("/{id}/cover", h.setCover)
 	r.Delete("/{id}/cover", h.removeCover)
 
+	// The style frame: one example picture of the profile's drawing style (see style_frame.go).
+	r.Get("/{id}/style-frame", h.getStyleFrame)
+	r.Put("/{id}/style-frame", h.setStyleFrame)
+	r.Delete("/{id}/style-frame", h.removeStyleFrame)
+
 	// The cast: recurring characters, objects and places (see cast.go).
 	r.Get("/{id}/cast", h.listCast)
 	r.Post("/{id}/cast", h.createCast)

@@ -117,3 +117,13 @@ WHERE id = $1 AND video_id = $2;
 -- name: CopyCastImages :exec
 INSERT INTO cast_member_images (cast_id, image_id, position)
 SELECT $2::uuid, s.image_id, s.position FROM cast_member_images s WHERE s.cast_id = $1;
+
+-- --- the profile's style frame ----------------------------------------------
+
+-- The profile's style frame: its one library member with the role 'style' (an example
+-- frame of the profile's drawing style). A profile's look, not part of any film's cast.
+-- name: GetProfileStyleMember :one
+SELECT * FROM cast_members
+WHERE profile_id = $1 AND video_id IS NULL AND role = 'style'
+ORDER BY position, created_at
+LIMIT 1;
