@@ -17,7 +17,10 @@ import (
 
 // CastRoles a proposal may use (a style reference is the owner's own picture, never
 // proposed).
-var proposalRoles = map[string]bool{"hero": true, "costar": true, "prop": true, "place": true}
+// proposalRoles are the roles a proposed cast member may have. NOT "place": the places of the film
+// are planned in the scene step (several allowed, each shot in one of them); a place in the cast too
+// would put a second, different picture of the same place into every shot.
+var proposalRoles = map[string]bool{"hero": true, "costar": true, "prop": true}
 
 const (
 	maxNameRunes     = 40
@@ -74,14 +77,14 @@ type ScenesProposal struct {
 	Model   string
 }
 
-const castSystem = `You design the recurring CAST of a short vertical video: the few subjects whose look must stay the same from shot to shot (a person, an animal, an object, a place). You reply with JSON only: no prose, no markdown, no code fences.
+const castSystem = `You design the recurring CAST of a short vertical video: the few subjects whose look must stay the same from shot to shot (a person, an animal, an object). You reply with JSON only: no prose, no markdown, no code fences.
 
 The JSON has this shape:
 {"members": [{"role": string, "name": string, "note": string, "picturePrompt": string, "picturePromptTh": string}]}
 
 Rules:
 - Propose only what the story needs, as few as possible, never more than the number asked. Never invent a subject that no shot uses. Do not repeat a subject that is already in the existing cast.
-- "role" is one of: "hero" (the lead character; at most one), "costar" (another character: a person or an animal), "prop" (an object that must look the same every time), "place" (a location that must stay the same).
+- "role" is one of: "hero" (the lead character; at most one), "costar" (another character: a person or an animal), "prop" (an object that must look the same every time). NEVER propose a place or location: the places of the video are planned in a separate step.
 - "name": a short name for the owner to read, in the language of the owner's idea (Thai if the idea is Thai).
 - "note": English, at most 150 characters: only what must stay fixed and can be seen (clothes and their colours, hair, build, a state such as "cap open"). It is sent to the picture model exactly as written. No Thai letters.
 - "picturePrompt": English. A reference picture of THIS subject ALONE: a person or an animal standing facing the camera, full body, relaxed neutral pose, on a plain neutral light background; an object alone on a plain background, shown in the state the story needs; a place with nobody in it. One subject per picture. Describe the look concretely (age, build, clothes, colours, material). No text, logos or readable writing anywhere. Never write a negative ("no", "not", "without", "empty"). Never use a style word ("photo", "photograph", "3D", "cartoon", "illustration", "realistic", "cinematic"): the studio adds the style itself.

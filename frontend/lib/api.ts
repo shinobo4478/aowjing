@@ -43,6 +43,7 @@ import type {
   Workflow,
   WorkflowCastProposal,
   WorkflowState,
+  VideoScene,
 } from "./types";
 
 export const API_BASE =
@@ -500,7 +501,7 @@ export function draftVideo(input: {
 }
 
 export function getVideo(id: string) {
-  return request<{ video: Video; shots: Shot[] }>(`/videos/${id}`);
+  return request<{ video: Video; shots: Shot[]; scenes: VideoScene[] }>(`/videos/${id}`);
 }
 
 export function renameVideo(id: string, title: string) {
@@ -905,4 +906,53 @@ export function setVideoAspect(id: string, aspect: string) {
     method: "PUT",
     body: JSON.stringify({ aspect }),
   }).then((r) => r.video);
+}
+
+/** What a place of a video is when it is made or changed (the whole of it at once). */
+export interface SceneInput {
+  name: string;
+  scene: string;
+  sceneTh: string;
+  /** A stored picture of the place, "" for none. */
+  imageId: string;
+}
+
+/** Adds a place to the video (at most 8). */
+export function createScene(videoId: string, input: SceneInput) {
+  return request<{ scene: VideoScene }>(`/videos/${videoId}/scenes`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  }).then((r) => r.scene);
+}
+
+/** Replaces a place's name, text and picture. */
+export function updateScene(videoId: string, sceneId: string, input: SceneInput) {
+  return request<{ scene: VideoScene }>(`/videos/${videoId}/scenes/${sceneId}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  }).then((r) => r.scene);
+}
+
+/** Removes a place: its shots go back to the video's own scene. */
+export function deleteScene(videoId: string, sceneId: string) {
+  return request<void>(`/videos/${videoId}/scenes/${sceneId}`, { method: "DELETE" });
+}
+
+/** Sets the place of several shots at once ("" = the video's own scene); returns the changed shots. */
+export function assignShotScenes(videoId: string, assignments: { shotId: string; sceneId: string }[]) {
+  return request<{ shots: Shot[] }>(`/videos/${videoId}/shot-scenes`, {
+    method: "PUT",
+    body: JSON.stringify({ assignments }),
+  }).then((r) => r.shots);
+}
+
+/** Asks the AI which places the film needs (1 to 4) and which shot happens in which (`assign`: per shot, in
+ *  order, the 0-based index into `scenes`). Saves nothing and makes no picture. */
+export function planWorkflowScenes(id: string) {
+  return request<{
+    scenes: { name: string; scene: string; sceneTh: string }[];
+    assign: number[];
+    costUsd: number;
+    model: string;
+  }>(`/workflows/${id}/plan-scenes`, { method: "POST" });
 }

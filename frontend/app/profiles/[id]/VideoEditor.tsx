@@ -28,6 +28,7 @@ import VideoModelField from "@/components/VideoModelField";
 import { formatUsd } from "@/lib/format";
 import { shotClipInfo } from "@/lib/clip";
 import { narratorInfo } from "@/lib/narration";
+import { sceneOfShot } from "@/lib/scenes";
 import type { PromptTexts } from "@/lib/promptPair";
 import {
   MAX_SHOTS,
@@ -37,6 +38,7 @@ import {
   type Shot,
   type StudioPricing,
   type Video,
+  type VideoScene,
 } from "@/lib/types";
 import { refreshCredits } from "../../CreditsBadge";
 import PictureModal, { type PictureChoice } from "./PictureModal";
@@ -46,6 +48,7 @@ import ShotCard, { type ShotDraft } from "./ShotCard";
 import Storyboard, { GenerateDock, isReadyToMake } from "./Storyboard";
 import { openShot } from "./openShot";
 import SceneBox from "./SceneBox";
+import ScenesPanel, { ShotScenePicker } from "./ScenesPanel";
 import TakesModal from "./TakesModal";
 
 const POLL_EVERY_MS = 5000;
@@ -80,6 +83,8 @@ export default function VideoEditor({
   const { message, modal } = App.useApp();
   const [video, setVideo] = useState<Video | null>(null);
   const [shots, setShots] = useState<Shot[]>([]);
+  // The other places of the video (a short film in several places); shots name theirs.
+  const [scenes, setScenes] = useState<VideoScene[]>([]);
   const [pricing, setPricing] = useState<StudioPricing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,6 +107,7 @@ export default function VideoEditor({
       const r = await getVideo(videoId);
       setVideo(r.video);
       setShots(r.shots);
+      setScenes(r.scenes ?? []);
     } catch (err) {
       setError(errorText(err, "Failed to load the video."));
     }
@@ -116,6 +122,7 @@ export default function VideoEditor({
         if (cancelled) return;
         setVideo(r.video);
         setShots(r.shots);
+        setScenes(r.scenes ?? []);
       })
       .catch((err) => {
         if (!cancelled) setError(errorText(err, "Failed to load the video."));
@@ -620,6 +627,14 @@ export default function VideoEditor({
         onSaved={(v) => setVideo((cur) => (cur ? { ...cur, scene: v.scene, sceneTh: v.sceneTh } : cur))}
       />
 
+      <ScenesPanel
+        videoId={videoId}
+        scenes={scenes}
+        shots={shots}
+        onScenes={setScenes}
+        onShots={(changed) => setShots((cur) => cur.map((s) => changed.find((c) => c.id === s.id) ?? s))}
+      />
+
       <Storyboard
         shots={shots}
         busy={busy}
@@ -638,8 +653,15 @@ export default function VideoEditor({
 
       <Space orientation="vertical" size={16} style={{ width: "100%" }}>
         {shots.map((shot) => (
+          <div key={shot.id}>
+          <ShotScenePicker
+            videoId={videoId}
+            shot={shot}
+            scenes={scenes}
+            disabled={busy}
+            onChanged={(changed) => setShots((cur) => cur.map((s) => changed.find((c) => c.id === s.id) ?? s))}
+          />
           <ShotCard
-            key={shot.id}
             pendingRevise={pendingRevise?.shotId === shot.id ? pendingRevise : null}
             onPendingReviseDone={() => setPendingRevise(null)}
             shot={shot}
@@ -670,6 +692,7 @@ export default function VideoEditor({
             onMove={(dir) => void move(shot, dir)}
             onDelete={() => void remove(shot)}
           />
+          </div>
         ))}
       </Space>
 
@@ -705,7 +728,7 @@ export default function VideoEditor({
         open={choosing !== null}
         profileId={profileId}
         end={choosing?.end ?? false}
-        scenePrefix={video.scene}
+        scenePrefix={choosing ? sceneOfShot(choosing.shot, video, scenes).text : video.scene}
         aspect={video.aspect}
         context={choosing ? `shot:${choosing.shot.id}:${choosing.end ? "end" : "start"}` : undefined}
         initialPrompt={
@@ -723,9 +746,16 @@ export default function VideoEditor({
             ? choosing.shot.imageId !== ""
               ? [{ imageId: choosing.shot.imageId, label: "Starting picture" }]
               : []
-            : shots
-                .filter((s) => s.imageId !== "" && s.id !== choosing?.shot.id)
-                .map((s) => ({ imageId: s.imageId, label: `Shot ${s.position}` }))
+            : [
+                // The picture of this shot's own place goes first (it is ticked by default), then the
+                // other shots made in the same place.
+                ...(choosing && sceneOfShot(choosing.shot, video, scenes).imageId !== ""
+                  ? [{ imageId: sceneOfShot(choosing.shot, video, scenes).imageId, label: `Scene: ${sceneOfShot(choosing.shot, video, scenes).label}` }]
+                  : []),
+                ...shots
+                  .filter((s) => s.imageId !== "" && s.id !== choosing?.shot.id && s.sceneId === (choosing?.shot.sceneId ?? ""))
+                  .map((s) => ({ imageId: s.imageId, label: `Shot ${s.position}` })),
+              ]
         }
         onClose={() => setChoosing(null)}
         onPick={pickPicture}

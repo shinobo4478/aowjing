@@ -44,6 +44,7 @@ const (
 type Proposer interface {
 	ProposeCast(ctx context.Context, r scriptwriter.CastRequest) (scriptwriter.CastProposals, error)
 	ProposeScenes(ctx context.Context, r scriptwriter.ScenesRequest) (scriptwriter.ScenesProposal, error)
+	PlanScenes(ctx context.Context, r scriptwriter.ScenePlanRequest) (scriptwriter.ScenePlan, error)
 }
 
 // Handler serves /workflows.
@@ -64,6 +65,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Delete("/{id}", h.delete)
 	r.Post("/{id}/propose-cast", h.proposeCast)
 	r.Post("/{id}/propose-scenes", h.proposeScenes)
+	r.Post("/{id}/plan-scenes", h.planScenes)
 	return r
 }
 
@@ -387,6 +389,39 @@ func (h *Handler) proposeScenes(w http.ResponseWriter, r *http.Request) {
 		out[i] = sceneDTO{Scene: s.Scene, SceneTh: s.SceneTh}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"scenes": out, "costUsd": res.CostUSD, "model": res.Model})
+}
+
+// planScenes asks the LLM which places the film needs (one or several, at most 4) and which shot
+// happens in which. It saves nothing and makes no picture: the screen shows the plan to choose from
+// and edit.
+func (h *Handler) planScenes(w http.ResponseWriter, r *http.Request) {
+	row, ok := h.load(w, r)
+	if !ok {
+		return
+	}
+	pc, ok := h.proposalContext(w, r, row)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), proposeTimeout)
+	defer cancel()
+	res, err := h.proposer.PlanScenes(ctx, scriptwriter.ScenePlanRequest{
+		Brief: pc.brief(), Idea: row.Idea, Scene: pc.video.Scene, Shots: pc.shots, Max: 4,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "The scenes could not be planned: "+err.Error())
+		return
+	}
+	type plannedDTO struct {
+		Name    string `json:"name"`
+		Scene   string `json:"scene"`
+		SceneTh string `json:"sceneTh"`
+	}
+	out := make([]plannedDTO, len(res.Scenes))
+	for i, s := range res.Scenes {
+		out[i] = plannedDTO{Name: s.Name, Scene: s.Scene, SceneTh: s.SceneTh}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"scenes": out, "assign": res.Assign, "costUsd": res.CostUSD, "model": res.Model})
 }
 
 // --- helpers ----------------------------------------------------------------

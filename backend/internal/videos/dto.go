@@ -1,6 +1,8 @@
 package videos
 
 import (
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 	"github.com/shinobo4478/aowjing/backend/internal/studio"
@@ -72,6 +74,8 @@ type shotDTO struct {
 	// Approved: the owner OKed this plan on the storyboard, so it may be made in
 	// bulk. Changing the plan clears it.
 	Approved bool `json:"approved"`
+	// SceneID is the place this shot happens in (a video_scenes id); "" = the video's own scene.
+	SceneID string `json:"sceneId"`
 	// LipsyncModel: "" for an ordinary clip; a lip-sync model key (studio/lipsync.go) for a
 	// TALKING shot, made from its picture and voice-over, as long as the voice-over.
 	LipsyncModel string `json:"lipsyncModel"`
@@ -121,6 +125,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 		EndImageID:         pgconv.UUIDString(s.EndImageID),
 		Approved:           s.Approved,
 		LipsyncModel:       s.LipsyncModel,
+		SceneID:            sceneIDString(s.SceneID),
 	}
 	if latest != nil {
 		d.Attempts = int(latest.Attempts)
@@ -147,4 +152,12 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 		}
 	}
 	return d
+}
+
+// sceneIDString is a shot's scene id as text, "" for none.
+func sceneIDString(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return pgconv.UUIDString(id)
 }

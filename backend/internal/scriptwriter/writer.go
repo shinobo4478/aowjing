@@ -153,6 +153,8 @@ func draftFrom(ctx context.Context, llm generate.LLM, model string, b Brief) (Dr
 // at no cost.
 type fakeLLM struct{}
 
+var planShotsLine = regexp.MustCompile(`There are (\d+) shot`)
+
 var shotsLine = regexp.MustCompile(`Number of shots: (\d+)`)
 
 func (fakeLLM) Complete(_ context.Context, req generate.LLMRequest) (generate.LLMResult, error) {
@@ -169,6 +171,21 @@ func (fakeLLM) Complete(_ context.Context, req generate.LLMRequest) (generate.LL
 	// Proposals for a workflow (see proposals.go): a small fixed cast and fixed scenes.
 	if strings.HasPrefix(req.Prompt, "Propose the cast.") {
 		return generate.LLMResult{Text: `{"members":[{"role":"hero","name":"พี่นักวิ่ง","note":"mid-30s man, short black hair, navy running jacket","picturePrompt":"A man in his mid-30s with short black hair and a navy running jacket stands facing the camera, full body, relaxed pose, on a plain light grey background.","picturePromptTh":"ผู้ชายวัยกลาง 30 ผมสั้นสีดำ สวมแจ็กเก็ตวิ่งสีกรมท่า ยืนหันหน้าเข้ากล้อง เต็มตัว ท่าสบายๆ บนพื้นหลังสีเทาอ่อนเรียบ"},{"role":"prop","name":"ขวดน้ำสีเขียว","note":"green sports bottle, cap open","picturePrompt":"A green sports water bottle with the cap open stands alone on a plain light grey background.","picturePromptTh":"ขวดน้ำกีฬาสีเขียวเปิดฝา ตั้งอยู่ลำพังบนพื้นหลังสีเทาอ่อนเรียบ"}]}`}, nil
+	}
+	if strings.HasPrefix(req.Prompt, "Plan the scenes.") {
+		// Two places: the first half of the shots in the first, the rest in the second.
+		n := 3
+		if m := planShotsLine.FindStringSubmatch(req.Prompt); m != nil {
+			n, _ = strconv.Atoi(m[1])
+		}
+		assign := make([]string, n)
+		for i := range assign {
+			assign[i] = "2"
+			if i < (n+1)/2 {
+				assign[i] = "1"
+			}
+		}
+		return generate.LLMResult{Text: `{"scenes":[{"name":"สนามแบด","scene":"A quiet indoor badminton court at dusk, a wooden bench along the left wall, cool light from high windows.","sceneTh":"สนามแบดมินตันในร่มตอนเย็นที่เงียบสงบ มีม้านั่งไม้ริมผนังซ้าย แสงเย็นจากหน้าต่างสูง"},{"name":"สวนสาธารณะ","scene":"A sunny park path in the early morning, tall trees on both sides, a green bench near a water fountain.","sceneTh":"ทางเดินในสวนสาธารณะยามเช้าที่แดดสดใส ต้นไม้สูงสองข้างทาง มีม้านั่งสีเขียวใกล้น้ำพุ"}],"assign":[` + strings.Join(assign, ",") + `]}`}, nil
 	}
 	if strings.HasPrefix(req.Prompt, "Propose scenes.") {
 		return generate.LLMResult{Text: `{"scenes":[{"scene":"A quiet indoor badminton court at dusk, a wooden bench along the left wall, cool light from high windows.","sceneTh":"สนามแบดมินตันในร่มตอนเย็นที่เงียบสงบ มีม้านั่งไม้ริมผนังซ้าย แสงเย็นจากหน้าต่างสูง"},{"scene":"A sunny park path in the early morning, tall trees on both sides, a green bench near a water fountain.","sceneTh":"ทางเดินในสวนสาธารณะยามเช้าที่แดดสดใส ต้นไม้สูงสองข้างทาง มีม้านั่งสีเขียวใกล้น้ำพุ"},{"scene":"A small apartment kitchen at night, a white counter, one warm lamp over the sink.","sceneTh":"ครัวห้องเช่าเล็กๆ ตอนกลางคืน เคาน์เตอร์สีขาว มีโคมไฟอุ่นหนึ่งดวงเหนือซิงก์"}]}`}, nil

@@ -221,9 +221,25 @@ export interface ShotAttempt {
 }
 
 /** One shot of a video: the editable plan plus its newest attempt. */
+/** A place of a video that happens in more than one (a short film). The place only: English for the picture
+ *  model, Thai for the owner, like Video.scene, with an optional picture that goes along as the reference of the
+ *  same place. A shot names its place (Shot.sceneId); no scene = the video's own scene (Video.scene). */
+export interface VideoScene {
+  id: string;
+  position: number;
+  /** A short label for the owner (may be empty). */
+  name: string;
+  scene: string;
+  sceneTh: string;
+  /** A stored picture of the place (GET /images/{id}), "" when none. */
+  imageId: string;
+}
+
 export interface Shot {
   id: string;
   videoId: string;
+  /** The place this shot happens in (a VideoScene id); "" = the video's own scene. */
+  sceneId: string;
   /** 1-based position in the video. */
   position: number;
   prompt: string;
@@ -737,8 +753,12 @@ export interface WorkflowCastProposal {
 export interface WorkflowSceneOption {
   scene: string;
   sceneTh: string;
-  /** The draft's own scene, or one the AI proposed. */
-  source: "draft" | "ai";
+  /** The draft's own scene, one the AI planned, or one the owner added. */
+  source: "draft" | "ai" | "manual";
+  /** A short label for the owner (may be empty). */
+  name?: string;
+  /** A stable number (0-99) that names the picture request of this option (wf:<id>:scene:<k>); older options use their index. */
+  k?: number;
 }
 
 /** What the screen keeps between visits. The server only stores it (as JSON). */
@@ -763,6 +783,12 @@ export interface WorkflowState {
     imageId: string;
     done: boolean;
     skipped: boolean;
+    /** Indexes of the options the film uses (one or several places); older states: just `chosen`. */
+    selected?: number[];
+    /** Per shot, in order: the index of the option (place) it happens in. */
+    assign?: number[];
+    /** The next `k` to give a new option. */
+    seq?: number;
   };
   pictures?: {
     /** The owner confirmed the price: requests may be made (until paused). */

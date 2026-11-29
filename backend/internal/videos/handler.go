@@ -57,6 +57,10 @@ func (h *Handler) Routes() http.Handler {
 	r.Put("/{id}/scene", h.setScene)
 	r.Put("/{id}/model", h.setModel)
 	r.Put("/{id}/aspect", h.setAspect)
+	r.Post("/{id}/scenes", h.createScene)
+	r.Put("/{id}/scenes/{sceneId}", h.updateScene)
+	r.Delete("/{id}/scenes/{sceneId}", h.deleteScene)
+	r.Put("/{id}/shot-scenes", h.assignScenes)
 	r.Delete("/{id}", h.delete)
 
 	r.Post("/{id}/shots", h.addShot)
@@ -214,9 +218,19 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		out[i] = toShotDTO(s, latest[id], takes[id], audio[id])
 		total += int(s.Seconds)
 	}
+	scenes, err := h.q.ListSceneRows(r.Context(), v.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to load the scenes.")
+		return
+	}
+	sceneOut := make([]sceneDTO, len(scenes))
+	for i, sc := range scenes {
+		sceneOut[i] = toSceneDTO(sc)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"video": toVideoDTO(v, len(shots), total),
-		"shots": out,
+		"video":  toVideoDTO(v, len(shots), total),
+		"shots":  out,
+		"scenes": sceneOut,
 	})
 }
 
