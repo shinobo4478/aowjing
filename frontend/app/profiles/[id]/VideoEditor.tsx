@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Popconfirm, Space, Spin, Typography } from "antd";
+import { Alert, App, Button, Card, Popconfirm, Space, Spin, Typography } from "antd";
 import {
   addShot,
   ApiError,
@@ -47,6 +47,7 @@ import ReviewPanel from "./ReviewPanel";
 import ShotCard, { type ShotDraft } from "./ShotCard";
 import Storyboard, { GenerateDock, isReadyToMake } from "./Storyboard";
 import { openShot } from "./openShot";
+import CastSection from "./CastSection";
 import SceneBox from "./SceneBox";
 import ScenesPanel, { ShotScenePicker } from "./ScenesPanel";
 import TakesModal from "./TakesModal";
@@ -635,6 +636,10 @@ export default function VideoEditor({
         onShots={(changed) => setShots((cur) => cur.map((s) => changed.find((c) => c.id === s.id) ?? s))}
       />
 
+      <Card size="small" style={{ marginBottom: 16 }} title="นักแสดงในเรื่องนี้ · Cast of this video">
+        <CastSection profileId={profileId} provider="fal" videoId={videoId} />
+      </Card>
+
       <Storyboard
         shots={shots}
         busy={busy}
@@ -727,6 +732,7 @@ export default function VideoEditor({
       <PictureModal
         open={choosing !== null}
         profileId={profileId}
+        videoId={videoId}
         end={choosing?.end ?? false}
         scenePrefix={choosing ? sceneOfShot(choosing.shot, video, scenes).text : video.scene}
         aspect={video.aspect}

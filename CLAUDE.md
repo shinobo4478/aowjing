@@ -1448,6 +1448,15 @@ An example frame of the profile's drawing style is identity (like look notes), n
 - No schema change: nothing to `ALTER`. Restart the api. Nothing in the screens uses the new route yet (PR 4).
 - **Verified** against a THROWAWAY database (dropped): `TestStyleFrameAgainstPostgres` (none → set → replace keeps one member and removes the old picture → a non-picture is refused → delete), and the video cast test now checks the refusals; `go test ./...` passes (the two integration tests run only with `TEST_DATABASE_URL`).
 
+## Screens and AI now use the VIDEO's cast (PRs 3 + 4 of 5, built 2026-11-29)
+
+The owner saw after PRs 1–2 that nothing had moved on screen; this makes the direction real.
+- **Backend readers:** Draft, "ให้ AI แก้ช็อตนี้", "ตรวจด้วย AI" and the Workflow's cast proposal read the VIDEO's cast (`castNotes(videoID)`, `ListVideoCastMembers`), not the profile's. `POST /videos/draft` takes `castIds` (library members of the profile; none = a film with no recurring cast): they are told to the writer and copied into the new video (`copyIntoVideo`, `libraryMembers` validates: not a video's member, not the style frame). A video made without a draft starts with an empty cast.
+- **Video page:** a "นักแสดงในเรื่องนี้ · Cast of this video" box (the same `CastSection` with `videoId`: add, edit, pictures, remove, and "ดึงจากคลังของช่อง…" to copy a library member in). The picture dialog (`PictureModal` → `KeyframePicker`, `videoId`) offers THAT video's cast plus the profile's style frame (ticked by default like before); without a video (the Generate dialog of a template clip) it still offers the library.
+- **Draft box:** the library as tick boxes "ใครอยู่ในเรื่องนี้" (nobody ticked by default). **Workflow:** the Caster adds the chosen members to the VIDEO (`createVideoCastMember`) and has a library import box; shot pictures use the video's cast (`pickCastIds`: its hero is the lead) + the style frame. **The profile's tab is now "คลังตัวละคร · Cast library"** (recurring subjects to import; its text says so).
+- **Behaviour change to know:** a profile's library is no longer put into every film by itself: the owner ticks who is in each film (Draft box, Caster import, or the video's Cast box). Existing videos have an EMPTY cast until the owner imports someone (the picture dialog then shows the style frame only).
+- No schema change (PR 1's `video_id`); restart api (and worker). **Verified:** `go test ./...`, the integration test against a throwaway DB now also covers `libraryMembers` (a video's member, the style frame and an unknown id are refused), `tsc` clean, eslint shows only errors that were there before (`useWorkflow.ts`, `VideosSection.tsx`, `ShotCard.tsx`). **NOT verified on screen:** the new Cast box, the Draft tick boxes, the Caster import and the picture dialog (the owner's api was not restarted from this branch; checked by type and reading only). PR 5 (profile `default_format`, Workflow for 3d/2d) is not built.
+
 ## Explicitly OUT of scope (still not built)
 
 - TikTok / Instagram integration — after YouTube is solid

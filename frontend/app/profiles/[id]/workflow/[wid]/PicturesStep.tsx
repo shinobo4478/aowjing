@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Select, Space, Tag, Typography } from "antd";
 import { ZoomableImage } from "@/components/ZoomableImage";
-import { createKeyframe, getKeyframe, imageSrc, listCast, updateShot } from "@/lib/api";
+import { createKeyframe, getKeyframe, imageSrc, listCast, listVideoCast, updateShot } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
 import { sceneOfShot } from "@/lib/scenes";
 import {
@@ -159,7 +159,9 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
     // The lead and the style reference only (for a close-up of the lead).
     let leadOnlyIds: string[] = [];
     if (requests.length > 0) {
-      const list = await listCast(c.profile.id);
+      // Who is in THIS film (its own cast) and the profile's style frame.
+      const [filmCast, library] = await Promise.all([listVideoCast(c.video.id), listCast(c.profile.id)]);
+      const list = { cast: [...library.cast.filter((m) => m.role === "style"), ...filmCast.cast] };
       // A shot carries the picture of ITS place (one of the video's places, or the single scene's):
       // keep one slot free for it when any place has a picture.
       const anySceneImage = (c.state.scene?.imageId ?? "") !== "" || c.scenes.some((s) => s.imageId !== "");

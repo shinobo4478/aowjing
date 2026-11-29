@@ -315,6 +315,38 @@ export function removeCastImage(profileId: string, castId: string, imageId: stri
   });
 }
 
+// --- The cast of ONE video (who appears in this film). Its pictures use the profile's image routes above. ---
+
+export function listVideoCast(videoId: string) {
+  return request<CastList>(`/videos/${videoId}/cast`);
+}
+
+export function createVideoCastMember(videoId: string, input: CastInput) {
+  return request<{ member: CastMember }>(`/videos/${videoId}/cast`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  }).then((r) => r.member);
+}
+
+export function updateVideoCastMember(videoId: string, castId: string, input: CastInput) {
+  return request<{ member: CastMember }>(`/videos/${videoId}/cast/${castId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  }).then((r) => r.member);
+}
+
+export function deleteVideoCastMember(videoId: string, castId: string) {
+  return request<void>(`/videos/${videoId}/cast/${castId}`, { method: "DELETE" });
+}
+
+/** Copies a member of the profile's library into the video (same pictures). Returns the video's cast. */
+export function importVideoCast(videoId: string, castId: string) {
+  return request<CastList>(`/videos/${videoId}/cast/import`, {
+    method: "POST",
+    body: JSON.stringify({ castId }),
+  });
+}
+
 // --- Keyframes (make the starting picture of a clip with an image model) ---
 
 export function getKeyframeModels() {
@@ -491,6 +523,9 @@ export function draftVideo(input: {
   /** The model and sound of the new video; left out they are the profile's defaults. */
   videoModel?: string;
   videoAudio?: boolean;
+  /** Library members (the profile's own cast) that appear in this film; they are copied into the
+   *  new video's own cast and the AI is told about them. None = a film with no recurring cast. */
+  castIds?: string[];
   /** The frame shape of the new video (default 9:16). */
   aspect?: string;
 }) {

@@ -32,7 +32,7 @@ const (
 	// maxStateBytes caps what the screen may keep in a workflow's state.
 	maxStateBytes = 64 << 10
 
-	// maxProposedCast is the most members one proposal asks for (the profile's cast
+	// maxProposedCast is the most members one proposal asks for (the video's cast
 	// has room for 8 in all).
 	maxProposedCast = 4
 
@@ -268,7 +268,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 }
 
 // context gathers what both proposals need: the profile, the video's scene and the
-// starting-picture prompts of its shots, and the profile's cast.
+// starting-picture prompts of its shots, and the VIDEO's cast (who is already in this film).
 type proposalContext struct {
 	profile sqlc.Profile
 	video   sqlc.Video
@@ -299,7 +299,7 @@ func (h *Handler) proposalContext(w http.ResponseWriter, r *http.Request, row sq
 	for _, s := range shots {
 		pc.shots = append(pc.shots, s.PicturePrompt)
 	}
-	members, err := h.q.ListCastMembers(r.Context(), row.ProfileID)
+	members, err := h.q.ListVideoCastMembers(r.Context(), row.VideoID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to load the cast.")
 		return pc, false
@@ -319,7 +319,7 @@ func (pc proposalContext) brief() scriptwriter.Brief {
 
 // proposeCast asks the LLM which cast the story needs. It saves nothing and makes no
 // picture: the screen shows the members, makes their pictures (asking first) and adds the
-// chosen ones to the profile's cast. The only cost is the model's reply.
+// chosen ones to the video's cast. The only cost is the model's reply.
 func (h *Handler) proposeCast(w http.ResponseWriter, r *http.Request) {
 	row, ok := h.load(w, r)
 	if !ok {
@@ -331,7 +331,7 @@ func (h *Handler) proposeCast(w http.ResponseWriter, r *http.Request) {
 	}
 	room := studio.MaxCastMembers - len(pc.cast)
 	if room <= 0 {
-		writeFieldError(w, "cast", "The profile's cast is full; remove a member first or skip this step.")
+		writeFieldError(w, "cast", "This video's cast is full; remove a member first or skip this step.")
 		return
 	}
 	if room > maxProposedCast {

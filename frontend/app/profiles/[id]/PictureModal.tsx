@@ -24,6 +24,7 @@ type Source = "ai" | "past" | "file" | "link";
 export default function PictureModal({
   open,
   profileId,
+  videoId,
   scenePictures,
   end = false,
   initialPrompt = { english: "", thai: "" },
@@ -35,6 +36,8 @@ export default function PictureModal({
 }: {
   open: boolean;
   profileId: string;
+  /** The video the picture is for: who may appear is THAT video's cast. */
+  videoId?: string;
   /** The video's frame shape: pictures made or uploaded here are cut to exactly it. */
   aspect?: string;
   /** The video's scene (English): put in front of the picture prompt of a STARTING
@@ -70,6 +73,7 @@ export default function PictureModal({
       {open && (
         <Chooser
           profileId={profileId}
+          videoId={videoId}
           scenePictures={scenePictures}
           end={end}
           initialPrompt={initialPrompt}
@@ -85,6 +89,7 @@ export default function PictureModal({
 
 function Chooser({
   profileId,
+  videoId,
   scenePictures,
   end,
   initialPrompt,
@@ -94,6 +99,7 @@ function Chooser({
   onPick,
 }: {
   profileId: string;
+  videoId?: string;
   aspect?: string;
   context?: string;
   end: boolean;
@@ -182,6 +188,7 @@ function Chooser({
       {source === "ai" && (
         <KeyframePicker
           profileId={profileId}
+          videoId={videoId}
           value={madeId}
           onChange={setMadeId}
           scenePictures={scenePictures}

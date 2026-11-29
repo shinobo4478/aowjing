@@ -980,6 +980,9 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		Mode      string `json:"mode"`
 		ProductID string `json:"productId"`
 		// VideoModel and VideoAudio choose the model and the sound for the new video;
+		// CastIDs are the profile's LIBRARY members that appear in this film (none ticked = a film
+		// with no recurring cast). They are copied into the new video's own cast.
+		CastIDs []string `json:"castIds"`
 		// left out, they come from the profile (its default).
 		VideoModel string `json:"videoModel"`
 		VideoAudio *bool  `json:"videoAudio"`
@@ -1034,9 +1037,17 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		Mode: scriptwriter.Mode(body.Mode), VideoStyle: profile.VideoStyle,
 		SecondsOptions: model.Seconds,
 	}
-	if brief.Cast, err = h.castNotes(r.Context(), profileID); err != nil {
+	chosen, msg, err := h.libraryMembers(r.Context(), profileID, body.CastIDs)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to load the cast.")
 		return
+	}
+	if msg != "" {
+		writeFieldError(w, "castIds", msg)
+		return
+	}
+	for _, m := range chosen {
+		brief.Cast = append(brief.Cast, scriptwriter.CastNote{Role: m.Role, Name: m.Name, Note: m.Note})
 	}
 	if brief.Mode == scriptwriter.ModeProduct {
 		product, msg, err := h.productNote(r.Context(), body.ProductID)
@@ -1100,6 +1111,13 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	for _, m := range chosen {
+		if err := copyIntoVideo(r.Context(), h.q, v, m); err != nil {
+			_, _ = h.q.DeleteVideo(r.Context(), v.ID)
+			writeError(w, http.StatusInternalServerError, "The draft was written but its cast was not saved.")
+			return
+		}
+	}
 	// A narrated shot's length comes from its narration, so add the real ones up.
 	totalSeconds, tooLong := 0, 0
 	for _, s := range d.Shots {
@@ -1117,10 +1135,10 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// castNotes reads the profile's cast for the script helper (names and notes
+// castNotes reads the VIDEO's cast for the script helper (names and notes
 // only; the pictures are used later, when a shot's picture is made).
-func (h *Handler) castNotes(ctx context.Context, profileID pgtype.UUID) ([]scriptwriter.CastNote, error) {
-	members, err := h.q.ListCastMembers(ctx, profileID)
+func (h *Handler) castNotes(ctx context.Context, videoID pgtype.UUID) ([]scriptwriter.CastNote, error) {
+	members, err := h.q.ListVideoCastMembers(ctx, videoID)
 	if err != nil {
 		return nil, err
 	}
