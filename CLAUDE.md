@@ -18,11 +18,30 @@ the real to-do for the owner: most were only tried with the fake model).
 voice-over", "Thai voice samples", "Narration and the voice-over of a shot". Pictures → "Phase 4" items 4 and "Pictures made for a shot…".
 Editor/export → "Shot card sections…", "Play the whole video and hand the clips to the editor". Money → "Price check, daily limit…".
 
+**Right now (2026-11-29 evening; for a session picking this up mid-work, e.g. from the owner's phone; delete this block when it is stale):**
+- *Merged today:* #69 the video model belongs to the video ("The video model belongs to the video…"), #70 talking shots ("Talking shots…"),
+  #71 the voice-over is uploaded to fal's CDN (fal refuses an audio data URI), and the fix for Fabric below. #68 the Workflow was merged by
+  the OWNER at 05:04 UTC (they review before merging; it is the one PR I never merge myself unless told).
+- *The talking-shot test (owner, real money, in progress):* **OmniHuman 1.5 works with Thai** (owner: usable, but the mouth shapes are not yet
+  natural). **Fabric 1.0 failed** with `422 url_too_long` on `image_url` (fal allows 2083 characters; a picture as a data URI is far
+  longer): the generator now uploads the picture too, for both models (this PR) — **the owner has not retried Fabric yet**. Still to do: Fabric
+  vs OmniHuman on the same picture and voice, OmniHuman with a gesture prompt, the film mix with Kling shots, then the real bill (the
+  billing lookup returned nothing 6 minutes after the OmniHuman clip, it lags: ask `POST /credits/fal/costs` again, or the Cost column) and
+  set the prices in `studio/lipsync.go` from it. The full test plan is the NOT-verified list of the Talking shots section plus: free UI
+  checks first, a ~3 s gate clip (about $0.5), a 6 s A/B (about $1.9), the prompt test (about $1), the film mix (about $0.8).
+- *Decisions waiting for the test:* which lip-sync model is the default, whether voice-overs over 15 s are needed (a generation row holds 3–15 s),
+  whether to keep Fabric. fal does not document how long an uploaded file lives.
+- *The owner's dev machine:* the dev DB has every `ALTER` up to `video_shots.lipsync_model`; api + worker run in real-key mode from the
+  working tree (usually branch `feat/workflow` = main + #68); restart both after pulling Go changes. The old untracked
+  `aowjing-video-pipeline-handoff.md` in the repo root is a stale note from 2026-11-26: ignore it.
+- *Starting from another machine:* clone, read this file; no secrets are in the repo (the fal key is entered in the app's Settings); a new
+  database from `db/schema.sql` has every table and column.
+
 **Dev database:** (the app runs every feature against it) every `ALTER TABLE` / `CREATE TABLE` named in the sections below has been applied to the owner's dev DB (the last
 ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new database from `db/schema.sql` has them all.
 
 **Open items (the one list):**
-- *To review (open PR, deliberately NOT merged): the Workflow* (see its section): try it on a realistic profile with real money (the app asks at
+- *Merged by the owner, not yet tried with real money: the Workflow* (see its section): try it on a realistic profile with real money (the app asks at
   every paid step): is the proposed cast sensible, do the cast and scene pictures keep the shots consistent, what does one whole run cost.
 - *Owner to try, with real money, the app asks first:* a talking shot (see "Talking shots": the first test is in its NOT-verified list); a real Explainer draft (Thai-only narration, starts with a Thai word, within the
   budget) with source material; "ให้ AI แก้ช็อตนี้" on a bad shot (e.g. shot 3 of "ลดน้ำหนักแต่น้ำหนักขึ้น"); "ตรวจด้วย AI" on a real draft
@@ -1176,7 +1195,7 @@ Frontend only, no API or schema change.
 ## Workflow: idea → draft → cast → scene → shot pictures → (owner presses) clips (built 2026-11-29, realistic profiles first)
 
 A semi-manual pipeline around a draft, meant to be automated later. **Only fal profiles with the realistic style** can start one (the API
-refuses others). Not merged on purpose: the owner wanted to look at it first.
+refuses others). Merged by the owner after their review (2026-11-29).
 - **Start:** Videos tab → "New workflow" (realistic profiles only): an idea / topic / synopsis, format (general or film), shots, seconds →
   confirm (a few cents of AI writing) → `POST /videos/draft` (an ordinary video) then `POST /workflows {profileId, videoId, idea}` → the
   page `/profiles/{id}/workflow/{wid}`. Videos made by a workflow show a "Workflow" button in the list and cards.

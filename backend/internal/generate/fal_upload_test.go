@@ -92,3 +92,23 @@ func TestAudioExt(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeDataURI(t *testing.T) {
+	ct, data, ok := decodeDataURI("data:image/jpeg;base64,/9j/4AAQ")
+	if !ok || ct != "image/jpeg" || len(data) == 0 || data[0] != 0xff || data[1] != 0xd8 {
+		t.Errorf("got %q %v %v", ct, data, ok)
+	}
+	for _, bad := range []string{"https://example.com/a.jpg", "data:image/png,rawtext", "data:image/png;base64,@@@", ""} {
+		if _, _, ok := decodeDataURI(bad); ok {
+			t.Errorf("%q should not decode", bad)
+		}
+	}
+}
+
+func TestImageExt(t *testing.T) {
+	for in, want := range map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ""} {
+		if got := imageExt(in); got != want {
+			t.Errorf("imageExt(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

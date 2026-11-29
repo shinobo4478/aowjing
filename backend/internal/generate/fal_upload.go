@@ -3,11 +3,13 @@ package generate
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 )
 
 // falRestBase is fal's REST host, which hands out upload addresses on its CDN.
@@ -66,4 +68,33 @@ func (c *falClient) upload(ctx context.Context, name, contentType string, data [
 		return "", fmt.Errorf("fal upload: http %d: %s", resp.StatusCode, bytes.TrimSpace(snippet))
 	}
 	return init.FileURL, nil
+}
+
+// decodeDataURI splits "data:<type>;base64,<payload>" into the content type and the bytes.
+// ok is false for anything that is not a base64 data URI.
+func decodeDataURI(s string) (contentType string, data []byte, ok bool) {
+	rest, found := strings.CutPrefix(s, "data:")
+	if !found {
+		return "", nil, false
+	}
+	meta, payload, found := strings.Cut(rest, ",")
+	if !found || !strings.HasSuffix(meta, ";base64") {
+		return "", nil, false
+	}
+	b, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil {
+		return "", nil, false
+	}
+	return strings.TrimSuffix(meta, ";base64"), b, true
+}
+
+// imageExt is the file extension for the picture types the app stores (JPG and PNG).
+func imageExt(contentType string) string {
+	switch contentType {
+	case "image/jpeg", "image/jpg":
+		return ".jpg"
+	case "image/png":
+		return ".png"
+	}
+	return ""
 }
