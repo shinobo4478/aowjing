@@ -15,9 +15,13 @@ type runningItem struct {
 	ProfileID   string `json:"profileId"`
 	ProfileName string `json:"profileName"`
 	// What it is, in words: "Video "The bag drop" - shot 2" or "3 pictures".
-	Label     string `json:"label"`
-	Seconds   int    `json:"seconds,omitempty"` // clips only
-	Model     string `json:"model,omitempty"`   // clips only: the video model's label
+	Label   string `json:"label"`
+	Seconds int    `json:"seconds,omitempty"` // clips only
+	Model   string `json:"model,omitempty"`   // clips only: the video model's label
+	// ImageID is the stored picture the clip starts from (GET /images/{id}); ImageURL a pasted link
+	// instead. Clips only, both empty when the clip has none.
+	ImageID   string `json:"imageId,omitempty"`
+	ImageURL  string `json:"imageUrl,omitempty"`
 	CreatedAt string `json:"createdAt"`
 }
 
@@ -41,12 +45,17 @@ func (h *Handler) running(w http.ResponseWriter, r *http.Request) {
 		if c.ShotPosition > 0 {
 			label = "Video “" + c.VideoTitle + "”, shot " + strconv.Itoa(int(c.ShotPosition))
 		}
-		items = append(items, runningItem{
+		item := runningItem{
 			ID: pgconv.UUIDString(c.ID), Kind: "clip",
 			ProfileID: pgconv.UUIDString(c.ProfileID), ProfileName: c.ProfileName,
 			Label: label, Seconds: int(c.Seconds), Model: studio.ClipLabel(c.VideoModel),
+			ImageURL:  c.ImageUrl,
 			CreatedAt: pgconv.TimeString(c.CreatedAt),
-		})
+		}
+		if c.ImageID.Valid {
+			item.ImageID = pgconv.UUIDString(c.ImageID)
+		}
+		items = append(items, item)
 	}
 	for _, k := range frames {
 		label := strconv.Itoa(int(k.Count)) + " pictures"

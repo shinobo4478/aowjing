@@ -24,8 +24,7 @@ Editor/export → "Shot card sections…", "Play the whole video and hand the cl
   the OWNER at 05:04 UTC (they review before merging; it is the one PR I never merge myself unless told).
 - *The talking-shot test (owner, real money, in progress):* **OmniHuman 1.5 works with Thai** (owner: usable, but the mouth shapes are not yet
   natural). **Fabric 1.0 failed** with `422 url_too_long` on `image_url` (fal allows 2083 characters; a picture as a data URI is far
-  longer): the generator now uploads the picture too, for both models (this PR) — **the owner has not retried Fabric yet**. Still to do: Fabric
-  vs OmniHuman on the same picture and voice, OmniHuman with a gesture prompt, the film mix with Kling shots, then the real bill (the
+  longer): the generator now uploads the picture too, for both models (#72). **Owner retried Fabric: its mouth looks MORE natural than OmniHuman's** (so Fabric, $0.15/s, no prompt, is the likelier default; not yet decided). Still to do: the gesture-prompt test on OmniHuman (does it steer anything?), the film mix with Kling shots, then the real bill (the
   billing lookup returned nothing 6 minutes after the OmniHuman clip, it lags: ask `POST /credits/fal/costs` again, or the Cost column) and
   set the prices in `studio/lipsync.go` from it. The full test plan is the NOT-verified list of the Talking shots section plus: free UI
   checks first, a ~3 s gate clip (about $0.5), a 6 s A/B (about $1.9), the prompt test (about $1), the film mix (about $0.8).
@@ -788,6 +787,8 @@ repriced and relabelled clips already made, and one video could not mix models. 
   and a live elapsed time, linking to the profile. Source: `GET /dashboard/running` (clips + picture requests with
   status pending), polled every 5 s while busy, 20 s idle, and at once after any POST to /generations, /videos or
   /keyframes; the credit balance refreshes when the list shrinks.
+  Each clip row shows the picture it starts from (`imageId` or a pasted `imageUrl` on that reply; clips only). The pill is centred with `vertical-align: middle` (the header's space item is a 60 px line box, so an inline-flex button sat on the baseline, 5 px high).
+- **Compare takes (`TakesModal.tsx`):** every take is the same height (340 px); a failed or still-rendering one shows a stand-in of that size, and a failed one has a "ดู error" button that opens the reason in a popover instead of printing a whole fal error reply in the card.
 - The sun/moon theme switch's chosen item is now a circle (antd rounds it less than the track by default).
 - **Status tag (`components/Tally.tsx`):** a glowing dot in a capsule tinted with the status colour (`--tally`); Rendering
   still pulses, Done and Failed are still. Stronger capsule/glow in light mode.
