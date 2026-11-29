@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"errors"
 	"math"
 	"strconv"
 )
@@ -207,4 +208,30 @@ func (m VideoModel) SecondsList() string {
 		s += strconv.Itoa(n)
 	}
 	return s + " or " + strconv.Itoa(m.Seconds[len(m.Seconds)-1])
+}
+
+// ErrUnknownModel is returned by ResolveModel for a model key that is not in the registry.
+var ErrUnknownModel = errors.New("unknown video model")
+
+// ResolveModel picks the video model and the sound setting for a new video: what the
+// request asked for, else the profile's own setting (a profile's model is only the
+// default offered when a video is made). An unknown model key is an error, so a typo
+// is not quietly replaced by another model; `audio` nil means "the profile's".
+func ResolveModel(requested string, audio *bool, profileModel string, profileAudio bool) (ModelKey, bool, error) {
+	key := requested
+	if key == "" {
+		key = profileModel
+	}
+	m, ok := lookupModel(ModelKey(key))
+	if !ok {
+		if requested != "" {
+			return "", false, ErrUnknownModel
+		}
+		// The profile's stored key is unknown (the API never stores one): the default.
+		m, _ = lookupModel(DefaultModel)
+	}
+	if audio == nil {
+		return m.Key, profileAudio, nil
+	}
+	return m.Key, *audio, nil
 }

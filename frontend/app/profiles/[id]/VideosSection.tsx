@@ -6,10 +6,11 @@ import { Alert, App, Button, Card, Col, Empty, Flex, Form, Input, Modal, Popconf
 import type { TableColumnsType } from "antd";
 import PortraitCover from "@/components/PortraitCover";
 import Stripe from "@/components/Stripe";
-import { ApiError, createVideo, deleteVideo, imageSrc, listVideos, listWorkflows } from "@/lib/api";
+import VideoModelField from "@/components/VideoModelField";
+import { ApiError, createVideo, deleteVideo, getStudioPricing, imageSrc, listVideos, listWorkflows } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { tapeColor } from "@/lib/tape";
-import type { ProviderKey, Video, Workflow } from "@/lib/types";
+import type { ProviderKey, StudioPricing, Video, Workflow } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
 import DraftModal from "./DraftModal";
 import VideoEditor from "./VideoEditor";
@@ -56,6 +57,10 @@ export default function VideosSection({
   const [workflows, setWorkflows] = useState<Record<string, Workflow>>({});
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
+  // The new video's model and sound: they start at the profile's defaults each time the box opens.
+  const [newModel, setNewModel] = useState(videoModel);
+  const [newAudio, setNewAudio] = useState(videoAudio);
+  const [pricing, setPricing] = useState<StudioPricing | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setViewState] = useState<View>("cards");
   // Read the remembered layout after mount (the first render must match the server's).
@@ -110,7 +115,7 @@ export default function VideosSection({
     setBusy(true);
     setTitleError(null);
     try {
-      const v = await createVideo(profileId, title);
+      const v = await createVideo(profileId, title, newModel, newAudio);
       setCreating(false);
       setTitle("");
       open(v.id);
@@ -140,8 +145,6 @@ export default function VideosSection({
         key={openId}
         videoId={openId}
         profileId={profileId}
-        videoModel={videoModel}
-        videoAudio={videoAudio}
         narratorVoice={narratorVoice}
         onBack={backToList}
       />
@@ -261,7 +264,15 @@ export default function VideosSection({
         <Button disabled={provider !== "fal"} onClick={() => setDrafting(true)}>
           Draft with AI
         </Button>
-        <Button disabled={provider !== "fal"} onClick={() => setCreating(true)}>
+        <Button
+          disabled={provider !== "fal"}
+          onClick={() => {
+            setNewModel(videoModel);
+            setNewAudio(videoAudio);
+            if (!pricing) getStudioPricing().then(setPricing).catch(() => {});
+            setCreating(true);
+          }}
+        >
           New video
         </Button>
         </Flex>
@@ -333,6 +344,7 @@ export default function VideosSection({
         open={flowing}
         profileId={profileId}
         videoModel={videoModel}
+        videoAudio={videoAudio}
         onClose={() => setFlowing(false)}
         onCreated={(w) => {
           setFlowing(false);
@@ -343,6 +355,7 @@ export default function VideosSection({
         open={drafting}
         profileId={profileId}
         videoModel={videoModel}
+        videoAudio={videoAudio}
         onClose={() => setDrafting(false)}
         onDrafted={(v) => {
           setDrafting(false);
@@ -370,6 +383,17 @@ export default function VideosSection({
               maxLength={120}
               placeholder="The cat and the plastic bag"
               autoFocus
+            />
+          </Form.Item>
+          <Form.Item label="โมเดลวิดีโอ · Video model" extra="เริ่มจากค่าเริ่มต้นของ Profile เปลี่ยนทีหลังได้ในหน้าวิดีโอ">
+            <VideoModelField
+              model={newModel}
+              audio={newAudio}
+              pricing={pricing}
+              onChange={(m, a) => {
+                setNewModel(m);
+                setNewAudio(a);
+              }}
             />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy} disabled={title.trim() === ""}>

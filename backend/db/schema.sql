@@ -173,6 +173,11 @@ CREATE TABLE IF NOT EXISTS videos (
     -- picture prompts) and on one made without a draft.
     scene      text        NOT NULL DEFAULT '',
     scene_th   text        NOT NULL DEFAULT '',
+    -- The video model (a studio.ModelKey) and whether its clips have sound, chosen
+    -- when the video is made. The profile's own setting is only the default offered
+    -- there, so changing it later does not touch a video already made.
+    video_model text       NOT NULL DEFAULT 'kling-v3',
+    video_audio boolean    NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -275,6 +280,12 @@ CREATE TABLE IF NOT EXISTS generations (
     error              text        NOT NULL DEFAULT '',
     provider           text        NOT NULL,
     model              text        NOT NULL DEFAULT '',
+    -- The video model (studio.ModelKey) and sound setting this clip was ASKED for,
+    -- copied from its video (or, for a clip made from a template, from the profile)
+    -- when it was queued. Price, spending limit and labels read these, never the
+    -- profile's current setting. `model` above is what the provider reports.
+    video_model        text        NOT NULL DEFAULT 'kling-v3',
+    video_audio        boolean     NOT NULL DEFAULT false,
     -- fal's id for the request that made this clip (set when the job is sent;
     -- '' for text-only runs and clips made before this column existed). It is
     -- the key for looking the real bill up in fal's billing events.

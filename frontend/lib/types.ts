@@ -58,9 +58,10 @@ export interface Profile {
   provider: ProviderKey;
   /** Which video style its clips use (fal profiles). */
   videoStyle: VideoStyle;
-  /** Which video model makes its clips (fal profiles). */
+  /** The DEFAULT video model for its videos (fal profiles): offered when a video is made,
+   *  where it can be changed. A video keeps the model it was made with. */
   videoModel: VideoModel;
-  /** Whether its clips are made with sound (fal profiles). Off by default. */
+  /** The default for whether clips have sound (fal profiles). Off by default. */
   videoAudio: boolean;
   /** This profile's OWN look in English (line, colours, how things are drawn),
    *  added to every picture prompt of the profile. */
@@ -185,6 +186,10 @@ export interface Video {
    *  shots carry the scene inside their own picture prompts. */
   scene: string;
   sceneTh: string;
+  /** The model this video's clips are made with and whether they have sound. Chosen when the
+   *  video is made (the profile's own setting is only the default offered then) and kept on it. */
+  videoModel: VideoModel;
+  videoAudio: boolean;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }

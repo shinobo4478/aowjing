@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
+import VideoModelField from "@/components/VideoModelField";
 import { ApiError, createWorkflow, draftVideo, getStudioPricing } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
 import { pricingFor, type StudioPricing, type Workflow } from "@/lib/types";
@@ -29,12 +30,14 @@ export default function WorkflowModal({
   open,
   profileId,
   videoModel,
+  videoAudio,
   onClose,
   onCreated,
 }: {
   open: boolean;
   profileId: string;
   videoModel: string;
+  videoAudio: boolean;
   onClose: () => void;
   onCreated: (workflow: Workflow) => void;
 }) {
@@ -48,21 +51,26 @@ export default function WorkflowModal({
       destroyOnHidden
       {...mobileModal}
     >
-      {open && <WorkflowForm profileId={profileId} videoModel={videoModel} onCreated={onCreated} />}
+      {open && <WorkflowForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} onCreated={onCreated} />}
     </Modal>
   );
 }
 
 function WorkflowForm({
   profileId,
-  videoModel,
+  defaultModel,
+  defaultAudio,
   onCreated,
 }: {
   profileId: string;
-  videoModel: string;
+  /** The profile's default model and sound: what this workflow's video starts at. */
+  defaultModel: string;
+  defaultAudio: boolean;
   onCreated: (workflow: Workflow) => void;
 }) {
   const { message, modal } = App.useApp();
+  const [videoModel, setVideoModel] = useState(defaultModel);
+  const [videoAudio, setVideoAudio] = useState(defaultAudio);
   const [idea, setIdea] = useState("");
   const [shots, setShots] = useState(5);
   const [seconds, setSeconds] = useState(5);
@@ -79,6 +87,16 @@ function WorkflowForm({
       });
   }, []);
   const secondsOptions = pricingFor(pricing, videoModel)?.seconds ?? Array.from({ length: 13 }, (_, i) => i + 3);
+
+  // Another model may not take the chosen length (Veo: 4, 6 or 8): move to the nearest it does.
+  function changeModel(model: string, audio: boolean) {
+    setVideoModel(model);
+    setVideoAudio(audio);
+    const options = pricingFor(pricing, model)?.seconds;
+    if (options && options.length > 0 && !options.includes(seconds)) {
+      setSeconds(options.reduce((best, s) => (Math.abs(s - seconds) < Math.abs(best - seconds) ? s : best), options[0]));
+    }
+  }
 
   function confirm() {
     modal.confirm({
@@ -105,7 +123,7 @@ function WorkflowForm({
     setErrors({});
     let drafted: { id: string } | null = null;
     try {
-      const r = await draftVideo({ profileId, topic: idea, shots, seconds, mode });
+      const r = await draftVideo({ profileId, topic: idea, shots, seconds, mode, videoModel, videoAudio });
       drafted = r.video;
       refreshCredits();
       message.success(`AI เขียนร่างแล้ว (${r.model}) ราคา ${formatUsd(r.costUsd)}`);
@@ -156,6 +174,18 @@ function WorkflowForm({
         <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
           {MODES.find((m) => m.value === mode)?.hint}
         </Typography.Text>
+      </div>
+
+      <div style={{ marginTop: 20 }}>
+        <Typography.Text>โมเดลวิดีโอ · Video model</Typography.Text>
+        <div style={{ marginTop: 4 }}>
+          <VideoModelField model={videoModel} audio={videoAudio} onChange={changeModel} pricing={pricing} />
+        </div>
+        {errors.videoModel && (
+          <Typography.Text type="danger" style={{ display: "block", marginTop: 4 }}>
+            {errors.videoModel}
+          </Typography.Text>
+        )}
       </div>
 
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 20 }}>

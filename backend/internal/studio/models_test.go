@@ -80,3 +80,35 @@ func TestFastModelOffersOnlyWhatWasRead(t *testing.T) {
 		t.Errorf("Veo Fast should not offer text-only clips or an end picture until those endpoints are read: %+v", fast)
 	}
 }
+
+func TestResolveModel(t *testing.T) {
+	yes, no := true, false
+	tests := []struct {
+		name      string
+		requested string
+		audio     *bool
+		pModel    string
+		pAudio    bool
+		wantKey   ModelKey
+		wantAudio bool
+		wantErr   bool
+	}{
+		{"nothing asked: the profile's own", "", nil, "veo-3.1", true, ModelVeo31, true, false},
+		{"model asked, sound from profile", "kling-v3", nil, "veo-3.1", true, ModelKlingV3, true, false},
+		{"both asked", "veo-3.1-fast", &no, "kling-v3", true, ModelVeo31Fast, false, false},
+		{"sound asked on", "", &yes, "kling-v3", false, ModelKlingV3, true, false},
+		{"unknown asked: an error, not another model", "no-such", nil, "kling-v3", false, "", false, true},
+		{"unknown on the profile: the default", "", nil, "gone", false, DefaultModel, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key, audio, err := ResolveModel(tt.requested, tt.audio, tt.pModel, tt.pAudio)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err == nil && (key != tt.wantKey || audio != tt.wantAudio) {
+				t.Errorf("got %q audio=%v, want %q audio=%v", key, audio, tt.wantKey, tt.wantAudio)
+			}
+		})
+	}
+}

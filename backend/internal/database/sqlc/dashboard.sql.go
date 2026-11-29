@@ -408,7 +408,7 @@ func (q *Queries) DashUnpinnedProducts(ctx context.Context) ([]DashUnpinnedProdu
 }
 
 const runningClips = `-- name: RunningClips :many
-SELECT g.id, g.seconds, g.created_at, p.id AS profile_id, p.name AS profile_name, p.video_model,
+SELECT g.id, g.seconds, g.created_at, p.id AS profile_id, p.name AS profile_name, g.video_model,
        COALESCE(v.title, '')::text AS video_title, COALESCE(s.position, 0)::smallint AS shot_position
 FROM generations g
 JOIN profiles p ON p.id = g.profile_id

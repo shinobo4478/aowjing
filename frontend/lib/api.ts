@@ -378,10 +378,21 @@ export function listVideos(profileId: string) {
   ).then((r) => r.videos);
 }
 
-export function createVideo(profileId: string, title: string) {
+/** `videoModel` / `videoAudio` choose the model and sound for the new video; left out they
+ *  are the profile's defaults. */
+export function createVideo(profileId: string, title: string, videoModel?: string, videoAudio?: boolean) {
   return request<{ video: Video }>("/videos", {
     method: "POST",
-    body: JSON.stringify({ profileId, title }),
+    body: JSON.stringify({ profileId, title, videoModel, videoAudio }),
+  }).then((r) => r.video);
+}
+
+/** Changes the video's model and/or sound. Clips already made keep theirs; shots made
+ *  after it use the new one. */
+export function setVideoModel(id: string, videoModel: string, videoAudio: boolean) {
+  return request<{ video: Video }>(`/videos/${id}/model`, {
+    method: "PUT",
+    body: JSON.stringify({ videoModel, videoAudio }),
   }).then((r) => r.video);
 }
 
@@ -471,6 +482,9 @@ export function draftVideo(input: {
   /** Material the draft must be based on (an article, notes): the only place
    *  facts and numbers may come from. At most 8000 characters. */
   source?: string;
+  /** The model and sound of the new video; left out they are the profile's defaults. */
+  videoModel?: string;
+  videoAudio?: boolean;
 }) {
   return request<{ video: Video; costUsd: number; model: string; tooLongShots?: number }>("/videos/draft", {
     method: "POST",

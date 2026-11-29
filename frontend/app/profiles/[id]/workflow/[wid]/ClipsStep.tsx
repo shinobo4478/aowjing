@@ -34,8 +34,8 @@ export default function ClipsStep({ ctx, status }: { ctx: WfCtx; status: StepSta
   const notReady = shots.filter((s) => s.attempts === 0 && !(s.prompt.trim() !== "" && hasPicture(s)));
   const made = shots.filter((s) => s.attempts > 0).length;
   const seconds = ready.reduce((n, s) => n + s.seconds, 0);
-  const model = pricingFor(pricing, profile.videoModel);
-  const perSecond = perSecondUsd(model, profile.videoAudio);
+  const model = pricingFor(pricing, video.videoModel);
+  const perSecond = perSecondUsd(model, video.videoAudio);
   const price = perSecond === undefined ? undefined : perSecond * seconds;
   const started = state.clips?.started ?? false;
 
@@ -54,7 +54,7 @@ export default function ClipsStep({ ctx, status }: { ctx: WfCtx; status: StepSta
             ) : (
               " ราคายังไม่ทราบ"
             )}
-            {priceCaveat(model, profile.videoAudio)}
+            {priceCaveat(model, video.videoAudio)}
           </p>
           <p style={{ margin: 0, fontSize: 13 }}>
             ทุกช็อตที่มีพรอมต์และรูปเริ่มต้นจะถูกติ๊ก OK และสั่งสร้างครั้งละหนึ่งคลิป สร้างซ้ำภายหลังเสียเงินอีกครั้ง

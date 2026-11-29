@@ -64,7 +64,7 @@ export default function ProfileSlate({
           <Field label="Video style">{videoStyleLabel(profile.videoStyle)}</Field>
         )}
         {profile.provider === "fal" && (
-          <Field label="Video model">
+          <Field label="Default video model">
             {videoModelLabel(profile.videoModel)} · {profile.videoAudio ? "sound on" : "silent"}
           </Field>
         )}
