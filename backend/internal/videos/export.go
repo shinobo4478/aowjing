@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
+	"github.com/shinobo4478/aowjing/backend/internal/studio"
 )
 
 // clipFetchTimeout bounds downloading ONE clip from fal into the zip.
@@ -27,6 +28,9 @@ type exportShot struct {
 	ClipURL    string // "" = no clip made yet
 	Audio      []byte // nil = no voice-over
 	AudioStale bool   // the narration changed after the audio was made
+	// Talking: the take was made by a lip-sync model, so the clip itself carries the voice-over,
+	// in sync with the mouth (the separate mp3 is only a copy).
+	Talking bool
 	Narration  string
 }
 
@@ -151,6 +155,10 @@ func planText(title string, shots []exportShot, notes map[int][]string) string {
 				b.WriteString(" (the narration has changed since it was made)")
 			}
 			b.WriteString("\n")
+			if s.Talking {
+				// A talking clip already has the voice-over in it, in sync with the mouth.
+				b.WriteString("NOTE: this is a talking clip: its own sound IS the voice-over, in sync with the mouth. Use the clip's audio; do not lay the mp3 over it (it would sound doubled and drift).\n")
+			}
 		}
 		if n := strings.TrimSpace(s.Narration); n != "" {
 			fmt.Fprintf(&b, "narration: %s\n", n)
@@ -193,6 +201,7 @@ func (h *Handler) exportZip(w http.ResponseWriter, r *http.Request) {
 		e := exportShot{Position: int(s.Position), Seconds: int(s.Seconds), Narration: s.NarrationTh}
 		if t := takes[id]; t != nil && t.Output != "" {
 			e.ClipURL, e.Seconds = t.Output, int(t.Seconds)
+			e.Talking = studio.ValidLipsync(t.VideoModel)
 			anything = true
 		}
 		if m := audio[id]; m != nil {

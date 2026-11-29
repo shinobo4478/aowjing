@@ -740,6 +740,7 @@ func (h *Handler) listAttempts(w http.ResponseWriter, r *http.Request) {
 			Error:     row.Error,
 			Seconds:   int(row.Seconds),
 			CreatedAt: pgconv.TimeString(row.CreatedAt),
+			Talking:   studio.ValidLipsync(row.VideoModel),
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

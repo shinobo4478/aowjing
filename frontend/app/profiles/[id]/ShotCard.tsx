@@ -244,7 +244,9 @@ export default function ShotCard({
     !translating;
 
 
-  const voiceSrc = shot.voice ? shotVoiceSrc(shot.videoId, shot.id, shot.voice.createdAt) : undefined;
+  const ownAudio = shot.take?.talking === true;
+  // A talking clip carries the voice-over itself: the separate audio is not played over it.
+  const voiceSrc = shot.voice && !ownAudio ? shotVoiceSrc(shot.videoId, shot.id, shot.voice.createdAt) : undefined;
 
   return (
     <Card
@@ -610,6 +612,7 @@ export default function ShotCard({
                         videoSrc={shot.take.output}
                         voiceSrc={voiceSrc}
                         voiceCurrent={shot.voice?.current}
+                        ownAudio={ownAudio}
                       />
                       <Typography.Text type="secondary" style={{ fontSize: 12, display: "block", marginTop: 4 }}>
                         {shot.takeChosen ? "Your chosen take" : "Newest take"}

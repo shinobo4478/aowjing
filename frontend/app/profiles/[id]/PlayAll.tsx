@@ -45,7 +45,10 @@ function Player({ videoId, shots, skipped }: { videoId: string; shots: Shot[]; s
   const done = useRef({ video: false, audio: false });
 
   const shot = shots[i];
-  const voiceSrc = shot.voice ? shotVoiceSrc(videoId, shot.id, shot.voice.createdAt) : undefined;
+  // A talking clip carries the voice-over itself, in sync with the mouth: it plays with its own
+  // sound and the separate voice-over is not played over it.
+  const ownAudio = shot.take?.talking === true;
+  const voiceSrc = shot.voice && !ownAudio ? shotVoiceSrc(videoId, shot.id, shot.voice.createdAt) : undefined;
   const total = shots.reduce((n, s) => n + (s.take?.seconds ?? s.seconds), 0);
 
   useEffect(() => {
@@ -109,7 +112,12 @@ function Player({ videoId, shots, skipped }: { videoId: string; shots: Shot[]; s
       {shot.narrationTh.trim() !== "" && (
         <Typography.Paragraph style={{ margin: "6px 0 0" }}>{shot.narrationTh}</Typography.Paragraph>
       )}
-      {voiceSrc === undefined && shot.narrationTh.trim() !== "" && (
+      {ownAudio && (
+        <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
+          🗣 คลิปคนพูด: เสียงมากับคลิปและตรงกับปาก
+        </Typography.Text>
+      )}
+      {!ownAudio && voiceSrc === undefined && shot.narrationTh.trim() !== "" && (
         <Typography.Text type="warning" style={{ fontSize: 12 }}>
           ช็อตนี้มีบทแต่ยังไม่ได้สร้างเสียง
         </Typography.Text>
