@@ -296,3 +296,20 @@ func TestParseRefusesAThaiScene(t *testing.T) {
 		t.Errorf("a Thai scene must be refused (the English fields hold no Thai): %v", err)
 	}
 }
+
+func TestSystemPromptStatesLongShotAndCutRules(t *testing.T) {
+	for _, want := range []string{
+		"three in 6 to 9 seconds, four in 10 seconds or more",
+		"ONE continuous take from ONE camera position",
+		"END this shot and make that view the NEXT shot",
+		`Never write "cut to"`,
+	} {
+		if !strings.Contains(systemPrompt, want) {
+			t.Errorf("the system prompt lost %q", want)
+		}
+	}
+	// The reviewer must hold to the same scale, or it would flag every long shot.
+	if !strings.Contains(reviewTask, "three in 6 to 9, four in 10 or more") || !strings.Contains(reviewTask, "a cut or a second viewpoint") {
+		t.Error("the reviewer rules do not match the draft rules on beats and cuts")
+	}
+}

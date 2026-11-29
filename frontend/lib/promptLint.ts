@@ -57,6 +57,14 @@ function lintMotion(text: string): LintIssue[] {
         "คำสั่งกล้องขัดกัน: มีทั้ง “Static camera” และการเคลื่อนกล้อง (ซูม/ถอย/แพน) เลือกอย่างเดียว ปิดท้ายด้วย “Static camera, no zoom.” หรือบอกการเคลื่อนกล้องช้าๆ แค่ครั้งเดียว",
     });
   }
+  // A cut or a second viewpoint inside one clip: the clip model has one picture and one camera position.
+  if (/\b(?:cut(?:s|ting)?\s+to|switch(?:es)?\s+to|the view changes|point of view|pov)\b/i.test(text)) {
+    out.push({
+      id: "motion-cut",
+      message:
+        "มีการตัดหรือเปลี่ยนมุมกล้องในช็อตเดียว (cut to / switch to / point of view) โมเดลมีรูปเดียวกับกล้องมุมเดียว มันจะแต่งมุมใหม่เอง ให้แยกมุมใหม่เป็นช็อตถัดไปที่มีรูปของตัวเอง",
+    });
+  }
   if (/\breveal/i.test(text)) {
     out.push({
       id: "motion-reveal",
