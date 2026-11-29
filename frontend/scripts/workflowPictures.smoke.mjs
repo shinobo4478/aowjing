@@ -2,7 +2,7 @@
 // of a video's shots. No test framework is installed, so it runs on plain node:
 //   node --experimental-strip-types scripts/workflowPictures.smoke.mjs
 // Exit code 1 when a case fails.
-import { countPictures, isChained, isCloseOnLead, needsEnd, pickCastIds, planPictures, slotKey } from "../lib/workflowPictures.ts";
+import { castForShot, countPictures, isChained, isCloseOnLead, nameVariants, needsEnd, pickCastIds, planPictures, slotKey } from "../lib/workflowPictures.ts";
 
 const shot = (id, over = {}) => ({
   id, picturePrompt: `picture of ${id}`, endPicturePrompt: "", imageId: "", endImageId: "", hasImageUrl: false, ...over,
@@ -142,3 +142,20 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log("all cases passed");
+
+// A shot's picture carries only who it names (plus the lead and the style frame).
+{
+  const members = [
+    { id: "style", role: "style", name: "Style" },
+    { id: "bear", role: "hero", name: "น้องหมี" },
+    { id: "germ", role: "costar", name: "น้องเชื้อโรค (สีเขียว)" },
+    { id: "brush", role: "prop", name: "แปรงสีฟัน" },
+  ];
+  const ids = ["style", "bear", "germ", "brush"];
+  check("a shot that never names the germ leaves it out", castForShot(ids, members, "หมีตัวกลมๆ ใส่ชุดนอนยืนหน้าอ่างล้างหน้า", "A round bear in star pyjamas at the sink."), ["style", "bear"]);
+  check("the Thai name with its title dropped still counts", castForShot(ids, members, "เชื้อโรคโผล่ขึ้นมาจากอ่างล้างหน้า", ""), ["style", "bear", "germ"]);
+  check("a named prop comes along", castForShot(ids, members, "หมีหยิบแปรงสีฟัน", ""), ["style", "bear", "brush"]);
+  check("a part of the name in brackets counts", castForShot(ids, members, "ตัวสีเขียวยืนบนขอบอ่าง", ""), ["style", "bear", "germ"]);
+  check("an unknown id is dropped", castForShot(["ghost", "bear"], members, ""), ["bear"]);
+  check("name variants", nameVariants("น้องเชื้อโรค (สีเขียว)").includes("เชื้อโรค"), true);
+}

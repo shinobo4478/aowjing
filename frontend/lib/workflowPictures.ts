@@ -167,3 +167,53 @@ export function isCloseOnLead(prompt: string): boolean {
   const close = /\b(?:extreme\s+)?close(?:[- ]?up|\s+framing|\s+on|\s+view)\b|\bface\b|\bportrait\b/i.test(prompt);
   return close && /\blead character\b/i.test(prompt);
 }
+
+/** Words in front of a Thai name that the prompts often drop ("น้องเชื้อโรค" is written "เชื้อโรค"). */
+const NAME_PREFIXES = ["น้อง", "พี่", "คุณ", "เจ้า", "ลุง", "ป้า", "ตัว"];
+
+/** The ways a member's name may appear in a prompt: the whole name, each part of it ("Mali (cat)" →
+ *  "Mali", "cat"), and each of those without a leading "น้อง", "พี่"... Lower-cased, at least 2 characters. */
+export function nameVariants(name: string): string[] {
+  const out = new Set<string>();
+  const add = (s: string) => {
+    const t = s.trim().toLowerCase();
+    if (t.length >= 2) out.add(t);
+  };
+  for (const part of [name, ...name.split(/[()\s,/·-]+/)]) {
+    add(part);
+    const p = part.trim();
+    for (const prefix of NAME_PREFIXES) {
+      if (p.startsWith(prefix) && p.length > prefix.length) add(p.slice(prefix.length));
+    }
+  }
+  return [...out];
+}
+
+/** True when any of the prompts names the member (the Thai twin of a prompt uses the names). */
+export function isNamedIn(name: string, ...prompts: string[]): boolean {
+  const text = prompts.join("\n").toLowerCase();
+  return nameVariants(name).some((v) => text.includes(v));
+}
+
+/** A cast member as far as "is it in THIS shot's picture" is concerned. */
+export interface ShotCastMember {
+  id: string;
+  role: string;
+  name: string;
+}
+
+/**
+ * Of the members chosen for the film, the ones that go into ONE shot's picture: the style reference
+ * and the lead always, any other (a co-star, a prop) only when the shot's own picture prompt names
+ * it. Sending a member the shot does not mention makes the model draw it anyway (a germ that only
+ * appears in shot 3 turned up in shot 1). Whoever the owner wants in a picture the prompt does not
+ * name can be ticked in that shot's own picture dialog.
+ */
+export function castForShot(ids: string[], members: ShotCastMember[], ...prompts: string[]): string[] {
+  const byId = new Map(members.map((m) => [m.id, m]));
+  return ids.filter((id) => {
+    const m = byId.get(id);
+    if (!m) return false;
+    return m.role === "style" || m.role === "hero" || isNamedIn(m.name, ...prompts);
+  });
+}

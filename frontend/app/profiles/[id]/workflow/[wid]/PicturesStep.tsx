@@ -9,12 +9,14 @@ import { sceneOfShot } from "@/lib/scenes";
 import {
   countPictures,
   isChained,
+  castForShot,
   isCloseOnLead,
   needsEnd,
   pickCastIds,
   planPictures,
   slotKey,
   type PlanShot,
+  type ShotCastMember,
   type SlotInfo,
   type SlotKind,
 } from "@/lib/workflowPictures";
@@ -158,6 +160,8 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
     let castIds: string[] = [];
     // The lead and the style reference only (for a close-up of the lead).
     let leadOnlyIds: string[] = [];
+    // The film's cast as far as naming goes (to keep out whoever a shot does not mention).
+    let shotMembers: ShotCastMember[] = [];
     if (requests.length > 0) {
       // Who is in THIS film (its own cast) and the profile's style frame.
       const [filmCast, library] = await Promise.all([listVideoCast(c.video.id), listCast(c.profile.id)]);
@@ -168,6 +172,7 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
       const budget = c.models.maxPictures - (anySceneImage ? 1 : 0);
       const preferred = c.state.cast?.done ? c.state.cast.castIds : null;
       const members = list.cast;
+      shotMembers = members.map((m) => ({ id: m.id, role: m.role, name: m.name }));
       castIds = pickCastIds(
         // Once the places are chosen a cast "place" would be a second, different picture of the
         // place in every shot: leave it out (the scene step owns the places).
@@ -204,7 +209,11 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
           prompt: scene ? `${scene} ${shot.picturePrompt}` : shot.picturePrompt,
           model: c.model,
           count: 1,
-          castIds: isCloseOnLead(shot.picturePrompt) ? leadOnlyIds : castIds,
+          // Only who THIS shot's picture names (plus the lead and the style frame), so a character of a
+          // later shot is not drawn into this one.
+          castIds: isCloseOnLead(shot.picturePrompt)
+            ? leadOnlyIds
+            : castForShot(castIds, shotMembers, shot.picturePrompt, shot.picturePromptTh),
           sceneImageIds: sceneImage ? [sceneImage] : [],
           context: slotKey(shot.id, "start"),
           aspect: c.video.aspect,
