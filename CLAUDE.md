@@ -853,13 +853,17 @@ model, instead of by the video's model. Thai lip-sync is NOT confirmed by any ve
   video's sound setting. `videos.planClip` is the one place that works out an attempt (ordinary or talking); `GET /studio/pricing`
   also returns `lipsync` (models, price per second, resolution, max seconds). `lib/clip.ts` `shotClipInfo` mirrors it for the screen
   (card, confirmation, storyboard total, video total; `scripts/clip.smoke.mjs`).
-- The worker (`runner.go`) reads the shot's voice-over when it runs and sends it as a base64 data URI (`audio_url`).
+- The worker (`runner.go`) reads the shot's voice-over when it runs; the generator uploads it to fal's CDN and sends the link as `audio_url` (a data URI is refused).
 - Existing DBs need `ALTER TABLE video_shots ADD COLUMN lipsync_model text NOT NULL DEFAULT '';` and api AND worker restarted.
 - **Verified** (fake generator, nothing spent): unit tests (registry, seconds rounding, prices, request bodies for both models, spend limit
   with a talking clip, smoke test of the helper); against Postgres: refusal without a voice, a 8.4 s voice made a 9 s attempt stored as
   `omnihuman-1.5`, approval without a prompt, switching back to an ordinary clip (length and price return); the card on screen.
-- **NOT verified (needs real money, the app asks first):** that fal accepts an audio DATA URI for `audio_url` (its generic Files text
-  says URL or data URI, the two fields are not named; if it refuses, the audio must be hosted: ask), that either model speaks Thai well
+- **First real try (owner, 2026-11-29): fal REFUSED the audio as a base64 data URI** (`http 422 ... audio_url ... file_download_error`, raised when the job ran, after submit; the billing lookup found no charge for it,
+  which can lag a few minutes). Fixed: the generator uploads the voice-over to fal's CDN and sends the link (`generate/fal_upload.go`: POST
+  `https://rest.fal.ai/storage/upload/initiate?storage_type=fal-cdn-v3` with `{file_name, content_type}` and the key gives `{file_url,
+  upload_url}`, PUT the bytes to `upload_url` with no key, `file_url` is public; fal's docs do not describe this REST flow, it was checked
+  by hand with a probe file and by a unit test; how long fal keeps the file is not documented). A picture as a data URI WAS accepted.
+- **NOT verified (needs real money, the app asks first):** that the uploaded link then works for a real clip, that either model speaks Thai well
   (the whole point), whether OmniHuman's `prompt` steers gestures (fal's page only says "guide the video generation"), the real prices
   (resolution may change OmniHuman's), how different the two look from Kling next to each other in one film, and that a picture with
   the mouth closed and the person facing the camera works best (a guess). A first test: one 5–8 s shot, the same picture and voice on

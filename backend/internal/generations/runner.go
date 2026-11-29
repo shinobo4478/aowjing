@@ -126,7 +126,8 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 		case err != nil:
 			return err
 		default:
-			req.AudioURL = images.DataURI(audio.ContentType, audio.Data)
+			// The generator uploads these bytes to fal (a lip-sync model refuses a data URI).
+			req.AudioData, req.AudioContentType = audio.Data, audio.ContentType
 			res, genErr = gen.Generate(ctx, req)
 		}
 	} else {
