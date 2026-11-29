@@ -178,6 +178,7 @@ type Video struct {
 	VideoAudio bool               `json:"video_audio"`
 	Aspect     string             `json:"aspect"`
 	Camera     string             `json:"camera"`
+	Topic      string             `json:"topic"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }

@@ -1499,6 +1499,13 @@ Owner: static camera should be the exception (mostly products), so the default i
 - Existing DBs need `ALTER TABLE videos ADD COLUMN IF NOT EXISTS camera text NOT NULL DEFAULT 'gentle'; ALTER TABLE profiles ADD COLUMN IF NOT EXISTS default_camera text NOT NULL DEFAULT 'gentle';` BEFORE the api is restarted, then restart api AND worker. **Existing videos become 'gentle'** (their shots stay as written; only a later "แก้ช็อตนี้" or review reads the setting): switch an old video to static on its page if that is wanted.
 - **Verified:** unit tests (the setting, `resolveCamera`, profile validation, the prompts: gentle rules only for a gentle video, none for static or empty, beats text), an integration test on a throwaway DB (create without camera takes the profile's default, an explicit value wins, unknown refused with no video made, PUT changes it, the list carries it), the whole suite with `TEST_DATABASE_URL` set, `tsc`. **NOT verified:** the screens, and whether a real model follows the gentle rules (does it push in on about two shots in three, keep static on chained shots) and whether Kling 4.0 / v3 / Veo / Seedance carry out "Very slow, slight push-in" well and without inventing things at the edges: judge on one real draft.
 
+## The video keeps the topic it was drafted from (built 2026-11-30)
+
+Owner: show the Topic typed in "Draft with AI", read-only. Before, Draft used it to write the shots and kept only the title (the Workflow kept its idea on its own row; the pasted source material is still not kept).
+- `videos.topic` (text, '' = made by hand or before this): `POST /videos/draft` stores the trimmed topic with the video (the Workflow's draft too: it sends its idea as the topic); `GET /videos/{id}` returns `topic`; the video page shows it above the model box in a read-only, scrollable box (hidden when empty). Not editable on purpose: changing it would not change the shots.
+- Existing DBs need `ALTER TABLE videos ADD COLUMN IF NOT EXISTS topic text NOT NULL DEFAULT '';` BEFORE the api is restarted, then restart api AND worker. Optional, once: videos made by a Workflow can take their idea as the topic: `UPDATE videos v SET topic = w.idea FROM workflows w WHERE w.video_id = v.id AND v.topic = '';` (older plain drafts have no stored topic and stay empty).
+- **Verified:** `TestDraftKeepsTheTopicAgainstPostgres` (stub drafter, throwaway DB: the trimmed topic comes back on the draft reply and on GET, a video made by hand has none), the whole suite with `TEST_DATABASE_URL`, `tsc`. **Not verified:** the box on screen.
+
 ## Explicitly OUT of scope (still not built)
 
 - TikTok / Instagram integration — after YouTube is solid
