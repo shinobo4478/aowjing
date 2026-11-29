@@ -19,7 +19,9 @@ import (
 // -> poll status until COMPLETED -> GET the response.
 type falClient struct {
 	apiKey string
-	http   *http.Client
+	// restBase is fal's REST host for uploads ("" = the real one); tests point it elsewhere.
+	restBase string
+	http     *http.Client
 }
 
 func newFalClient(apiKey string) *falClient {

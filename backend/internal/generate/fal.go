@@ -73,6 +73,15 @@ func (g *FalVideoGenerator) Generate(ctx context.Context, req Request) (Result, 
 		return Result{}, errNoFalKey
 	}
 
+	// A talking clip's audio goes up to fal's CDN first: its model wants a link, not a data URI.
+	if g.isLipsync() && req.AudioURL == "" && len(req.AudioData) > 0 {
+		url, err := g.fal.upload(ctx, "voice"+audioExt(req.AudioContentType), req.AudioContentType, req.AudioData)
+		if err != nil {
+			return Result{}, fmt.Errorf("could not upload the voice-over to fal: %w", err)
+		}
+		req.AudioURL = url
+	}
+
 	model, input, err := g.plan(req)
 	if err != nil {
 		return Result{}, err
@@ -96,6 +105,21 @@ func (g *FalVideoGenerator) Generate(ctx context.Context, req Request) (Result, 
 	return Result{Output: res.Video.URL, Kind: "video", Provider: "fal", Model: model, RequestID: sub.RequestID}, nil
 }
 
+func (g *FalVideoGenerator) isLipsync() bool {
+	return g.spec.Wire == "omnihuman" || g.spec.Wire == "fabric"
+}
+
+// audioExt is the file extension for the audio types the voice-overs come in.
+func audioExt(contentType string) string {
+	switch contentType {
+	case "audio/mpeg", "audio/mp3":
+		return ".mp3"
+	case "audio/wav", "audio/x-wav":
+		return ".wav"
+	}
+	return ""
+}
+
 // plan picks the model and builds its JSON input, in the shape the model's
 // family wants. It returns an error when the model has no endpoint for what was
 // asked (a text-only clip, or an end picture, on a model that cannot).
@@ -112,9 +136,9 @@ func (g *FalVideoGenerator) plan(req Request) (model string, input map[string]an
 // planLipsync: a talking clip. Both models take image_url + audio_url (a link or a data
 // URI) and resolution; the length is the audio's, so no duration is sent. OmniHuman also
 // takes an optional text prompt that guides the video, sent when there is one; Fabric has
-// no prompt field. Read from fal's API pages, 2026-11-29. That an audio DATA URI is accepted
-// is not stated for these two fields (fal's generic Files text says a file input may be a
-// URL or a Base64 data URI), so it is unverified until the first real clip.
+// no prompt field. Read from fal's API pages, 2026-11-29. audio_url must be a LINK: fal
+// refused a base64 data URI there (422 file_download_error), so Generate uploads the audio to
+// fal's CDN first (falClient.upload). image_url as a data URI was accepted.
 func (g *FalVideoGenerator) planLipsync(req Request) (string, map[string]any, error) {
 	if req.ImageURL == "" {
 		return "", nil, errors.New("a talking clip needs a picture of the person; give the shot a starting picture")
