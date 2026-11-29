@@ -16,6 +16,7 @@ import (
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/generate"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
+	"github.com/shinobo4478/aowjing/backend/internal/scriptwriter"
 	"github.com/shinobo4478/aowjing/backend/internal/studio"
 )
 
@@ -81,6 +82,9 @@ type profileInput struct {
 	// NarratorVoice is the voice that speaks this profile's narration: a key from
 	// studio/voices.go or "custom:<name>"; empty = none chosen.
 	NarratorVoice string `json:"narratorVoice"`
+	// DefaultFormat is the kind of film this profile mostly makes: general, product, film or explainer
+	// (a scriptwriter mode). Left out = general. Only where the Draft and Workflow boxes start.
+	DefaultFormat string `json:"defaultFormat"`
 }
 
 // normalizeAndValidate trims fields and returns a map of field -> message.
@@ -92,6 +96,10 @@ func (in *profileInput) normalizeAndValidate() map[string]string {
 	in.Description = strings.TrimSpace(in.Description)
 	in.LookNotes = strings.TrimSpace(in.LookNotes)
 	in.NarratorVoice = strings.TrimSpace(in.NarratorVoice)
+	in.DefaultFormat = strings.TrimSpace(in.DefaultFormat)
+	if in.DefaultFormat == "" {
+		in.DefaultFormat = string(scriptwriter.ModeGeneral)
+	}
 	in.Provider = strings.TrimSpace(in.Provider)
 	if in.Provider == "" {
 		in.Provider = "text"
@@ -115,6 +123,9 @@ func (in *profileInput) normalizeAndValidate() map[string]string {
 	}
 	if utf8.RuneCountInString(in.Niche) < 2 {
 		errs["niche"] = "Niche must be at least 2 characters."
+	}
+	if !scriptwriter.ValidMode(in.DefaultFormat) {
+		errs["defaultFormat"] = "Choose general, product, film or explainer."
 	}
 	if in.NarratorVoice != "" {
 		if _, ok := studio.ResolveVoice(in.NarratorVoice); !ok {
@@ -202,6 +213,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		VideoAudio:    in.VideoAudio,
 		LookNotes:     in.LookNotes,
 		NarratorVoice: in.NarratorVoice,
+		DefaultFormat: in.DefaultFormat,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to create profile.")
@@ -236,6 +248,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		VideoAudio:    in.VideoAudio,
 		LookNotes:     in.LookNotes,
 		NarratorVoice: in.NarratorVoice,
+		DefaultFormat: in.DefaultFormat,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "Profile not found.")

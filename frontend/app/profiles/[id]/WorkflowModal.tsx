@@ -32,6 +32,7 @@ export default function WorkflowModal({
   profileId,
   videoModel,
   videoAudio,
+  defaultFormat,
   onClose,
   onCreated,
 }: {
@@ -39,12 +40,14 @@ export default function WorkflowModal({
   profileId: string;
   videoModel: string;
   videoAudio: boolean;
+  /** The kind of film the profile mostly makes; a workflow knows general and film, so anything else starts as general. */
+  defaultFormat: string;
   onClose: () => void;
   onCreated: (workflow: Workflow) => void;
 }) {
   return (
     <Modal
-      title="New workflow (realistic)"
+      title="New workflow"
       open={open}
       onCancel={onClose}
       footer={null}
@@ -52,7 +55,7 @@ export default function WorkflowModal({
       destroyOnHidden
       {...mobileModal}
     >
-      {open && <WorkflowForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} onCreated={onCreated} />}
+      {open && <WorkflowForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} defaultFormat={defaultFormat} onCreated={onCreated} />}
     </Modal>
   );
 }
@@ -61,12 +64,14 @@ function WorkflowForm({
   profileId,
   defaultModel,
   defaultAudio,
+  defaultFormat,
   onCreated,
 }: {
   profileId: string;
   /** The profile's default model and sound: what this workflow's video starts at. */
   defaultModel: string;
   defaultAudio: boolean;
+  defaultFormat: string;
   onCreated: (workflow: Workflow) => void;
 }) {
   const { message, modal } = App.useApp();
@@ -76,7 +81,7 @@ function WorkflowForm({
   const [idea, setIdea] = useState("");
   const [shots, setShots] = useState(5);
   const [seconds, setSeconds] = useState(5);
-  const [mode, setMode] = useState<Mode>("general");
+  const [mode, setMode] = useState<Mode>(defaultFormat === "film" ? "film" : "general");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 

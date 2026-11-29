@@ -120,8 +120,10 @@ func validateState(raw json.RawMessage) string {
 	return ""
 }
 
-// isRealistic reports whether the workflow is built for this profile's style yet.
-func isRealistic(style string) bool { return studio.Style(style) == studio.StyleRealistic }
+// hasWorkflow reports whether the workflow is available for this profile's style: every style the studio
+// knows (3d, 2d, realistic). Its prompts name no style word (the studio adds the style itself), so one
+// pipeline serves all of them; only realistic was tried on real models so far.
+func hasWorkflow(style string) bool { return studio.Valid(style) }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	profileID, err := pgconv.ParseUUID(r.URL.Query().Get("profileId"))
@@ -143,7 +145,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 // create starts a workflow for a video that was just drafted: the draft itself is an
 // ordinary video made by POST /videos/draft; this stores the idea and the workflow around
-// it. Only realistic profiles for now.
+// it. Any fal profile (every style).
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ProfileID string `json:"profileId"`
@@ -177,8 +179,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to load profile.")
 		return
 	}
-	if profile.Provider != "fal" || !isRealistic(profile.VideoStyle) {
-		writeFieldError(w, "profileId", "Workflows are built for fal.ai profiles with the realistic style first.")
+	if profile.Provider != "fal" || !hasWorkflow(profile.VideoStyle) {
+		writeFieldError(w, "profileId", "Workflows are built for fal.ai video profiles.")
 		return
 	}
 	video, err := h.q.GetVideo(r.Context(), videoID)

@@ -29,15 +29,15 @@ type View = "list" | "cards";
 export default function VideosSection({
   profileId,
   provider,
-  videoStyle,
   videoModel,
   videoAudio,
   narratorVoice,
+  defaultFormat,
 }: {
   profileId: string;
   provider: ProviderKey;
-  /** The profile's video style; a workflow can be started only on a realistic one for now. */
-  videoStyle: string;
+  /** The kind of film the profile mostly makes: where the Draft and Workflow boxes start. */
+  defaultFormat: string;
   videoModel: string;
   videoAudio: boolean;
   /** The profile's narrator voice key ("" = none): who speaks the narration. */
@@ -259,7 +259,7 @@ export default function VideosSection({
           ]}
         />
         <Flex gap={8}>
-        {provider === "fal" && videoStyle === "realistic" && (
+        {provider === "fal" && (
           <Button type="primary" onClick={() => setFlowing(true)}>
             New workflow
           </Button>
@@ -346,6 +346,7 @@ export default function VideosSection({
       <WorkflowModal
         open={flowing}
         profileId={profileId}
+        defaultFormat={defaultFormat}
         videoModel={videoModel}
         videoAudio={videoAudio}
         onClose={() => setFlowing(false)}
@@ -357,6 +358,7 @@ export default function VideosSection({
       <DraftModal
         open={drafting}
         profileId={profileId}
+        defaultFormat={defaultFormat}
         videoModel={videoModel}
         videoAudio={videoAudio}
         onClose={() => setDrafting(false)}

@@ -78,6 +78,9 @@ export interface Profile {
   /** The voice that speaks this profile's narration: a voice key or "custom:<name>"
    *  ("" = none chosen). Can be changed at any time. */
   narratorVoice: string;
+  /** The kind of film the profile mostly makes: "general", "product", "film" or "explainer". Only where the
+   *  Draft and Workflow boxes START; each film still chooses its own. */
+  defaultFormat: string;
   /** The cover picture shown beside the colour stripe in the Profiles list and cards
    *  (GET /images/{id}); "" when none. Changed by its own call, not with ProfileInput. */
   coverImageId: string;
@@ -91,7 +94,7 @@ export interface Profile {
 /** Fields the client sends when creating or editing a Profile. */
 export type ProfileInput = Pick<
   Profile,
-  "name" | "niche" | "description" | "provider" | "videoStyle" | "videoModel" | "videoAudio" | "lookNotes" | "narratorVoice"
+  "name" | "niche" | "description" | "provider" | "videoStyle" | "videoModel" | "videoAudio" | "lookNotes" | "narratorVoice" | "defaultFormat"
 >;
 
 export interface Channel {
