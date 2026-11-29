@@ -93,7 +93,7 @@ func TestKeyframePromptCastFollowsScenePictures(t *testing.T) {
 
 func TestClipSeconds(t *testing.T) {
 	// The outer bound: any model's range.
-	for n, want := range map[int]bool{2: false, 3: true, 5: true, 15: true, 16: false, 0: false, -1: false} {
+	for n, want := range map[int]bool{2: false, 3: true, 5: true, 15: true, 16: true, 30: true, 31: false, 0: false, -1: false} {
 		if got := ValidClipSeconds(n); got != want {
 			t.Errorf("ValidClipSeconds(%d) = %v, want %v", n, got, want)
 		}

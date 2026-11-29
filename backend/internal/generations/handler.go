@@ -98,7 +98,7 @@ func (h *Handler) run(w http.ResponseWriter, r *http.Request) {
 	// The outer bound is checked now; the model's own lengths (Veo takes only 4,
 	// 6 or 8) once the profile, and so the model, is known.
 	if body.Seconds != 0 && !studio.ValidClipSeconds(body.Seconds) {
-		writeFieldError(w, "seconds", "A clip is 3 to 15 seconds long.")
+		writeFieldError(w, "seconds", "A clip is 3 to 30 seconds long (each model takes its own lengths).")
 		return
 	}
 

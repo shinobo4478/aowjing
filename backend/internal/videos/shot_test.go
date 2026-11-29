@@ -17,7 +17,7 @@ func TestShotInputValidation(t *testing.T) {
 		{"shortest", shotInput{Seconds: 3}, nil, 3},
 		{"longest", shotInput{Seconds: 15}, nil, 15},
 		{"too short", shotInput{Seconds: 2}, []string{"seconds"}, 0},
-		{"too long", shotInput{Seconds: 16}, []string{"seconds"}, 0},
+		{"too long", shotInput{Seconds: 31}, []string{"seconds"}, 0},
 		{"negative", shotInput{Seconds: -4}, []string{"seconds"}, 0},
 		{"prompt too long", shotInput{Prompt: strings.Repeat("a", 2001)}, []string{"prompt"}, 0},
 		{"prompt at the limit", shotInput{Prompt: strings.Repeat("ก", 2000)}, nil, 5},

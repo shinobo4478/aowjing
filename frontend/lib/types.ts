@@ -30,12 +30,21 @@ export const DEFAULT_VIDEO_STYLE: VideoStyle = "3d";
 
 /** Which model makes a profile's clips. Keep in sync with the registry in
  *  backend/internal/studio/models.go — a new model is added there and here. */
-export type VideoModel = "kling-v3" | "veo-3.1" | "veo-3.1-fast";
+export type VideoModel =
+  | "kling-v3"
+  | "veo-3.1"
+  | "veo-3.1-fast"
+  | "kling-4"
+  | "seedance-2"
+  | "seedance-2-fast";
 
 export const VIDEO_MODEL_OPTIONS: { value: VideoModel; label: string }[] = [
   { value: "kling-v3", label: "Kling v3 Standard" },
   { value: "veo-3.1", label: "Veo 3.1" },
   { value: "veo-3.1-fast", label: "Veo 3.1 Fast" },
+  { value: "kling-4", label: "Kling 4.0 (720p)" },
+  { value: "seedance-2", label: "Seedance 2.0 (720p)" },
+  { value: "seedance-2-fast", label: "Seedance 2.0 Fast (720p)" },
 ];
 
 export const DEFAULT_VIDEO_MODEL: VideoModel = "kling-v3";
@@ -381,6 +390,13 @@ export interface PricingModel {
   /** A clip can be made from a prompt alone / given an end picture. */
   supportsText: boolean;
   endPicture: boolean;
+  /** The resolution the app asks for ("" when the model has no such field). */
+  resolution?: string;
+  /** The model always makes sound and cannot be told not to (Kling 4.0): the price is the same either
+   *  way and the owner mutes it later. */
+  soundFixedOn?: boolean;
+  /** The frame shapes the model can be told to make, best first; empty: it follows the picture. */
+  aspectRatios?: string[];
 }
 
 /** What the clips cost, from GET /studio/pricing. */

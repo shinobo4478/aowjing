@@ -63,6 +63,9 @@ func falSpec(videoModel string, videoAudio bool) generate.FalVideoSpec {
 		EndPicture:     m.EndPicture,
 		DefaultSeconds: m.DefaultSeconds,
 		Audio:          videoAudio,
+		Resolution:     m.Resolution,
+		// A model that can be told the frame shape gets the first one it lists (9:16) for now.
+		AspectRatio: seedanceAspect(m),
 	}
 }
 
@@ -162,4 +165,13 @@ func leadIn(data []byte, contentType string) ([]byte, string) {
 		return data, contentType
 	}
 	return padded, contentType
+}
+
+// seedanceAspect is the frame shape to ask Seedance for ("" for every other model: they follow the
+// picture, or (Veo) are told in their own plan).
+func seedanceAspect(m studio.VideoModel) string {
+	if m.Wire == studio.WireSeedance && len(m.AspectRatios) > 0 {
+		return m.AspectRatios[0]
+	}
+	return ""
 }

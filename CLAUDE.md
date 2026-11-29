@@ -764,7 +764,7 @@ the voice-over, then VEED redoes the mouth); the base must show the face clearly
   returned unless `return_last_frame` is sent. $1.22 against Kling 4.0's $0.79 (and Kling v3's $0.42, not run on this picture: no baseline).
 - Not judged: Thai speech (not used), the quality over many shots, Seedance standard (not Fast). One sample each is an impression, not a result.
 
-**Plan: Kling 4.0, Seedance 2.0 and Seedance 2.0 Fast as model options (not built; nothing is decided; Phase 0 gates the rest).**
+**Plan: Kling 4.0, Seedance 2.0 and Seedance 2.0 Fast as model options (PRs A–C BUILT 2026-11-29: see "Kling 4.0 and Seedance 2.0 as video models"; D, last-frame chaining, not built).**
 - *Phase 0, a PoC script before any code (about $2): DONE 2026-11-29, results above; Kling 4.0 is live, has an unmutable audio track, Seedance Fast gives exact 9:16 and is silent):* one 5 s clip each on `kling/v4/image-to-video` (720p ≈ $0.79) and
   `bytedance/seedance-2.0/fast/image-to-video` (≈ $1.21) from one start picture and prompt: is the API really live (fal's Kling 4.0 guide says "coming soon"),
   the real field names, output size (Seedance with `aspect_ratio: "9:16"`), render time (a 30 s Kling clip may exceed `falVideoMaxWait` = 12 min), what
@@ -788,6 +788,29 @@ the voice-over, then VEED redoes the mouth); the base must show the face clearly
   without ffmpeg). *Tests:* registry completeness, plan bodies, fake-mode run (create a video on each new model, generate, price and label right), then one real
   clip each and set the `Confirmed*` flags from the bill. *PRs, in order:* A schema widen + bounds refactor (small), B Kling 4.0 (medium), C Seedance 2.0 and Fast (medium),
   D last-frame chaining (optional).
+
+## Kling 4.0 and Seedance 2.0 as video models (built 2026-11-29)
+
+Three new entries in the model registry (`studio/models.go`), chosen like any other model (profile default, New video, Draft, Workflow, the video's own page):
+- **`kling-4` "Kling 4.0 (720p)"** (`kling/v4/image-to-video`, wire `kling4`): 3–30 s, $0.157/s (billed: 5 s = $0.785), start + end picture, **no audio field and the clip always has
+  a stereo track** (`SoundFixedOn`: the screen shows the sound as on and locked, the price is the same, mute it in the editor), no frame-shape field (follows the picture).
+  `duration` is sent as an INTEGER (Kling v3 takes a string).
+- **`seedance-2` "Seedance 2.0 (720p)"** (`bytedance/seedance-2.0/image-to-video`, $0.3034/s listed, NOT yet billed) and **`seedance-2-fast`** (`…/fast/image-to-video`, estimated $0.244/s,
+  billed $1.2197 for 5 s): 4–15 s, `image_url`, `duration` as a string, `aspect_ratio` (sent: the frame is exactly that shape; 9:16 for now, the video's own shape comes with the
+  size-per-video work), `generate_audio` (fal's default is ON: always sent, false unless sound was asked; same price either way), `resolution` 720p, end picture.
+- New registry fields: `Resolution`, `SoundFixedOn`, `AspectRatios` (the shapes a model can be told; Veo lists 9:16 and 16:9, Seedance 9:16, 16:9, 1:1, 3:4, 4:3, 21:9; none: follows
+  the picture), `NoLiveCompare` (fal's live price is one number per endpoint, the top of its range, so the "price changed" warning is off for the new models). `GET /studio/pricing`
+  returns `resolution`, `soundFixedOn`, `aspectRatios`; `VideoModelField` locks the sound switch for Kling 4.0 and shows the resolution.
+- **Pictures go to fal as links for these models** (`generate.wantsLinks`: Kling 4.0, Seedance, Fabric, OmniHuman): a stored picture (data URI) is uploaded to fal's CDN first (start and end);
+  they were tried only with links (Fabric refused a long data URI).
+- **Lengths:** `generations.seconds` and `video_shots.seconds` CHECK is now 3–30 (existing DBs: `ALTER TABLE generations DROP CONSTRAINT generations_seconds_check, ADD CONSTRAINT
+  generations_seconds_check CHECK (seconds BETWEEN 3 AND 30); ALTER TABLE video_shots DROP CONSTRAINT video_shots_seconds_check, ADD CONSTRAINT video_shots_seconds_check CHECK (seconds BETWEEN 3 AND 30);`),
+  `studio.MaxClipSeconds` is 30 (the outer bound), **Kling v3 stays 3–15 (`KlingV3MaxSeconds`) and the lip-sync/narration limit stays 15 (`LipsyncMaxSeconds`)**; each model's own list decides
+  (`ValidSeconds`, checked before anything is paid). The fal wait for a clip is 25 min (a 30 s Kling 4.0 clip is not yet timed); the screen polls 20 min.
+- **Verified:** unit tests (registry rules, request bodies of both wires, the link rule, the 30 s bound and Kling v3's pin), and in fake mode against Postgres: a video on each new model, a 30 s
+  Kling 4.0 shot saved and queued, Seedance refusing 30 s with its own list, attempts stored with the right model, the pricing reply (no live-price warning), and the model list and the locked-sound
+  line on screen. **NOT verified:** a real clip through the APP on each (the PoCs were scripts with CDN links: the app path uploads the stored picture the same way), a long Kling 4.0 clip's render
+  time, the standard Seedance's real price, how the new models look over a whole video.
 
 ## Prompt rules and a prompt linter (built 2026-11-28)
 

@@ -218,7 +218,7 @@ CREATE TABLE IF NOT EXISTS video_shots (
     -- model, so it never affects the approval; the voice-over is made from it
     -- (shot_audio) and the shot's length can follow the audio.
     narration_th text NOT NULL DEFAULT '',
-    seconds    smallint    NOT NULL DEFAULT 5 CHECK (seconds BETWEEN 3 AND 15),
+    seconds    smallint    NOT NULL DEFAULT 5 CHECK (seconds BETWEEN 3 AND 30),
     -- The picture the shot starts from: a link, or an uploaded/made one (at
     -- most one of the two is set). Both empty = text-to-video.
     image_url  text        NOT NULL DEFAULT '',
@@ -273,7 +273,7 @@ CREATE TABLE IF NOT EXISTS generations (
     -- The picture the clip was asked to end on, if any (see video_shots).
     end_image_id       uuid            REFERENCES images (id) ON DELETE SET NULL,
     -- Clip length asked for (3-15 s; fal's range).
-    seconds            smallint    NOT NULL DEFAULT 5 CHECK (seconds BETWEEN 3 AND 15),
+    seconds            smallint    NOT NULL DEFAULT 5 CHECK (seconds BETWEEN 3 AND 30),
     -- The shot this is an attempt at, if any. A deleted shot leaves its clips
     -- behind as ordinary clips of the profile (they were paid for).
     shot_id            uuid            REFERENCES video_shots (id) ON DELETE SET NULL,
