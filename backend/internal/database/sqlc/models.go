@@ -16,6 +16,7 @@ type CastMember struct {
 	Note      string             `json:"note"`
 	Position  int16              `json:"position"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	VideoID   pgtype.UUID        `json:"video_id"`
 }
 
 type CastMemberImage struct {

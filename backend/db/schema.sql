@@ -210,6 +210,14 @@ CREATE TABLE IF NOT EXISTS video_scenes (
 
 CREATE INDEX IF NOT EXISTS video_scenes_video_id_idx ON video_scenes (video_id);
 
+-- A cast member either belongs to the PROFILE (video_id NULL: the owner's library of recurring
+-- subjects, offered for import) or to ONE VIDEO (video_id set: who appears in that film). A video
+-- member keeps profile_id too (the video's profile) so the picture-request checks still work. A
+-- video's cast is removed with the video; the profile's library with the profile.
+ALTER TABLE cast_members
+    ADD COLUMN IF NOT EXISTS video_id uuid REFERENCES videos (id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS cast_members_video_id_idx ON cast_members (video_id) WHERE video_id IS NOT NULL;
+
 -- One shot of a video: the editable PLAN (prompt, length, starting picture).
 -- Every press of Generate on it makes a normal row in `generations` (see
 -- generations.shot_id), so retakes keep their history and cost. At most 12 per
