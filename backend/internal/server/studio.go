@@ -154,6 +154,9 @@ type pricingLipsync struct {
 	USDPerSec  float64 `json:"usdPerSecond"`
 	// TakesPrompt: the model accepts a text prompt (the shot's motion prompt is sent).
 	TakesPrompt bool `json:"takesPrompt"`
+	// LeadInMs is the silence put before the voice-over (the clip is longer by about this much, and so is
+	// its price); MaxSeconds the longest clip a talking shot takes.
+	LeadInMs int `json:"leadInMs"`
 	// MaxSeconds is the longest voice-over a talking shot takes.
 	MaxSeconds int `json:"maxSeconds"`
 }
@@ -164,6 +167,7 @@ func lipsyncPricing() []pricingLipsync {
 		out = append(out, pricingLipsync{
 			Key: string(m.Key), Label: m.Label, Resolution: m.Resolution,
 			USDPerSec: m.USDPerSecond, TakesPrompt: m.TakesPrompt, MaxSeconds: studio.LipsyncMaxSeconds,
+			LeadInMs: studio.LipsyncLeadInMs,
 		})
 	}
 	return out

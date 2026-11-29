@@ -557,7 +557,7 @@ export default function ShotCard({
             {talking ? (
               <div>
                 <Typography.Text type="secondary">
-                  ความยาว = เสียงพากย์{clip.seconds > 0 ? ` ${clip.seconds} วินาที (ปัดขึ้น)` : ""}
+                  ความยาว = เสียงพากย์ + ช่วงนิ่ง {((clip.lipsync?.leadInMs ?? 0) / 1000).toFixed(1)} วินาทีนำหน้า{clip.seconds > 0 ? ` = ${clip.seconds} วินาที (ปัดขึ้น)` : ""}
                   {price !== undefined ? ` · ≈ ${formatUsd(price)} per attempt` : ""}
                 </Typography.Text>
                 {clip.problem !== "" && (

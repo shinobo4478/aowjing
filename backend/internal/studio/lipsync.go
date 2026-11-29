@@ -105,3 +105,13 @@ func ClipLabel(key string) string {
 	}
 	return ModelFor(key).Label
 }
+
+// LipsyncLeadInMs is the silence put in front of a talking shot's voice-over before it goes to the
+// lip-sync model. Without it the clip starts articulating at once (ElevenLabs' audio has its first
+// word at about 25 ms) and the first frame already shows a rounded mouth that is not in the
+// starting picture; with it the face settles first, and the cut from the shot before is calm.
+// The clip is longer by about this much (whole 26 ms frames: audiopad.SilenceMs), and so is its price.
+const LipsyncLeadInMs = 400
+
+// LipsyncClipMs is the length of audio a talking clip is made from: the voice-over plus the lead-in.
+func LipsyncClipMs(voiceMs int) int { return voiceMs + LipsyncLeadInMs }

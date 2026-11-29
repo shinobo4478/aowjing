@@ -3,9 +3,11 @@ package generations
 import (
 	"context"
 	"errors"
+	"log"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/shinobo4478/aowjing/backend/internal/audiopad"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/generate"
 	"github.com/shinobo4478/aowjing/backend/internal/images"
@@ -127,7 +129,7 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 			return err
 		default:
 			// The generator uploads these bytes to fal (a lip-sync model refuses a data URI).
-			req.AudioData, req.AudioContentType = audio.Data, audio.ContentType
+			req.AudioData, req.AudioContentType = leadIn(audio.Data, audio.ContentType)
 			res, genErr = gen.Generate(ctx, req)
 		}
 	} else {
@@ -147,4 +149,17 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 		finish.Model = res.Model
 	}
 	return rn.q.FinishGeneration(ctx, finish)
+}
+
+// leadIn puts the talking-clip lead-in (studio.LipsyncLeadInMs of silence) before the voice-over, so
+// the lip-sync model has a calm start instead of articulating from the first frame. A file it cannot
+// pad (not the MP3 the voice-overs are) is sent as it is: the clip is then simply made without the
+// lead-in, and the log says so.
+func leadIn(data []byte, contentType string) ([]byte, string) {
+	padded, err := audiopad.PrependSilenceMP3(data, studio.LipsyncLeadInMs)
+	if err != nil {
+		log.Printf("talking clip: no lead-in (%s): %v", contentType, err)
+		return data, contentType
+	}
+	return padded, contentType
 }

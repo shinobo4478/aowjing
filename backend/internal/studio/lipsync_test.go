@@ -55,3 +55,17 @@ func TestClipUSDFor(t *testing.T) {
 		t.Errorf("labels wrong: %q, %q", ClipLabel("omnihuman-1.5"), ClipLabel("kling-v3"))
 	}
 }
+
+func TestLipsyncClipMsCountsTheLeadIn(t *testing.T) {
+	if got := LipsyncClipMs(5723); got != 5723+LipsyncLeadInMs {
+		t.Errorf("LipsyncClipMs(5723) = %d", got)
+	}
+	// 5.723 s of voice + 0.4 s of lead-in is 6.123 s: billed up to 7 s as an estimate.
+	if s, ok := LipsyncSeconds(LipsyncClipMs(5723)); s != 7 || !ok {
+		t.Errorf("LipsyncSeconds = %d, %v; want 7, true", s, ok)
+	}
+	// A voice that fits only without the lead-in is refused with it.
+	if _, ok := LipsyncSeconds(LipsyncClipMs(14800)); ok {
+		t.Error("14.8 s of voice + the lead-in is over 15 s and must be refused")
+	}
+}
