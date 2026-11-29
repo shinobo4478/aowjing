@@ -42,22 +42,23 @@ body {
   color-scheme: light;
   --acmp-tungsten: #ffc933;
   --acmp-accent: #8a5a00;
-  --acmp-chalk: #1b1a17;
-  --acmp-ash: #5e5b53;
-  --acmp-dim: #8a867c;
-  --acmp-faint: #b5b1a6;
-  --acmp-void: #f4f2ed;
+  --acmp-chalk: #10252a;
+  --acmp-ash: #53706f;
+  --acmp-dim: #7e9794;
+  --acmp-faint: #b0c4c1;
+  --acmp-void: #eef4f3;
   --acmp-panel: #ffffff;
   --acmp-raised: #ffffff;
-  --acmp-inset: #faf9f6;
-  --acmp-rule: #d9d5cb;
-  --acmp-rule-soft: #e8e4da;
+  --acmp-inset: #f5f9f8;
+  --acmp-rule: #cfdedb;
+  --acmp-rule-soft: #e0ebe9;
   --acmp-succeeded: #0e8a5a;
   --acmp-failed: #d12f2f;
-  --acmp-dashed: rgba(27, 26, 23, 0.3);
-  --acmp-scroll: rgba(27, 26, 23, 0.22);
-  --acmp-scroll-hover: rgba(27, 26, 23, 0.36);
+  --acmp-dashed: rgba(16, 37, 42, 0.3);
+  --acmp-scroll: rgba(16, 37, 42, 0.22);
+  --acmp-scroll-hover: rgba(16, 37, 42, 0.36);
   --acmp-select: rgba(255, 201, 51, 0.5);
+  --acmp-sun: #e0a100;
 }
 
 /* Sukhumvit Set via next/font (app/fonts.ts). True-black canvas for OLED; ink
@@ -69,9 +70,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Dark: a warm tungsten light from above the page, like a studio lamp. */
+/* A warm tungsten light from above the page, like a studio lamp. */
 :root:not([data-theme="light"]) .acmp-shell.ant-layout {
   background-image: radial-gradient(70% 380px at 50% -60px, rgba(255, 201, 51, 0.14), transparent 70%);
+  background-repeat: no-repeat;
+}
+:root[data-theme="light"] .acmp-shell.ant-layout {
+  background-image: radial-gradient(70% 380px at 50% -60px, rgba(255, 201, 51, 0.26), transparent 70%);
   background-repeat: no-repeat;
 }
 

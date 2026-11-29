@@ -45,7 +45,7 @@ function MoonIcon() {
 
 // Each icon sits in a 24px box, so the highlight behind the chosen one is a
 // circle that fits the pill around it (see the ConfigProvider below).
-function Dot({ children }: { children: React.ReactNode }) {
+function Dot({ children, active }: { children: React.ReactNode; active: boolean }) {
   return (
     <span
       style={{
@@ -54,6 +54,12 @@ function Dot({ children }: { children: React.ReactNode }) {
         justifyContent: "center",
         width: 24,
         height: 24,
+        // Both icons are tungsten yellow with a glow; the mode on screen glows fully, the other is dimmer.
+        color: "var(--acmp-sun, var(--acmp-tungsten))",
+        opacity: active ? 1 : 0.55,
+        filter: active
+          ? "drop-shadow(0 0 3px rgba(255, 201, 51, 0.9)) drop-shadow(0 0 8px rgba(255, 201, 51, 0.55))"
+          : "drop-shadow(0 0 3px rgba(255, 201, 51, 0.4))",
       }}
     >
       {children}
@@ -61,28 +67,29 @@ function Dot({ children }: { children: React.ReactNode }) {
   );
 }
 
-const OPTIONS = [
-  {
-    value: "light",
-    label: (
-      <Dot>
-        <SunIcon />
-      </Dot>
-    ),
-    title: "Light mode",
-    "aria-label": "Light mode",
-  },
-  {
-    value: "dark",
-    label: (
-      <Dot>
-        <MoonIcon />
-      </Dot>
-    ),
-    title: "Dark mode",
-    "aria-label": "Dark mode",
-  },
-] as const;
+const options = (mode: string) =>
+  [
+    {
+      value: "light",
+      label: (
+        <Dot active={mode === "light"}>
+          <SunIcon />
+        </Dot>
+      ),
+      title: "Light mode",
+      "aria-label": "Light mode",
+    },
+    {
+      value: "dark",
+      label: (
+        <Dot active={mode === "dark"}>
+          <MoonIcon />
+        </Dot>
+      ),
+      title: "Dark mode",
+      "aria-label": "Dark mode",
+    },
+  ];
 
 /**
  * Sun / moon switch. It shows the mode that is on screen; tapping the other
@@ -102,7 +109,7 @@ export default function ThemeSwitch({ block }: { block?: boolean }) {
           size="small"
           block={block}
           aria-label="Colour theme"
-          options={[...OPTIONS]}
+          options={options(mode)}
           value={mode}
           onChange={(v) => setPreference(v as "light" | "dark")}
         />
