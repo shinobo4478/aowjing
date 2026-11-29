@@ -735,6 +735,16 @@ Kling look and (VEED) the size, but the video must be at least as long as the vo
 links; stills are too small to judge, and the base had a closed smile). Next, if wanted: a proper base (a Kling clip of a person speaking to the camera,
 7 s, about $0.6) + VEED (about $0.05). Not built into the app.
 
+**PoC 2, a proper base (owner said go, 2026-11-29; script, about $0.63):** the start picture of shot 2 → Kling v3, 7 s, silent, prompt "speaks directly to the camera,
+talking continuously, lips moving naturally" (66 s to render, 724×1268, $0.59) → `veed/lipsync` with the Thai voice-over (24 s). Output **724×1268 = the base's size
+exactly**, **5.71 s = the audio's length (the 7.04 s base was trimmed to it)**, has the voice. Compared frame by frame with the base (mouth zoomed): face, eyes, head, hair
+and the bottle are the base's own; only the mouth region is redone, with natural teeth and no visible seam or colour change in the stills; mouth shapes differ from the
+base's (e.g. at 2.8 s the base's mouth is pressed shut while VEED's is open on a vowel), so it follows the audio. NOT judged: sync with the sound and the Thai mouth shapes
+as heard (stills cannot show it; the owner has the links, kept ≥ 7 days: base `https://v3b.fal.media/files/b/0ab4635a/y7AJGS0oVx4SV7OJWQ7e__86F4ji9G.mp4`, result
+`https://v3b.fal.media/files/b/0ab4635d/LvUnadBgWDGn5YJp25D4R_tmphj63yy3n.mp4`). Cost per 6 s talking shot this way ≈ $0.59 + $0.05 = $0.64, against about $0.90–1.05 on Fabric, and the clip keeps
+Kling's size and look. If the owner judges it good, the integration is a second kind of talking shot ("2 steps": the video model makes a base clip at least as long as
+the voice-over, then VEED redoes the mouth); the base must show the face clearly; the lead-in idea applies to the audio here too.
+
 **Plan: Kling 4.0, Seedance 2.0 and Seedance 2.0 Fast as model options (not built; nothing is decided; Phase 0 gates the rest).**
 - *Phase 0, a PoC script before any code (about $2):* one 5 s clip each on `kling/v4/image-to-video` (720p ≈ $0.79) and
   `bytedance/seedance-2.0/fast/image-to-video` (≈ $1.21) from one start picture and prompt: is the API really live (fal's Kling 4.0 guide says "coming soon"),
