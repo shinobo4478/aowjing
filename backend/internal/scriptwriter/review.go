@@ -104,11 +104,11 @@ THIS TIME THE TASK IS DIFFERENT. You are a strict reviewer of a drafted video. H
 and {"findings": []} when nothing is wrong. At most 12 findings, the most important first. "shot" is the shot's number as shown (0 only for kind "scene").
 "kind" is exactly one of:
 - "picture-shows-action": the starting picture already shows what the motion prompt begins (the picture must be the moment BEFORE the action).
-- "too-many-beats": more actions than the shot's seconds hold (more than two beats in 4 to 5 seconds).
+- "too-many-beats": more actions than the shot's seconds hold (about 2.5 seconds a beat: more than two beats in 4 to 5 seconds, three in 6 to 9, four in 10 or more). A long shot with a few ordered beats is fine.
 - "stray-object": a prompt holds an object, icon, symbol or a negative ("nothing else around") that does not belong to this shot's picture and fights it (two things both "in the centre"; a prop from a scene sentence that was copied in front of every shot).
 - "picture-vs-narration": the picture does not illustrate what the narrator says over the shot, or shows something the narration contradicts.
 - "chain": a shot has an end picture whose state does not match what the next shot's starting picture shows.
-- "camera": camera instructions contradict each other (a move together with "static camera"), or a move reveals what is not in the starting picture.
+- "camera": camera instructions contradict each other (a move together with "static camera"), or a move reveals what is not in the starting picture, or a motion prompt contains a cut or a second viewpoint ("cut to", "switch to", the view from the other side): a shot is one take from one camera position, a new view belongs in the next shot.
 - "character": the recurring character is named or described differently from shot to shot, or described by looks.
 - "narration-loanword": the narration starts with a loanword written in Thai letters (the voice takes its accent from the first words); the first words must be Thai words.
 - "narration-claim": the narration states a number, a percentage, a study or an absolute health or money claim that the owner should check; also advice phrased as a command.
