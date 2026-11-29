@@ -34,6 +34,7 @@ const EMPTY: ProfileInput = {
   videoAudio: false,
   lookNotes: "",
   narratorVoice: "",
+  defaultFormat: "general",
 };
 
 export default function ProfileForm({ initial, coverImageId = "", submitLabel, onSubmit }: Props) {
@@ -59,6 +60,7 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
         videoAudio: !!form.getFieldValue("videoAudio"),
         lookNotes: String(form.getFieldValue("lookNotes") ?? "").trim(),
         narratorVoice: String(form.getFieldValue("narratorVoice") ?? "").trim(),
+        defaultFormat: String(form.getFieldValue("defaultFormat") ?? "general"),
       }, cover);
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors) {
@@ -158,11 +160,32 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
               label="Look notes (optional)"
               name="lookNotes"
               rules={[{ max: 1200, message: "Look notes must be 1200 characters or fewer." }]}
-              extra="This profile's OWN look, written in English: outline weight, colours (names or hex codes), how things are drawn. Added to every picture prompt of this profile, on top of the style above. Every profile can look different. A picture of the look (a “style” member in the Cast tab) holds it better than words."
+              extra="This profile's OWN look, written in English: outline weight, colours (names or hex codes), how things are drawn. Added to every picture prompt of this profile, on top of the style above. Every profile can look different. A picture of the look (the style frame) holds it better than words."
             >
               <Input.TextArea
                 rows={4}
                 placeholder="e.g. thick black outlines, warm pastel palette (peach #FFB88C, mint #A8E6CF, butter yellow #FFE29A), rounded friendly shapes, paper-cut feel"
+              />
+            </Form.Item>
+          ) : null
+        }
+      </Form.Item>
+
+      <Form.Item noStyle dependencies={["provider"]}>
+        {({ getFieldValue }) =>
+          getFieldValue("provider") === "fal" ? (
+            <Form.Item
+              label="งานหลักของช่อง · Main format"
+              name="defaultFormat"
+              extra="ช่องนี้ส่วนใหญ่ทำคลิปแบบไหน: กล่อง Draft และ Workflow จะเริ่มที่แบบนี้ให้ (แต่ละเรื่องเลือกเปลี่ยนเองได้ และตัวละครเลือกต่อเรื่อง ไม่ผูกกับช่อง)"
+            >
+              <Select
+                options={[
+                  { value: "general", label: "ทั่วไป · General" },
+                  { value: "film", label: "หนังสั้น · Film (ตลกเสียดสี เล่าด้วยภาพ)" },
+                  { value: "product", label: "สินค้า · Product (เช่น Shopee Affiliate)" },
+                  { value: "explainer", label: "ให้ความรู้ · Explainer (มีคนพากย์)" },
+                ]}
               />
             </Form.Item>
           ) : null

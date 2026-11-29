@@ -135,8 +135,8 @@ export default function ProfileDetailPage({
               <VideosSection
                 profileId={id}
                 provider={profile.provider}
-                videoStyle={profile.videoStyle}
                 videoModel={profile.videoModel}
+                defaultFormat={profile.defaultFormat}
                 videoAudio={profile.videoAudio}
                 narratorVoice={profile.narratorVoice}
               />
@@ -197,6 +197,7 @@ export default function ProfileDetailPage({
             videoAudio: profile.videoAudio,
             lookNotes: profile.lookNotes,
             narratorVoice: profile.narratorVoice,
+            defaultFormat: profile.defaultFormat,
           }}
           coverImageId={profile.coverImageId}
           submitLabel="Save changes"

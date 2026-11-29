@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS profiles (
     -- Checked by the API. Changeable at any time: shots already spoken keep their
     -- audio until they are spoken again.
     narrator_voice text     NOT NULL DEFAULT '',
+    -- The kind of film this profile mostly makes (general, product, film or explainer: a scriptwriter
+    -- mode). Only the format the Draft and Workflow boxes START on; each film still chooses its own.
+    default_format text     NOT NULL DEFAULT 'general',
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now()
 );

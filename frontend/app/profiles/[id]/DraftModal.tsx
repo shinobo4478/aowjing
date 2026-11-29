@@ -49,11 +49,14 @@ export default function DraftModal({
   profileId,
   videoModel,
   videoAudio,
+  defaultFormat,
   onClose,
   onDrafted,
 }: {
   open: boolean;
   profileId: string;
+  /** The kind of film the profile mostly makes: the format the box starts on. */
+  defaultFormat: string;
   /** The profile's default model and sound: what the video's own choice starts at. */
   videoModel: string;
   videoAudio: boolean;
@@ -70,7 +73,7 @@ export default function DraftModal({
       destroyOnHidden
       {...mobileModal}
     >
-      {open && <DraftForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} onDrafted={onDrafted} />}
+      {open && <DraftForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} defaultFormat={defaultFormat} onDrafted={onDrafted} />}
     </Modal>
   );
 }
@@ -79,11 +82,13 @@ function DraftForm({
   profileId,
   defaultModel,
   defaultAudio,
+  defaultFormat,
   onDrafted,
 }: {
   profileId: string;
   defaultModel: string;
   defaultAudio: boolean;
+  defaultFormat: string;
   onDrafted: (video: Video) => void;
 }) {
   const { message, modal } = App.useApp();
@@ -99,7 +104,7 @@ function DraftForm({
   const [title, setTitle] = useState("");
   // What kind of video: the structure the AI is told to follow. Product needs a
   // catalog product that has pictures (so its real look can be kept).
-  const [mode, setMode] = useState<DraftMode>("general");
+  const [mode, setMode] = useState<DraftMode>(MODE_OPTIONS.some((m) => m.value === defaultFormat) ? (defaultFormat as DraftMode) : "general");
   const [productId, setProductId] = useState("");
   const [products, setProducts] = useState<PickableProduct[] | null>(null);
   // The profile's library, and who of it appears in THIS film (nobody by default: each film has its own cast).

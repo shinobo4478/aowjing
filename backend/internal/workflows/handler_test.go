@@ -44,9 +44,14 @@ func TestValidateState(t *testing.T) {
 	}
 }
 
-func TestIsRealisticOnly(t *testing.T) {
-	if !isRealistic("realistic") || isRealistic("3d") || isRealistic("2d") || isRealistic("") {
-		t.Error("only the realistic style has a workflow for now")
+func TestEveryStyleHasAWorkflow(t *testing.T) {
+	for _, s := range []string{"realistic", "3d", "2d"} {
+		if !hasWorkflow(s) {
+			t.Errorf("style %q should have a workflow", s)
+		}
+	}
+	if hasWorkflow("") || hasWorkflow("anime") {
+		t.Error("an unknown style has no workflow")
 	}
 }
 

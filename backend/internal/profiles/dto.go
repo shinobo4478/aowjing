@@ -21,6 +21,9 @@ type profileDTO struct {
 	VideoAudio    bool   `json:"videoAudio"`
 	LookNotes     string `json:"lookNotes"`
 	NarratorVoice string `json:"narratorVoice"`
+	// DefaultFormat is the kind of film the profile mostly makes (a scriptwriter mode); the Draft and
+	// Workflow boxes start on it.
+	DefaultFormat string `json:"defaultFormat"`
 	// CoverImageID is the stored cover picture (GET /images/{id}), "" when none.
 	CoverImageID string `json:"coverImageId"`
 	// AutoCoverImageID is shown as the cover when none was uploaded: the starting picture of shot 1
@@ -42,6 +45,7 @@ func toDTO(p sqlc.Profile) profileDTO {
 		VideoAudio:    p.VideoAudio,
 		LookNotes:     p.LookNotes,
 		NarratorVoice: p.NarratorVoice,
+		DefaultFormat: p.DefaultFormat,
 		CoverImageID:  coverID(p.CoverImageID),
 		CreatedAt:     pgconv.TimeString(p.CreatedAt),
 		UpdatedAt:     pgconv.TimeString(p.UpdatedAt),

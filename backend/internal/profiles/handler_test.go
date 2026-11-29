@@ -32,3 +32,33 @@ func TestVideoStyleValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultFormatValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		format  string
+		want    string // after normalizing
+		wantErr bool
+	}{
+		{"empty becomes general", "", "general", false},
+		{"blank becomes general", "  ", "general", false},
+		{"film", "film", "film", false},
+		{"product", "product", "product", false},
+		{"explainer", "explainer", "explainer", false},
+		{"trims", " film ", "film", false},
+		{"unknown", "vlog", "vlog", true},
+		{"case matters", "Film", "Film", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := profileInput{Name: "Retro", Niche: "retro games", DefaultFormat: tt.format}
+			errs := in.normalizeAndValidate()
+			if _, bad := errs["defaultFormat"]; bad != tt.wantErr {
+				t.Errorf("defaultFormat error = %v, want %v (errs: %v)", bad, tt.wantErr, errs)
+			}
+			if in.DefaultFormat != tt.want {
+				t.Errorf("DefaultFormat = %q, want %q", in.DefaultFormat, tt.want)
+			}
+		})
+	}
+}

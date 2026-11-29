@@ -12,9 +12,9 @@ import (
 )
 
 const createProfile = `-- name: CreateProfile :one
-INSERT INTO profiles (name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id
+INSERT INTO profiles (name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, created_at, updated_at, cover_image_id
 `
 
 type CreateProfileParams struct {
@@ -27,6 +27,7 @@ type CreateProfileParams struct {
 	VideoAudio    bool   `json:"video_audio"`
 	LookNotes     string `json:"look_notes"`
 	NarratorVoice string `json:"narrator_voice"`
+	DefaultFormat string `json:"default_format"`
 }
 
 func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (Profile, error) {
@@ -40,6 +41,7 @@ func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (P
 		arg.VideoAudio,
 		arg.LookNotes,
 		arg.NarratorVoice,
+		arg.DefaultFormat,
 	)
 	var i Profile
 	err := row.Scan(
@@ -53,6 +55,7 @@ func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (P
 		&i.VideoAudio,
 		&i.LookNotes,
 		&i.NarratorVoice,
+		&i.DefaultFormat,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CoverImageID,
@@ -74,7 +77,7 @@ func (q *Queries) DeleteProfile(ctx context.Context, id pgtype.UUID) (int64, err
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id FROM profiles
+SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, created_at, updated_at, cover_image_id FROM profiles
 WHERE id = $1
 `
 
@@ -92,6 +95,7 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (Profile, erro
 		&i.VideoAudio,
 		&i.LookNotes,
 		&i.NarratorVoice,
+		&i.DefaultFormat,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CoverImageID,
@@ -134,7 +138,7 @@ func (q *Queries) ListProfileAutoCovers(ctx context.Context) ([]ListProfileAutoC
 }
 
 const listProfiles = `-- name: ListProfiles :many
-SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id FROM profiles
+SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, created_at, updated_at, cover_image_id FROM profiles
 ORDER BY created_at DESC
 `
 
@@ -158,6 +162,7 @@ func (q *Queries) ListProfiles(ctx context.Context) ([]Profile, error) {
 			&i.VideoAudio,
 			&i.LookNotes,
 			&i.NarratorVoice,
+			&i.DefaultFormat,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CoverImageID,
@@ -176,7 +181,7 @@ const setProfileCover = `-- name: SetProfileCover :one
 UPDATE profiles
 SET cover_image_id = $2
 WHERE id = $1
-RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id
+RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, created_at, updated_at, cover_image_id
 `
 
 type SetProfileCoverParams struct {
@@ -200,6 +205,7 @@ func (q *Queries) SetProfileCover(ctx context.Context, arg SetProfileCoverParams
 		&i.VideoAudio,
 		&i.LookNotes,
 		&i.NarratorVoice,
+		&i.DefaultFormat,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CoverImageID,
@@ -218,9 +224,10 @@ SET name = $2,
     video_audio = $8,
     look_notes = $9,
     narrator_voice = $10,
+    default_format = $11,
     updated_at = now()
 WHERE id = $1
-RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, created_at, updated_at, cover_image_id
+RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, created_at, updated_at, cover_image_id
 `
 
 type UpdateProfileParams struct {
@@ -234,6 +241,7 @@ type UpdateProfileParams struct {
 	VideoAudio    bool        `json:"video_audio"`
 	LookNotes     string      `json:"look_notes"`
 	NarratorVoice string      `json:"narrator_voice"`
+	DefaultFormat string      `json:"default_format"`
 }
 
 func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (Profile, error) {
@@ -248,6 +256,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		arg.VideoAudio,
 		arg.LookNotes,
 		arg.NarratorVoice,
+		arg.DefaultFormat,
 	)
 	var i Profile
 	err := row.Scan(
@@ -261,6 +270,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		&i.VideoAudio,
 		&i.LookNotes,
 		&i.NarratorVoice,
+		&i.DefaultFormat,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CoverImageID,

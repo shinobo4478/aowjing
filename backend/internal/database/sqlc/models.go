@@ -127,6 +127,7 @@ type Profile struct {
 	VideoAudio    bool               `json:"video_audio"`
 	LookNotes     string             `json:"look_notes"`
 	NarratorVoice string             `json:"narrator_voice"`
+	DefaultFormat string             `json:"default_format"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 	CoverImageID  pgtype.UUID        `json:"cover_image_id"`
