@@ -5,6 +5,7 @@ import { App, Button, Select, Space, Tag, Typography } from "antd";
 import { ZoomableImage } from "@/components/ZoomableImage";
 import { createKeyframe, getKeyframe, imageSrc, listCast, updateShot } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
+import { sceneOfShot } from "@/lib/scenes";
 import {
   countPictures,
   isChained,
@@ -156,11 +157,17 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
     let castIds: string[] = [];
     if (requests.length > 0) {
       const list = await listCast(c.profile.id);
-      const sceneImage = c.state.scene?.imageId ?? "";
-      const budget = c.models.maxPictures - (sceneImage ? 1 : 0);
+      // A shot carries the picture of ITS place (one of the video's places, or the single scene's):
+      // keep one slot free for it when any place has a picture.
+      const anySceneImage = (c.state.scene?.imageId ?? "") !== "" || c.scenes.some((s) => s.imageId !== "");
+      const budget = c.models.maxPictures - (anySceneImage ? 1 : 0);
       const preferred = c.state.cast?.done ? c.state.cast.castIds : null;
       castIds = pickCastIds(
-        list.cast.map((m) => ({ id: m.id, role: m.role, pictureCount: m.imageIds.length })),
+        // Once the places are chosen a cast "place" would be a second, different picture of the
+        // place in every shot: leave it out (the scene step owns the places).
+        list.cast
+          .filter((m) => !(m.role === "place" && c.state.scene?.done))
+          .map((m) => ({ id: m.id, role: m.role, pictureCount: m.imageIds.length })),
         preferred,
         budget,
       );
@@ -177,14 +184,18 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
         );
         byId.set(updated.id, updated);
       } else if (a.kind === "start") {
-        const scene = c.video.scene.trim();
+        // The place of THIS shot: its own scene when it has one, else the video's (with the
+        // single-scene picture the scene step kept in the state).
+        const place = sceneOfShot(shot, c.video, c.scenes);
+        const scene = place.text;
+        const sceneImage = place.imageId || (shot.sceneId === "" ? (c.state.scene?.imageId ?? "") : "");
         const k = await createKeyframe({
           profileId: c.profile.id,
           prompt: scene ? `${scene} ${shot.picturePrompt}` : shot.picturePrompt,
           model: c.model,
           count: 1,
           castIds,
-          sceneImageIds: c.state.scene?.imageId ? [c.state.scene.imageId] : [],
+          sceneImageIds: sceneImage ? [sceneImage] : [],
           context: slotKey(shot.id, "start"),
           aspect: c.video.aspect,
         });

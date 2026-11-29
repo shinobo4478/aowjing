@@ -177,6 +177,18 @@ type Video struct {
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
+type VideoScene struct {
+	ID        pgtype.UUID        `json:"id"`
+	VideoID   pgtype.UUID        `json:"video_id"`
+	Position  int16              `json:"position"`
+	Name      string             `json:"name"`
+	Scene     string             `json:"scene"`
+	SceneTh   string             `json:"scene_th"`
+	ImageID   pgtype.UUID        `json:"image_id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
 type VideoShot struct {
 	ID                 pgtype.UUID        `json:"id"`
 	VideoID            pgtype.UUID        `json:"video_id"`
@@ -194,6 +206,7 @@ type VideoShot struct {
 	EndImageID         pgtype.UUID        `json:"end_image_id"`
 	Approved           bool               `json:"approved"`
 	LipsyncModel       string             `json:"lipsync_model"`
+	SceneID            pgtype.UUID        `json:"scene_id"`
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
 	ChosenGenerationID pgtype.UUID        `json:"chosen_generation_id"`

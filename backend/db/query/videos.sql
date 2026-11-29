@@ -46,7 +46,11 @@ WHERE s.video_id = $1 AND s.image_id IS NOT NULL
 UNION
 SELECT e.end_image_id
 FROM video_shots e
-WHERE e.video_id = $1 AND e.end_image_id IS NOT NULL;
+WHERE e.video_id = $1 AND e.end_image_id IS NOT NULL
+UNION
+SELECT c.image_id
+FROM video_scenes c
+WHERE c.video_id = $1 AND c.image_id IS NOT NULL;
 
 -- name: ListShots :many
 SELECT * FROM video_shots
@@ -223,6 +227,52 @@ RETURNING *;
 -- name: UpdateVideoAspect :one
 UPDATE videos
 SET aspect = $2,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- The places of a video (video_scenes).
+-- name: ListSceneRows :many
+SELECT * FROM video_scenes
+WHERE video_id = $1
+ORDER BY position;
+
+-- name: GetSceneRow :one
+SELECT * FROM video_scenes
+WHERE id = $1;
+
+-- name: CountSceneRows :one
+SELECT COUNT(*)::int FROM video_scenes
+WHERE video_id = $1;
+
+-- name: CreateSceneRow :one
+INSERT INTO video_scenes (video_id, position, name, scene, scene_th, image_id)
+VALUES (
+    $1,
+    (SELECT COALESCE(MAX(position), 0) + 1 FROM video_scenes WHERE video_id = $1),
+    $2, $3, $4, sqlc.narg('image_id')::uuid
+)
+RETURNING *;
+
+-- name: UpdateSceneRow :one
+UPDATE video_scenes
+SET name = $2,
+    scene = $3,
+    scene_th = $4,
+    image_id = sqlc.narg('image_id')::uuid,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: DeleteSceneRow :execrows
+DELETE FROM video_scenes
+WHERE id = $1;
+
+-- Which scene a shot happens in (NULL = the video's own). It changes what the shot's PICTURE is made
+-- from, not the clip, so it does not clear the shot's OK (like the picture prompt).
+-- name: SetShotSceneID :one
+UPDATE video_shots
+SET scene_id = sqlc.narg('scene_id')::uuid,
     updated_at = now()
 WHERE id = $1
 RETURNING *;

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getKeyframeModels, getLatestKeyframe, getProfile, getVideo, getWorkflow, saveWorkflowState } from "@/lib/api";
-import type { Keyframe, KeyframeModels, Profile, Shot, Video, Workflow, WorkflowState } from "@/lib/types";
+import type { Keyframe, KeyframeModels, Profile, Shot, Video, VideoScene, Workflow, WorkflowState } from "@/lib/types";
 
 /** Everything the steps of a workflow share. */
 export interface WfCtx {
@@ -11,6 +11,8 @@ export interface WfCtx {
   profile: Profile;
   video: Video;
   shots: Shot[];
+  /** The places of the video when it happens in more than one (shots name theirs). */
+  scenes: VideoScene[];
   models: KeyframeModels;
   /** The picture model in use (a key) and what one picture costs. */
   model: string;
@@ -34,6 +36,7 @@ export function useWorkflow(workflowId: string): WfData {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [video, setVideo] = useState<Video | null>(null);
   const [shots, setShots] = useState<Shot[]>([]);
+  const [scenes, setScenes] = useState<VideoScene[]>([]);
   const [models, setModels] = useState<KeyframeModels | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +58,7 @@ export function useWorkflow(workflowId: string): WfData {
         const v = await getVideo(w.videoId);
         setVideo(v.video);
         setShots(v.shots);
+        setScenes(v.scenes ?? []);
       } else {
         setError("The video of this workflow was deleted.");
       }
@@ -72,6 +76,7 @@ export function useWorkflow(workflowId: string): WfData {
     const v = await getVideo(workflow.videoId);
     setVideo(v.video);
     setShots(v.shots);
+    setScenes(v.scenes ?? []);
     return v.shots;
   }, [workflow?.videoId]);
 
@@ -98,7 +103,7 @@ export function useWorkflow(workflowId: string): WfData {
   const pricePerPicture = models.models.find((m) => m.key === model)?.priceUsd ?? 0;
 
   return {
-    ctx: { workflow, state, profile, video, shots, models, model, pricePerPicture, patch, reloadVideo },
+    ctx: { workflow, state, profile, video, shots, scenes, models, model, pricePerPicture, patch, reloadVideo },
     error,
   };
 }

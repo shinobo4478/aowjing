@@ -1390,6 +1390,29 @@ refuses others). Merged by the owner after their review (2026-11-29).
   worker is the step to full automation); the scene and cast pictures are made without an end-to-end review step; a shot that starts from a pasted
   link gets no end picture; non-realistic styles and product videos are not wired.
 
+## Several places in one video, and the Workflow plans them (built 2026-11-29)
+
+Owner's request after the Caster step: a short film may happen in more than one place; the Workflow's AI should propose the places, the owner chooses and edits them.
+- **Data:** `video_scenes` (video, position, `name`, `scene` English, `scene_th`, optional `image_id` = a picture of the place; max 8 per video; removed with the video) and
+  `video_shots.scene_id` (NULL = the video's own scene `videos.scene`, so every older video works as before). Deleting a place sends its shots back to the video's scene
+  (`ON DELETE SET NULL`). `GET /videos/{id}` now also returns `scenes`; a shot has `sceneId`. API (`videos/scenes.go`): `POST /videos/{id}/scenes`, `PUT|DELETE …/scenes/{sceneId}`,
+  `PUT /videos/{id}/shot-scenes {assignments:[{shotId, sceneId}]}` ("" = the video's scene; changing a shot's place does NOT clear its OK).
+- **Video page:** below the Scene box a "หลายฉาก · More places" panel (add / edit Thai+English / delete a place, `ScenesPanel.tsx`) and, above each shot card, a "ฉากของช็อต N" list when the video has places.
+  The picture dialog uses THAT shot's place: its text goes in front of the picture prompt, the place's picture is the first reference (ticked), and "same scene as" lists only shots of the same place (`lib/scenes.ts` `sceneOfShot`).
+- **Workflow scene step (rewritten):** `POST /workflows/{id}/plan-scenes` (`scriptwriter/sceneplan.go`; LLM, a few cents, saves nothing) returns 1–4 places and, per shot, which place it happens in (validated: one number per
+  shot, every place used, English without Thai letters, Thai twin with Thai; a bad reply is retried once). The screen shows the places as cards (tick the ones to use, ✎ edit with Thai↔English translate, add one by hand,
+  make a picture per place or for all, ≈ price asked first), a table "ช็อตไหนอยู่ฉากไหน" (default = the AI's), then "ใช้ N ฉากนี้": one place = the video's scene (as before, its picture kept in `state.scene.imageId`);
+  several = one `video_scenes` row each (earlier rows are deleted first) with every shot assigned. State additions: `scene.selected`, `scene.assign`, `scene.seq`, option `name` / `k` (the picture request is
+  `wf:<id>:scene:<k>`, `k` < 100, new numbers on every re-plan so no old picture shows under a new place). Older states (`chosen`) still read.
+- **Shot pictures follow the shot's place** (`PicturesStep`): text and picture of its own place; one reference slot is kept free when any place has a picture.
+- **The Caster no longer proposes places** (`proposalRoles` has no `place`, the prompt says so; a test): the places are this step's job, and a cast "place" would put a second, different picture of the place in every shot. For
+  a workflow whose scene step is done, a cast member with the role `place` is left out of the shot pictures.
+- Existing DBs need `CREATE TABLE IF NOT EXISTS video_scenes (…)` (see `db/schema.sql`) and `ALTER TABLE video_shots ADD COLUMN IF NOT EXISTS scene_id uuid REFERENCES video_scenes (id) ON DELETE SET NULL;`, api AND worker restarted.
+- **Verified** (fake model, nothing spent): unit tests (plan prompt/parser/retry/fake model, scene validation, cast never a place) and, on a throwaway realistic profile against Postgres: the plan (2 places, shots 1–2 / 3–4)
+  on screen, "use" saved 2 scene rows and the assignment, the shot pictures of shots 3–4 were requested with the park text and shot 1 with the court text, the video page shows the panel and each shot's list. Test rows deleted.
+  **Not verified:** a real model's plan (does it split places sensibly, does it stay at one place for a one-place story), a real scene picture as the reference of a shot, editing a place after pictures exist,
+  and the picture dialog's per-place prefix on screen (type-checked and read, not clicked).
+
 ## Explicitly OUT of scope (still not built)
 
 - TikTok / Instagram integration — after YouTube is solid

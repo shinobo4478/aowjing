@@ -190,6 +190,26 @@ CREATE TABLE IF NOT EXISTS videos (
 
 CREATE INDEX IF NOT EXISTS videos_profile_id_idx ON videos (profile_id);
 
+-- The places of a video that happens in more than one (a short film). Each scene is the PLACE only
+-- (English for the picture model, Thai for the owner, like videos.scene) with an optional picture of it
+-- that goes along as the reference of the same place; a shot names its scene (video_shots.scene_id).
+-- A shot with no scene uses the video's own scene (videos.scene), so a video with ONE place needs no
+-- rows here and older videos work as they did. Removed with its video.
+CREATE TABLE IF NOT EXISTS video_scenes (
+    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    video_id   uuid        NOT NULL REFERENCES videos (id) ON DELETE CASCADE,
+    position   smallint    NOT NULL,
+    -- A short label for the owner ("สนามแบด"); may be empty.
+    name       text        NOT NULL DEFAULT '',
+    scene      text        NOT NULL DEFAULT '',
+    scene_th   text        NOT NULL DEFAULT '',
+    image_id   uuid        REFERENCES images (id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS video_scenes_video_id_idx ON video_scenes (video_id);
+
 -- One shot of a video: the editable PLAN (prompt, length, starting picture).
 -- Every press of Generate on it makes a normal row in `generations` (see
 -- generations.shot_id), so retakes keep their history and cost. At most 12 per
@@ -241,6 +261,8 @@ CREATE TABLE IF NOT EXISTS video_shots (
     -- studio/lipsync.go) makes this a TALKING shot: its starting picture and its
     -- voice-over go to that model and the clip is as long as the audio.
     lipsync_model text     NOT NULL DEFAULT '',
+    -- The scene (place) this shot happens in; NULL = the video's own scene. A deleted scene sets it back to NULL.
+    scene_id   uuid        REFERENCES video_scenes (id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (video_id, position) DEFERRABLE INITIALLY DEFERRED
