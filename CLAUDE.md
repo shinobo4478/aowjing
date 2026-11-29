@@ -18,23 +18,23 @@ the real to-do for the owner: most were only tried with the fake model).
 voice-over", "Thai voice samples", "Narration and the voice-over of a shot". Pictures → "Phase 4" items 4 and "Pictures made for a shot…".
 Editor/export → "Shot card sections…", "Play the whole video and hand the clips to the editor". Money → "Price check, daily limit…".
 
-**Right now (2026-11-29 evening; for a session picking this up mid-work, e.g. from the owner's phone; delete this block when it is stale):**
-- *Merged today:* #69 the video model belongs to the video ("The video model belongs to the video…"), #70 talking shots ("Talking shots…"),
-  #71 the voice-over is uploaded to fal's CDN (fal refuses an audio data URI), and the fix for Fabric below. #68 the Workflow was merged by
-  the OWNER at 05:04 UTC (they review before merging; it is the one PR I never merge myself unless told).
-- *The talking-shot test (owner, real money, in progress):* **OmniHuman 1.5 works with Thai** (owner: usable, but the mouth shapes are not yet
-  natural). **Fabric 1.0 failed** with `422 url_too_long` on `image_url` (fal allows 2083 characters; a picture as a data URI is far
-  longer): the generator now uploads the picture too, for both models (#72). **Owner retried Fabric: its mouth looks MORE natural than OmniHuman's** (so Fabric, $0.15/s, no prompt, is the likelier default; not yet decided). Still to do: the gesture-prompt test on OmniHuman (does it steer anything?), the film mix with Kling shots, then the real bill (the
-  billing lookup returned nothing 6 minutes after the OmniHuman clip, it lags: ask `POST /credits/fal/costs` again, or the Cost column) and
-  set the prices in `studio/lipsync.go` from it. The full test plan is the NOT-verified list of the Talking shots section plus: free UI
-  checks first, a ~3 s gate clip (about $0.5), a 6 s A/B (about $1.9), the prompt test (about $1), the film mix (about $0.8).
-- *Decisions waiting for the test:* which lip-sync model is the default, whether voice-overs over 15 s are needed (a generation row holds 3–15 s),
-  whether to keep Fabric. fal does not document how long an uploaded file lives.
-- *The owner's dev machine:* the dev DB has every `ALTER` up to `video_shots.lipsync_model`; api + worker run in real-key mode from the
-  working tree (usually branch `feat/workflow` = main + #68); restart both after pulling Go changes. The old untracked
-  `aowjing-video-pipeline-handoff.md` in the repo root is a stale note from 2026-11-26: ignore it.
-- *Starting from another machine:* clone, read this file; no secrets are in the repo (the fal key is entered in the app's Settings); a new
-  database from `db/schema.sql` has every table and column.
+**Right now (2026-11-29 night; for a session picking this up mid-work, e.g. from the owner's phone; delete or refresh this block when it is stale):**
+- *Merged today (all by me except #68, which the owner merged):* #68 the Workflow, #69 the video model belongs to the video, #70–#72 talking shots (a lip-sync model
+  makes a person say the voice-over; fal needs the audio AND the picture uploaded as links), #73/#74 UI fixes (rendering pill, Compare takes), #75 a talking clip plays with
+  its own sound, #76 a 0.4 s lead-in of silence before the voice-over (owner: "just right"), #77–#81 docs. Details are in each section below.
+- *Talking shots, where it stands (owner's verdicts, real money):* **Fabric 1.0 has the most natural mouth** (better than OmniHuman 1.5, and better than video → video:
+  the owner heard `veed/lipsync` on a speaking Kling base and said the mouth does not match, "Fabric still wins"; Kling LipSync cuts the voice to the video's length).
+  So Fabric is the first (default) lip-sync model, the 2-step "Kling base + VEED" kind is NOT going to be built, and `studio/lipsync.go` keeps OmniHuman as the second
+  model (it has a `prompt`, whether that steers gestures is untested). Still open: the real bill of the Fabric/OmniHuman clips to confirm the prices (billing lags:
+  `POST /credits/fal/costs` or the Cost column), the gesture-prompt test on OmniHuman, the film mix with Kling shots (sizes: see "Owner's verdict on the lead-in").
+- *Waiting for the owner:* (1) cut generated pictures to exactly 9:16 (768×1344 → 756×1344) so Kling/Fabric/OmniHuman clips match in size; (2) the product-mode plan: start with
+  on-screen text written by the AI and moved in CapCut, or automate; which product to pilot; (3) results of the Workflow test plan; (4) whether to run a PoC of Kling 4.0 and
+  Seedance 2.0 Fast (about $2) before building them as options (plan in the Video models section; PR A, the schema widening to 30 s, is free and can go first).
+- *The owner's dev machine:* the dev DB has every `ALTER` up to `video_shots.lipsync_model`; api + worker run in real-key mode from the working tree; restart both after pulling Go
+  changes. The old untracked `aowjing-video-pipeline-handoff.md` in the repo root is a stale note from 2026-11-26: ignore it. Scripts that call fal outside the app (the PoCs)
+  are not covered by the daily limit nor listed in Generations.
+- *Starting from another machine:* clone, read this file; no secrets are in the repo (the fal key is entered in the app's Settings); a new database from `db/schema.sql` has every
+  table and column.
 
 **Dev database:** (the app runs every feature against it) every `ALTER TABLE` / `CREATE TABLE` named in the sections below has been applied to the owner's dev DB (the last
 ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new database from `db/schema.sql` has them all.
@@ -735,6 +735,7 @@ Kling look and (VEED) the size, but the video must be at least as long as the vo
 links; stills are too small to judge, and the base had a closed smile). Next, if wanted: a proper base (a Kling clip of a person speaking to the camera,
 7 s, about $0.6) + VEED (about $0.05). Not built into the app.
 
+**Owner's verdict on the video → video PoCs (2026-11-29): the mouth does not match; Fabric from the start is still better.** Not building the 2-step kind; the paragraphsbelow stay as the record of what was measured.
 **PoC 2, a proper base (owner said go, 2026-11-29; script, about $0.63):** the start picture of shot 2 → Kling v3, 7 s, silent, prompt "speaks directly to the camera,
 talking continuously, lips moving naturally" (66 s to render, 724×1268, $0.59) → `veed/lipsync` with the Thai voice-over (24 s). Output **724×1268 = the base's size
 exactly**, **5.71 s = the audio's length (the 7.04 s base was trimmed to it)**, has the voice. Compared frame by frame with the base (mouth zoomed): face, eyes, head, hair

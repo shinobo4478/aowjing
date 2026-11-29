@@ -46,16 +46,19 @@ type LipsyncModel struct {
 	USDPerSecond float64
 }
 
+// The order is the display order and the FIRST is what a shot switched to "talking" starts with:
+// Fabric, whose mouth the owner judged the most natural (better than OmniHuman 1.5 and than
+// video-to-video lip-sync), then OmniHuman (the one with a text prompt).
 var lipsyncModels = []LipsyncModel{
-	{
-		Key: LipsyncOmniHuman, Label: "OmniHuman 1.5 (talking person)", Wire: "omnihuman",
-		Endpoint: "fal-ai/bytedance/omnihuman/v1.5", Resolution: "720p",
-		TakesPrompt: true, USDPerSecond: 0.16,
-	},
 	{
 		Key: LipsyncFabric, Label: "VEED Fabric 1.0 (talking person)", Wire: "fabric",
 		Endpoint: "veed/fabric-1.0", Resolution: "720p",
 		USDPerSecond: 0.15,
+	},
+	{
+		Key: LipsyncOmniHuman, Label: "OmniHuman 1.5 (talking person)", Wire: "omnihuman",
+		Endpoint: "fal-ai/bytedance/omnihuman/v1.5", Resolution: "720p",
+		TakesPrompt: true, USDPerSecond: 0.16,
 	},
 }
 
