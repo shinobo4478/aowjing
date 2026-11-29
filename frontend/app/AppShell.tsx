@@ -14,7 +14,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Assume desktop until we know otherwise — avoids a tab-bar flash on load.
   const isPhone = Grid.useBreakpoint().md === false;
   return (
-    <Layout style={{ minHeight: "100vh" }}>
+    <Layout className="acmp-shell" style={{ minHeight: "100vh" }}>
       <Layout.Header
         className="acmp-header"
         style={{
