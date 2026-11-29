@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Drawer, Grid, Popover, Spin, Typography } from "antd";
+import { imageSrc } from "@/lib/api";
 import type { RunningItem } from "@/lib/types";
 import { useRunning } from "./useRunning";
 
@@ -14,6 +15,7 @@ function elapsed(since: string, now: number): string {
 
 function Row({ item, now, onNavigate }: { item: RunningItem; now: number; onNavigate: () => void }) {
   const tab = item.kind === "clip" ? "?tab=generations" : "";
+  const thumb = item.imageId ? imageSrc(item.imageId) : item.imageUrl || "";
   const detail = [
     item.profileName,
     item.kind === "clip" && item.model ? `${item.model}${item.seconds ? `, ${item.seconds} s` : ""}` : null,
@@ -27,6 +29,18 @@ function Row({ item, now, onNavigate }: { item: RunningItem; now: number; onNavi
       style={{ display: "flex", gap: 12, alignItems: "center", padding: "8px 0", color: "inherit" }}
     >
       <Spin size="small" />
+      {/* The picture the clip starts from, so it is clear which one is being made. A stored
+          picture is served by the API with the session cookie and a pasted link is of unknown
+          size, so next/image cannot optimize either. */}
+      {thumb ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={thumb}
+          alt=""
+          loading="lazy"
+          style={{ width: 36, height: 64, objectFit: "cover", borderRadius: 6, flex: "0 0 auto", background: "var(--acmp-inset)" }}
+        />
+      ) : null}
       <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {item.label}
@@ -86,7 +100,7 @@ export default function RunningBadge() {
       shape="round"
       aria-label={`${items.length} rendering. Show details`}
       onClick={compact ? () => setOpen(true) : undefined}
-      style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
+      style={{ display: "inline-flex", alignItems: "center", gap: 8, verticalAlign: "middle" }}
     >
       <Spin size="small" />
       <span style={{ whiteSpace: "nowrap" }}>{compact ? items.length : `${items.length} rendering`}</span>

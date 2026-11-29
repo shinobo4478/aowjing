@@ -552,6 +552,9 @@ export interface RunningItem {
   /** Clips only. */
   seconds?: number;
   model?: string;
+  /** The picture the clip starts from: a stored one (GET /images/{id}) or a pasted link. */
+  imageId?: string;
+  imageUrl?: string;
   createdAt: string; // ISO 8601
 }
 

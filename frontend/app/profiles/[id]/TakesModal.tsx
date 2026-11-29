@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { App, Button, Modal, Spin, Tag, Typography } from "antd";
+import { App, Button, Modal, Popover, Spin, Tag, Typography } from "antd";
 import Tally from "@/components/Tally";
 import { listShotAttempts, setShotTake } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { mobileModal } from "@/lib/ui";
 import type { Shot, ShotAttempt } from "@/lib/types";
+
+/** The height of every take in the grid: a made clip and the stand-in for one that failed or is still
+ *  being made are the same size, so the cards line up. */
+const TAKE_HEIGHT = 340;
 
 /**
  * Every attempt at a shot, newest first, side by side, to compare the takes and
@@ -127,24 +131,49 @@ function Takes({
                 controls
                 preload="metadata"
                 src={a.output}
-                style={{ width: "100%", maxHeight: 340, borderRadius: 10, background: "#000" }}
+                style={{ width: "100%", height: TAKE_HEIGHT, objectFit: "contain", borderRadius: 10, background: "#000", display: "block" }}
               />
             ) : (
+              // The same size as a made clip, so the takes line up whatever happened to each.
               <div
                 style={{
-                  height: 120,
+                  width: "100%",
+                  height: TAKE_HEIGHT,
                   border: "1px dashed var(--acmp-dashed)",
                   borderRadius: 10,
                   display: "flex",
+                  flexDirection: "column",
                   alignItems: "center",
                   justifyContent: "center",
+                  gap: 8,
                   padding: 8,
                   textAlign: "center",
+                  boxSizing: "border-box",
                 }}
               >
-                <Typography.Text type={a.status === "failed" ? "danger" : "secondary"} style={{ fontSize: 12 }}>
-                  {a.status === "failed" ? a.error || "It failed." : "Still being made…"}
-                </Typography.Text>
+                {a.status === "failed" ? (
+                  <>
+                    <Typography.Text type="danger">ไม่สำเร็จ · Failed</Typography.Text>
+                    {/* The reason can be long (a whole error reply from fal): it opens on request
+                        instead of filling the card. */}
+                    <Popover
+                      trigger="click"
+                      placement="bottom"
+                      title="Why it failed"
+                      content={
+                        <div style={{ maxWidth: 300, maxHeight: 220, overflow: "auto", fontSize: 12, overflowWrap: "anywhere" }}>
+                          {a.error || "No reason was recorded."}
+                        </div>
+                      }
+                    >
+                      <Button size="small">ดู error</Button>
+                    </Popover>
+                  </>
+                ) : (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    Still being made…
+                  </Typography.Text>
+                )}
               </div>
             )}
             <div style={{ fontSize: 12, marginTop: 4 }}>

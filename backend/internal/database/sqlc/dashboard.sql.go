@@ -408,7 +408,7 @@ func (q *Queries) DashUnpinnedProducts(ctx context.Context) ([]DashUnpinnedProdu
 }
 
 const runningClips = `-- name: RunningClips :many
-SELECT g.id, g.seconds, g.created_at, p.id AS profile_id, p.name AS profile_name, g.video_model,
+SELECT g.id, g.seconds, g.created_at, g.image_id, g.image_url, p.id AS profile_id, p.name AS profile_name, g.video_model,
        COALESCE(v.title, '')::text AS video_title, COALESCE(s.position, 0)::smallint AS shot_position
 FROM generations g
 JOIN profiles p ON p.id = g.profile_id
@@ -423,6 +423,8 @@ type RunningClipsRow struct {
 	ID           pgtype.UUID        `json:"id"`
 	Seconds      int16              `json:"seconds"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	ImageID      pgtype.UUID        `json:"image_id"`
+	ImageUrl     string             `json:"image_url"`
 	ProfileID    pgtype.UUID        `json:"profile_id"`
 	ProfileName  string             `json:"profile_name"`
 	VideoModel   string             `json:"video_model"`
@@ -446,6 +448,8 @@ func (q *Queries) RunningClips(ctx context.Context) ([]RunningClipsRow, error) {
 			&i.ID,
 			&i.Seconds,
 			&i.CreatedAt,
+			&i.ImageID,
+			&i.ImageUrl,
 			&i.ProfileID,
 			&i.ProfileName,
 			&i.VideoModel,
