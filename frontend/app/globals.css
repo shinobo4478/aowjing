@@ -22,15 +22,15 @@ body {
   --acmp-tungsten: #ffc933;
   --acmp-accent: #ffc933;
   --acmp-chalk: #ece9e4;
-  --acmp-ash: #9b988f;
-  --acmp-dim: #6e6b64;
-  --acmp-faint: #4a4843;
-  --acmp-void: #000000;
-  --acmp-panel: #0d0d0f;
-  --acmp-raised: #151518;
-  --acmp-inset: #0a0a0b;
-  --acmp-rule: #2a2a2f;
-  --acmp-rule-soft: #1c1c20;
+  --acmp-ash: #9FB0AD;
+  --acmp-dim: #6A7F7C;
+  --acmp-faint: #3F5256;
+  --acmp-void: #06161A;
+  --acmp-panel: #0B1D22;
+  --acmp-raised: #0F2227;
+  --acmp-inset: #051317;
+  --acmp-rule: #1D3A41;
+  --acmp-rule-soft: #15292E;
   --acmp-succeeded: #4fe3a8;
   --acmp-failed: #ff5d5d;
   --acmp-dashed: rgba(255, 255, 255, 0.25);
@@ -67,6 +67,12 @@ body {
   background: var(--acmp-void);
   color: var(--acmp-chalk);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Dark: a warm tungsten light from above the page, like a studio lamp. */
+:root:not([data-theme="light"]) .acmp-shell.ant-layout {
+  background-image: radial-gradient(70% 380px at 50% -60px, rgba(255, 201, 51, 0.14), transparent 70%);
+  background-repeat: no-repeat;
 }
 
 ::selection {
