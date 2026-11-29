@@ -130,18 +130,20 @@ export interface CastPick {
 }
 
 /**
- * Which cast members go into the shot pictures, within the request's picture limit. The
- * members added in this workflow (`preferred`) come first, then the profile's lead character,
- * and the style reference always rides along; with no `preferred` (the step was skipped) it is
- * the lead and the style reference. Members that would not fit are left out, in that order of
+ * Which cast members go into the shot pictures, within the request's picture limit. The style
+ * reference always rides along and so does the profile's lead character (whether or not the
+ * workflow's Caster step added anyone: the lead is usually the profile's own, which the Caster does
+ * not propose again, and without its picture "the lead character" in a prompt has no face); then
+ * the members added in this workflow (`preferred`). With no `preferred` (the step was skipped)
+ * it is the lead and the style reference. Members that would not fit are left out, in that order of
  * priority.
  */
 export function pickCastIds(members: CastPick[], preferred: string[] | null, budget: number): string[] {
   const usable = members.filter((m) => m.pictureCount > 0);
   const rank = (m: CastPick): number => {
     if (m.role === "style") return 0;
-    if (preferred && preferred.includes(m.id)) return m.role === "hero" ? 1 : 2;
-    if (!preferred && m.role === "hero") return 1;
+    if (m.role === "hero") return 1;
+    if (preferred && preferred.includes(m.id)) return 2;
     return -1; // not wanted
   };
   const ordered = usable.filter((m) => rank(m) >= 0).sort((a, b) => rank(a) - rank(b));
@@ -153,4 +155,15 @@ export function pickCastIds(members: CastPick[], preferred: string[] | null, bud
     used += m.pictureCount;
   }
   return out;
+}
+
+/**
+ * True when a picture prompt frames the lead character tightly ("Close framing on the lead
+ * character's face…", "Close-up of the lead character…"). Other characters and objects are not in
+ * such a frame, and sending their pictures anyway makes the model pull them in (a close-up of the
+ * lead came back as the co-star's face), so only the lead and the style reference go along.
+ */
+export function isCloseOnLead(prompt: string): boolean {
+  const close = /\b(?:extreme\s+)?close(?:[- ]?up|\s+framing|\s+on|\s+view)\b|\bface\b|\bportrait\b/i.test(prompt);
+  return close && /\blead character\b/i.test(prompt);
 }

@@ -85,6 +85,17 @@ function lintPicture(text: string, kind: LintKind): LintIssue[] {
         "ประโยคสถานที่ที่นำหน้ามีกรอบภาพ (“A wide view…”, “showing the full…”) ซึ่งขัดกับกรอบของช็อตนี้ ให้ประโยคสถานที่บอกแค่สถานที่ ไม่บอกกรอบภาพ (ประโยคนี้ถูกคัดลอกไปทุกช็อต ต้องแก้ทุกช็อต)",
     });
   }
+  // A tight frame cannot show the floor: the model puts the named things on the person.
+  if (
+    /\b(?:extreme\s+)?close(?:[- ]?up|\s+framing|\s+on)\b|\bface\b|\bportrait\b/i.test(text) &&
+    /\b(?:on|along)\s+the\s+(?:floor|ground|court|grass)\b|\bat (?:her|his|their) feet\b/i.test(text)
+  ) {
+    out.push({
+      id: "picture-closeup-floor",
+      message:
+        "ภาพใกล้ใบหน้าไม่เห็นพื้น ของที่อยู่บนพื้นจะถูกวาดลงบนตัวคน (เช่นขวดบนไหล่) ให้ใช้ภาพระยะกลางหรือกว้างถ้าต้องเห็นของบนพื้น หรือตัดของนั้นออกจากภาพนี้",
+    });
+  }
   // Image models draw what is named: "nothing visible around his feet" invites it.
   const negative = text.match(/\b(nothing|without|no one|nobody|empty-handed|absent|not visible|none)\b|\bno\s+(?!text|logo|writing|sign)\w+/i);
   if (negative) {

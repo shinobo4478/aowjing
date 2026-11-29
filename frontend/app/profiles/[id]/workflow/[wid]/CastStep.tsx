@@ -10,6 +10,7 @@ import {
   deleteKeyframe,
   getLatestKeyframe,
   imageSrc,
+  listCast,
   proposeWorkflowCast,
   translatePrompt,
 } from "@/lib/api";
@@ -23,6 +24,11 @@ import { useKeyframeContext, type WfCtx } from "./useWorkflow";
 /** Candidates made for each member (the owner picks one). */
 const CANDIDATES = 2;
 
+const ROLE_TH: Record<string, string> = { hero: "ตัวเอก", costar: "ตัวประกอบ", prop: "ของ", place: "สถานที่", style: "ภาพสไตล์" };
+
+/** Re-read the profile's cast after this workflow added members. */
+const cast0Count = (s: { cast?: { castIds: string[] } }) => s.cast?.castIds.length ?? 0;
+
 const castContext = (workflowId: string, i: number) => `wf:${workflowId}:cast:${i}`;
 
 /**
@@ -34,6 +40,22 @@ const castContext = (workflowId: string, i: number) => `wf:${workflowId}:cast:${
 export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStatus }) {
   const { message, modal } = App.useApp();
   const { state, patch, profile, workflow } = ctx;
+  const addedCount = cast0Count(state);
+  // Who the profile already has: the AI does not propose them again, and its lead goes into every shot picture.
+  const [own, setOwn] = useState<{ name: string; role: string }[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    listCast(profile.id)
+      .then((r) => {
+        if (!cancelled) setOwn(r.cast.map((m) => ({ name: m.name, role: m.role })));
+      })
+      .catch(() => {
+        /* the line is only a hint */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id, addedCount]);
   const cast = state.cast ?? { proposals: [], done: false, skipped: false, castIds: [] };
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0); // asks every member card to look for its new request
@@ -199,6 +221,12 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
       subtitle="AI เสนอตัวละครและของที่เรื่องต้องใช้ สร้างรูปให้เลือก แล้วเพิ่มเข้า Cast ของ Profile"
       status={status}
     >
+      {own.length > 0 && (
+        <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginBottom: 8 }}>
+          Cast ที่ Profile มีอยู่แล้ว (ไม่ต้องเสนอซ้ำ): {own.map((m) => `${m.name} (${ROLE_TH[m.role] ?? m.role})`).join(", ")} — ตัวเอกของ Profile ถูกใส่ในรูปทุกช็อตเสมอ
+        </Typography.Text>
+      )}
+
       {cast.skipped && (
         <Space>
           <Tag>ข้ามขั้นตอนนี้</Tag>

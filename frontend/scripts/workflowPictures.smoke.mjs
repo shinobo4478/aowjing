@@ -2,7 +2,7 @@
 // of a video's shots. No test framework is installed, so it runs on plain node:
 //   node --experimental-strip-types scripts/workflowPictures.smoke.mjs
 // Exit code 1 when a case fails.
-import { countPictures, isChained, needsEnd, pickCastIds, planPictures, slotKey } from "../lib/workflowPictures.ts";
+import { countPictures, isChained, isCloseOnLead, needsEnd, pickCastIds, planPictures, slotKey } from "../lib/workflowPictures.ts";
 
 const shot = (id, over = {}) => ({
   id, picturePrompt: `picture of ${id}`, endPicturePrompt: "", imageId: "", endImageId: "", hasImageUrl: false, ...over,
@@ -112,20 +112,29 @@ function check(name, got, want) {
   check("a link start has no end picture to make", [needsEnd(shots, 0), planPictures(shots, {}).actions], [false, [{ type: "request", shotId: "b", kind: "start" }]]);
 }
 
-// Who goes into the pictures: the workflow's members first, the style reference always, within the limit.
+// Who goes into the pictures: the style reference and the profile's lead always, then the workflow's members, within the limit.
 {
   const m = [
     { id: "style", role: "style", pictureCount: 1 },
-    { id: "old-hero", role: "hero", pictureCount: 4 },
-    { id: "new-hero", role: "hero", pictureCount: 1 },
+    { id: "lead", role: "hero", pictureCount: 1 },
+    { id: "new-costar", role: "costar", pictureCount: 1 },
     { id: "new-prop", role: "prop", pictureCount: 1 },
     { id: "old-prop", role: "prop", pictureCount: 2 },
     { id: "empty", role: "costar", pictureCount: 0 },
   ];
-  check("workflow members + style", pickCastIds(m, ["new-hero", "new-prop"], 5), ["style", "new-hero", "new-prop"]);
-  check("skipped: the lead + style", pickCastIds(m, null, 5), ["style", "old-hero"]);
-  check("the limit drops what does not fit", pickCastIds(m, ["new-hero", "new-prop"], 2), ["style", "new-hero"]);
-  check("no one with no picture", pickCastIds(m, ["empty"], 5), ["style"]);
+  // The Caster added a co-star and a prop; the lead is the profile's own and must still be in every picture.
+  check("the profile's lead stays when the Caster added others", pickCastIds(m, ["new-costar", "new-prop"], 5), ["style", "lead", "new-costar", "new-prop"]);
+  check("skipped: the lead + style", pickCastIds(m, null, 5), ["style", "lead"]);
+  check("the limit drops what does not fit, not the lead", pickCastIds(m, ["new-costar", "new-prop"], 2), ["style", "lead"]);
+  check("no one with no picture", pickCastIds(m, ["empty"], 5), ["style", "lead"]);
+}
+
+// A tight frame on the lead sends no other character or object.
+{
+  check("close framing on the lead", isCloseOnLead("Close framing on the lead character's face as she turns her head, three bottles behind her shoulder."), true);
+  check("close-up of the lead", isCloseOnLead("Close-up of the lead character holding the cup."), true);
+  check("medium shot with two people", isCloseOnLead("Medium shot of the lead character beside the training partner."), false);
+  check("close-up of an object", isCloseOnLead("Close-up of the bottle on the bench."), false);
 }
 
 if (failures > 0) {
