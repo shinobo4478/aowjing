@@ -9,6 +9,7 @@ import { sceneOfShot } from "@/lib/scenes";
 import {
   countPictures,
   isChained,
+  isCloseOnLead,
   needsEnd,
   pickCastIds,
   planPictures,
@@ -155,6 +156,8 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
     // The cast and the scene picture that go into every starting picture.
     const requests = next.actions.filter((a) => a.type === "request");
     let castIds: string[] = [];
+    // The lead and the style reference only (for a close-up of the lead).
+    let leadOnlyIds: string[] = [];
     if (requests.length > 0) {
       const list = await listCast(c.profile.id);
       // A shot carries the picture of ITS place (one of the video's places, or the single scene's):
@@ -162,6 +165,7 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
       const anySceneImage = (c.state.scene?.imageId ?? "") !== "" || c.scenes.some((s) => s.imageId !== "");
       const budget = c.models.maxPictures - (anySceneImage ? 1 : 0);
       const preferred = c.state.cast?.done ? c.state.cast.castIds : null;
+      const members = list.cast;
       castIds = pickCastIds(
         // Once the places are chosen a cast "place" would be a second, different picture of the
         // place in every shot: leave it out (the scene step owns the places).
@@ -171,6 +175,10 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
         preferred,
         budget,
       );
+      leadOnlyIds = castIds.filter((id) => {
+        const m = members.find((x) => x.id === id);
+        return m !== undefined && (m.role === "hero" || m.role === "style");
+      });
     }
 
     for (const a of next.actions) {
@@ -194,7 +202,7 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
           prompt: scene ? `${scene} ${shot.picturePrompt}` : shot.picturePrompt,
           model: c.model,
           count: 1,
-          castIds,
+          castIds: isCloseOnLead(shot.picturePrompt) ? leadOnlyIds : castIds,
           sceneImageIds: sceneImage ? [sceneImage] : [],
           context: slotKey(shot.id, "start"),
           aspect: c.video.aspect,

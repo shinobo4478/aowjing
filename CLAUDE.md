@@ -1413,6 +1413,12 @@ Owner's request after the Caster step: a short film may happen in more than one 
   **Not verified:** a real model's plan (does it split places sensibly, does it stay at one place for a one-place story), a real scene picture as the reference of a shot, editing a place after pictures exist,
   and the picture dialog's per-place prefix on screen (type-checked and read, not clicked).
 
+**Found on the owner's first real film (2026-11-29) and fixed:** the Workflow's Caster only proposes members the profile lacks, and once it was done the shot pictures carried ONLY those
+members plus the style reference, dropping the profile's own lead ("มะลิ"): so "the lead character" had no face and a close-up of her came back as the co-star. Now `pickCastIds` always includes the profile's
+lead (after the style reference), and a picture prompt that frames the lead tightly (`isCloseOnLead`: "close framing / close-up … lead character") sends only the lead + style reference. The Caster step also lists who the
+profile already has. The same film's shot 2 asked for bottles "on the floor behind her shoulder" in a face close-up and the model put them ON her shoulder: the standing prompt now says a tight frame never lists floor-level
+or far-away things, and `promptLint` warns (`picture-closeup-floor`). Not tried on a real model after the fix (the owner re-makes shots 1–2 to see).
+
 ## Explicitly OUT of scope (still not built)
 
 - TikTok / Instagram integration — after YouTube is solid
