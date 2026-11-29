@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Select, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
+import AspectField from "@/components/AspectField";
 import VideoModelField from "@/components/VideoModelField";
 import { ApiError, draftVideo, getStudioPricing, listCast, listPickableProducts } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
@@ -88,6 +89,7 @@ function DraftForm({
   const { message, modal } = App.useApp();
   // This video's own model and sound; they start at the profile's defaults.
   const [videoModel, setVideoModel] = useState(defaultModel);
+  const [aspect, setAspect] = useState("9:16");
   const [videoAudio, setVideoAudio] = useState(defaultAudio);
   const [topic, setTopic] = useState("");
   // Optional material the draft must be based on (a checked article, notes).
@@ -208,6 +210,7 @@ function DraftForm({
         productId: mode === "product" ? productId : undefined,
         videoModel,
         videoAudio,
+        aspect,
       });
       refreshCredits();
       message.success(`Drafted with ${r.model}. It cost ${formatUsd(r.costUsd)}.`);
@@ -342,7 +345,18 @@ function DraftForm({
       <div style={{ marginTop: 28 }}>
         <Typography.Text>โมเดลวิดีโอ · Video model</Typography.Text>
         <div style={{ marginTop: 4 }}>
-          <VideoModelField model={videoModel} audio={videoAudio} onChange={changeModel} pricing={pricing} />
+          <VideoModelField model={videoModel} audio={videoAudio} onChange={changeModel} pricing={pricing} aspect={aspect} />
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <Typography.Text>ขนาดภาพ · Frame shape</Typography.Text>
+          <div style={{ marginTop: 4 }}>
+            <AspectField value={aspect} onChange={setAspect} pricing={pricing} model={videoModel} />
+          </div>
+          {errors.aspect && (
+            <Typography.Text type="danger" style={{ display: "block", marginTop: 4 }}>
+              {errors.aspect}
+            </Typography.Text>
+          )}
         </div>
         {errors.videoModel && (
           <Typography.Text type="danger" style={{ display: "block", marginTop: 4 }}>

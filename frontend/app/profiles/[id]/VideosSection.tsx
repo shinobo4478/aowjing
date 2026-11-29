@@ -6,6 +6,7 @@ import { Alert, App, Button, Card, Col, Empty, Flex, Form, Input, Modal, Popconf
 import type { TableColumnsType } from "antd";
 import PortraitCover from "@/components/PortraitCover";
 import Stripe from "@/components/Stripe";
+import AspectField from "@/components/AspectField";
 import VideoModelField from "@/components/VideoModelField";
 import { ApiError, createVideo, deleteVideo, getStudioPricing, imageSrc, listVideos, listWorkflows } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -60,6 +61,8 @@ export default function VideosSection({
   // The new video's model and sound: they start at the profile's defaults each time the box opens.
   const [newModel, setNewModel] = useState(videoModel);
   const [newAudio, setNewAudio] = useState(videoAudio);
+  // The frame shape of the new video (a model that cannot make it, Veo for 1:1, is not selectable).
+  const [newAspect, setNewAspect] = useState("9:16");
   const [pricing, setPricing] = useState<StudioPricing | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setViewState] = useState<View>("cards");
@@ -115,7 +118,7 @@ export default function VideosSection({
     setBusy(true);
     setTitleError(null);
     try {
-      const v = await createVideo(profileId, title, newModel, newAudio);
+      const v = await createVideo(profileId, title, newModel, newAudio, newAspect);
       setCreating(false);
       setTitle("");
       open(v.id);
@@ -390,11 +393,15 @@ export default function VideosSection({
               model={newModel}
               audio={newAudio}
               pricing={pricing}
+              aspect={newAspect}
               onChange={(m, a) => {
                 setNewModel(m);
                 setNewAudio(a);
               }}
             />
+          </Form.Item>
+          <Form.Item label="ขนาดภาพ · Frame shape" extra="เลือกครั้งเดียวตอนสร้าง ใช้กับทุกรูปและทุกคลิปของวิดีโอนี้">
+            <AspectField value={newAspect} onChange={setNewAspect} pricing={pricing} model={newModel} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy} disabled={title.trim() === ""}>
             Create

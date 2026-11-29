@@ -154,7 +154,7 @@ func (s *Server) handleStudioPricing(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"models": out, "lipsync": lipsyncPricing()})
+	_ = json.NewEncoder(w).Encode(map[string]any{"models": out, "lipsync": lipsyncPricing(), "aspects": aspectList()})
 }
 
 // pricingLipsync is one lip-sync (talking shot) model as the screen needs it. The clip is as
@@ -191,4 +191,13 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// aspectList is the frame shapes a video can have, for the screen's choice.
+func aspectList() []map[string]any {
+	out := []map[string]any{}
+	for _, a := range studio.Aspects() {
+		out = append(out, map[string]any{"key": a.Key, "label": a.Label, "w": a.W, "h": a.H})
+	}
+	return out
 }

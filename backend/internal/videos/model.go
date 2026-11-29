@@ -2,6 +2,7 @@ package videos
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/studio"
@@ -28,6 +29,11 @@ func (h *Handler) setModel(w http.ResponseWriter, r *http.Request) {
 	key, audio, err := studio.ResolveModel(body.VideoModel, body.VideoAudio, v.VideoModel, v.VideoAudio)
 	if err != nil {
 		writeFieldError(w, "videoModel", "Unknown video model.")
+		return
+	}
+	// The video's frame shape must be one the new model can make (Veo: 9:16 and 16:9 only).
+	if m := studio.ModelFor(string(key)); !m.TakesAspect(v.Aspect) {
+		writeFieldError(w, "videoModel", m.Label+" cannot make "+v.Aspect+" video (it makes "+strings.Join(m.AspectRatios, ", ")+"). Choose another model or another shape.")
 		return
 	}
 	updated, err := h.q.UpdateVideoModel(r.Context(), sqlc.UpdateVideoModelParams{

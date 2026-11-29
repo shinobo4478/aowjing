@@ -1,6 +1,6 @@
 -- name: CreateKeyframe :one
-INSERT INTO keyframes (profile_id, prompt, model, count, reference_count, extra_image_ids, cast_image_ids, context, status)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')
+INSERT INTO keyframes (profile_id, prompt, model, count, reference_count, extra_image_ids, cast_image_ids, context, aspect, status)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
 RETURNING *;
 
 -- Pictures by id, for the worker to send as references. Order is the caller's

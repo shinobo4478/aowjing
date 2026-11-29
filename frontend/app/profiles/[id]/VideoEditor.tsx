@@ -19,9 +19,11 @@ import {
   reorderShots,
   setShotApproved,
   setShotLipsync,
+  setVideoAspect,
   setVideoModel,
   updateShot,
 } from "@/lib/api";
+import AspectField from "@/components/AspectField";
 import VideoModelField from "@/components/VideoModelField";
 import { formatUsd } from "@/lib/format";
 import { shotClipInfo } from "@/lib/clip";
@@ -512,6 +514,13 @@ export default function VideoEditor({
     await run(async () => replaceShot(await setShotLipsync(videoId, shot.id, key)), "Failed to change how the shot is made.");
   }
 
+  async function changeAspect(next: string) {
+    await run(async () => {
+      const v = await setVideoAspect(videoId, next);
+      setVideo((cur) => (cur ? { ...cur, aspect: v.aspect } : cur));
+    }, "Failed to change the frame shape.");
+  }
+
   async function removeVideo() {
     const ok = await run(() => deleteVideo(videoId), "Failed to delete the video.");
     if (ok) {
@@ -583,9 +592,25 @@ export default function VideoEditor({
             model={video.videoModel}
             audio={video.videoAudio}
             pricing={pricing}
+            aspect={video.aspect}
             disabled={busy || anyPending}
             onChange={(m, a) => void changeModel(m, a)}
           />
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <Typography.Text>ขนาดภาพของวิดีโอนี้ · Frame shape</Typography.Text>
+          <div style={{ marginTop: 4 }}>
+            <AspectField
+              value={video.aspect}
+              pricing={pricing}
+              model={video.videoModel}
+              disabled={busy || anyPending}
+              onChange={(a) => void changeAspect(a)}
+            />
+          </div>
+          <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
+            เปลี่ยนแล้วมีผลกับรูปและคลิปที่สร้างหลังจากนี้ รูปที่สร้างไว้แล้วไม่เปลี่ยน
+          </Typography.Text>
         </div>
       </div>
 
@@ -675,6 +700,7 @@ export default function VideoEditor({
         profileId={profileId}
         end={choosing?.end ?? false}
         scenePrefix={video.scene}
+        aspect={video.aspect}
         context={choosing ? `shot:${choosing.shot.id}:${choosing.end ? "end" : "start"}` : undefined}
         initialPrompt={
           choosing

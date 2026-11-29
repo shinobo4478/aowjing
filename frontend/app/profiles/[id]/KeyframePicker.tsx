@@ -50,8 +50,11 @@ export default function KeyframePicker({
   onPromptChange,
   context,
   scenePrefix,
+  aspect,
 }: {
   profileId: string;
+  /** The video's frame shape; the pictures are made in it and cut to exactly it. */
+  aspect?: string;
   value: string;
   onChange: (imageId: string) => void;
   /** Pictures of the same scene this one should match: the other shots of a
@@ -313,6 +316,7 @@ export default function KeyframePicker({
           sceneImageIds: sceneIds,
           sameCamera: sameCamera && sceneIds.length > 0,
           context,
+          aspect,
         }),
       );
     } catch (err) {

@@ -124,6 +124,8 @@ CREATE TABLE IF NOT EXISTS keyframes (
     prompt     text        NOT NULL,
     -- Key of the image model chosen (internal/studio), e.g. 'nano-banana'.
     model      text        NOT NULL,
+    -- The shape of the pictures asked for (the video's); each is cut to exactly it when stored.
+    aspect     text        NOT NULL DEFAULT '9:16',
     -- How many pictures were asked for, and how many reference pictures went
     -- with the request (0 = made from the text alone).
     count      smallint    NOT NULL,
@@ -178,6 +180,10 @@ CREATE TABLE IF NOT EXISTS videos (
     -- there, so changing it later does not touch a video already made.
     video_model text       NOT NULL DEFAULT 'kling-v3',
     video_audio boolean    NOT NULL DEFAULT false,
+    -- The shape of the frame ('9:16', '16:9', '1:1', '3:4', '4:3'), chosen when the video is made and
+    -- applied to its pictures (cut to exactly this shape) and to the clips of the models that can be told
+    -- a shape. The others follow the picture. See internal/studio/aspect.go.
+    aspect      text       NOT NULL DEFAULT '9:16',
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -290,6 +296,8 @@ CREATE TABLE IF NOT EXISTS generations (
     -- profile's current setting. `model` above is what the provider reports.
     video_model        text        NOT NULL DEFAULT 'kling-v3',
     video_audio        boolean     NOT NULL DEFAULT false,
+    -- The frame shape of its video, for the models that are told one (Veo, Seedance).
+    aspect             text        NOT NULL DEFAULT '9:16',
     -- fal's id for the request that made this clip (set when the job is sent;
     -- '' for text-only runs and clips made before this column existed). It is
     -- the key for looking the real bill up in fal's billing events.

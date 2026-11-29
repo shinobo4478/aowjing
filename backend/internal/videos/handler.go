@@ -56,6 +56,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Patch("/{id}", h.rename)
 	r.Put("/{id}/scene", h.setScene)
 	r.Put("/{id}/model", h.setModel)
+	r.Put("/{id}/aspect", h.setAspect)
 	r.Delete("/{id}", h.delete)
 
 	r.Post("/{id}/shots", h.addShot)
@@ -102,7 +103,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	for i, row := range rows {
 		out[i] = toVideoDTO(sqlc.Video{
 			ID: row.ID, ProfileID: row.ProfileID, Title: row.Title,
-			VideoModel: row.VideoModel, VideoAudio: row.VideoAudio,
+			VideoModel: row.VideoModel, VideoAudio: row.VideoAudio, Aspect: row.Aspect,
 			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		}, int(row.ShotCount), int(row.TotalSeconds))
 		if row.ThumbImageID.Valid {
@@ -121,6 +122,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		// out, they come from the profile (its default).
 		VideoModel string `json:"videoModel"`
 		VideoAudio *bool  `json:"videoAudio"`
+		// Aspect is the frame shape of the video ("9:16"...), left out = the default.
+		Aspect string `json:"aspect"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -154,8 +157,13 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "videoModel", "Unknown video model.")
 		return
 	}
+	aspect, msg := resolveAspect(body.Aspect, studio.ModelFor(string(modelKey)))
+	if msg != "" {
+		writeFieldError(w, "aspect", msg)
+		return
+	}
 	v, err := h.q.CreateVideo(r.Context(), sqlc.CreateVideoParams{
-		ProfileID: profileID, Title: title, VideoModel: string(modelKey), VideoAudio: audio,
+		ProfileID: profileID, Title: title, VideoModel: string(modelKey), VideoAudio: audio, Aspect: aspect,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to create the video.")
@@ -345,8 +353,8 @@ func (h *Handler) updateShot(w http.ResponseWriter, r *http.Request) {
 		ID: shot.ID, Prompt: in.Prompt, Seconds: int16(in.Seconds),
 		ImageUrl: in.ImageURL, ImageID: imageID, EndImageID: endID,
 		PicturePrompt: in.PicturePrompt, EndPicturePrompt: in.EndPicturePrompt,
-			PromptTh: in.PromptTh, PicturePromptTh: in.PicturePromptTh, EndPicturePromptTh: in.EndPicturePromptTh,
-			NarrationTh: in.NarrationTh,
+		PromptTh: in.PromptTh, PicturePromptTh: in.PicturePromptTh, EndPicturePromptTh: in.EndPicturePromptTh,
+		NarrationTh: in.NarrationTh,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to update the shot.")
@@ -529,6 +537,7 @@ func (h *Handler) queueShot(ctx context.Context, v sqlc.Video, profile sqlc.Prof
 		// video's (or the profile's) setting is changed later.
 		VideoModel: clip.model,
 		VideoAudio: clip.audio,
+		Aspect:     v.Aspect,
 	})
 	if err != nil {
 		return attemptDTO{}, &queueError{code: http.StatusInternalServerError, msg: "Failed to save the attempt."}
@@ -954,6 +963,8 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		// left out, they come from the profile (its default).
 		VideoModel string `json:"videoModel"`
 		VideoAudio *bool  `json:"videoAudio"`
+		// Aspect is the frame shape of the new video, left out = the default.
+		Aspect string `json:"aspect"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -982,6 +993,11 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	model := studio.ModelFor(string(modelKey))
+	aspect, aspectMsg := resolveAspect(body.Aspect, model)
+	if aspectMsg != "" {
+		writeFieldError(w, "aspect", aspectMsg)
+		return
+	}
 	if !scriptwriter.ValidMode(body.Mode) {
 		writeFieldError(w, "mode", "Choose general, product, film or explainer.")
 		return
@@ -1047,7 +1063,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 
 	v, err := h.q.CreateVideo(r.Context(), sqlc.CreateVideoParams{
 		ProfileID: profileID, Title: title, Scene: d.Scene, SceneTh: d.SceneTh,
-		VideoModel: string(modelKey), VideoAudio: audio,
+		VideoModel: string(modelKey), VideoAudio: audio, Aspect: aspect,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "The draft was written but the video was not saved.")

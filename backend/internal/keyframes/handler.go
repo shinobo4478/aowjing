@@ -73,10 +73,10 @@ func (h *Handler) models(w http.ResponseWriter, _ *http.Request) {
 		out[i] = modelDTO{Key: m.Key, Label: m.Label, PriceUSD: m.PriceUSD}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"models":        out,
-		"maxImages":     studio.MaxKeyframeImages,
-		"maxPictures":   studio.MaxRequestPictures,
-		"aspect":        studio.KeyframeAspect,
+		"models":      out,
+		"maxImages":   studio.MaxKeyframeImages,
+		"maxPictures": studio.MaxRequestPictures,
+		"aspect":      studio.DefaultAspect,
 	})
 }
 
@@ -88,6 +88,9 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		Prompt    string `json:"prompt"`
 		Model     string `json:"model"`
 		Count     int    `json:"count"`
+		// Aspect is the frame shape of the video the pictures are for ("9:16" ... see studio.Aspects);
+		// left out, the default. Each stored picture is cut to exactly this shape.
+		Aspect string `json:"aspect"`
 		// CastIDs are the profile's cast members that appear in this picture (the
 		// ticks in the dialog). Their pictures go with the request, named in the
 		// prompt. Left out or empty makes the picture from the text alone.
@@ -185,6 +188,15 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	cast = append(cast, productRefs...)
 	castImageIDs = append(castImageIDs, productImageIDs...)
 
+	aspect := strings.TrimSpace(body.Aspect)
+	if aspect == "" {
+		aspect = studio.DefaultAspect
+	}
+	if !studio.ValidAspect(aspect) {
+		writeFieldError(w, "aspect", "Unknown picture shape.")
+		return
+	}
+
 	row, err := h.q.CreateKeyframe(r.Context(), sqlc.CreateKeyframeParams{
 		ProfileID: profileID,
 		// The style's wording is added here, not in the worker, so the stored
@@ -195,9 +207,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		ReferenceCount: int16(len(sceneIDs) + len(castImageIDs)),
 		// Never nil: both columns are NOT NULL and pgx sends a nil slice as NULL, so a
 		// request with no scene or cast picture would be refused by the database.
-		ExtraImageIds:  nonNilUUIDs(sceneIDs),
-		CastImageIds:   nonNilUUIDs(castImageIDs),
-		Context:        body.Context,
+		ExtraImageIds: nonNilUUIDs(sceneIDs),
+		CastImageIds:  nonNilUUIDs(castImageIDs),
+		Context:       body.Context,
+		Aspect:        aspect,
 	})
 	if err != nil {
 		log.Printf("keyframes: saving the request: %v", err)

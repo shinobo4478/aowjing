@@ -27,7 +27,7 @@ Editor/export → "Shot card sections…", "Play the whole video and hand the cl
   So Fabric is the first (default) lip-sync model, the 2-step "Kling base + VEED" kind is NOT going to be built, and `studio/lipsync.go` keeps OmniHuman as the second
   model (it has a `prompt`, whether that steers gestures is untested). Still open: the real bill of the Fabric/OmniHuman clips to confirm the prices (billing lags:
   `POST /credits/fal/costs` or the Cost column), the gesture-prompt test on OmniHuman, the film mix with Kling shots (sizes: see "Owner's verdict on the lead-in").
-- *Waiting for the owner:* (1) cut generated pictures to exactly 9:16 (768×1344 → 756×1344) so Kling/Fabric/OmniHuman clips match in size; (2) the product-mode plan: start with
+- *Waiting for the owner:* (1) DONE 2026-11-29, see "The frame shape belongs to the video"; (2) the product-mode plan: start with
   on-screen text written by the AI and moved in CapCut, or automate; which product to pilot; (3) results of the Workflow test plan; (4) whether to run a PoC of Kling 4.0 and
   Seedance 2.0 Fast (about $2) before building them as options (plan in the Video models section; PR A, the schema widening to 30 s, is free and can go first).
 - *The owner's dev machine:* the dev DB has every `ALTER` up to `video_shots.lipsync_model`; api + worker run in real-key mode from the working tree; restart both after pulling Go
@@ -788,6 +788,28 @@ the voice-over, then VEED redoes the mouth); the base must show the face clearly
   without ffmpeg). *Tests:* registry completeness, plan bodies, fake-mode run (create a video on each new model, generate, price and label right), then one real
   clip each and set the `Confirmed*` flags from the bill. *PRs, in order:* A schema widen + bounds refactor (small), B Kling 4.0 (medium), C Seedance 2.0 and Fast (medium),
   D last-frame chaining (optional).
+
+## The frame shape belongs to the video (built 2026-11-29)
+
+Found on the owner's films: a Fabric clip was 1.8% narrower than a Kling one (thin black side bars), because the start pictures were 4:7 (768×1344) not 9:16 and the
+models that follow the picture (Kling, Fabric, OmniHuman) each snap it differently. So the shape is chosen ONCE, when the video is made, and applied to everything:
+- **`videos.aspect`** ('9:16' default, '16:9', '1:1', '3:4', '4:3'; `studio/aspect.go`), chosen in New video, Draft with AI and the Workflow box (`AspectField`, next to the model),
+  shown and changeable on the video's page (`PUT /videos/{id}/aspect`; it affects what is made after, a picture already made keeps its shape). Existing videos are 9:16.
+- **Pictures:** `POST /keyframes` takes `aspect` (stored in `keyframes.aspect`; default 9:16); the image model is asked for that shape (nano-banana `aspect_ratio`, Seedream exact
+  pixel sizes for all five) and **every stored candidate is cut to EXACTLY the shape** (`images.CropToAspect`: whole rows or columns removed, centred, no resampling, same format,
+  JPEG quality 95; a picture within 0.1% of the shape is left alone). 768×1344 → 756×1344. An uploaded picture is cut the same way when the form says the shape (`POST /images`, field
+  `aspect`). A pasted link and "from an earlier clip" are not changed. The Workflow's scene and shot pictures use the video's shape (cast pictures stay 9:16: they are references).
+- **Clips:** `generations.aspect` is copied from the video when the attempt is queued. **Veo and Seedance are TOLD the shape** (Veo only 9:16/16:9; Seedance all five; `VideoModel.AspectRatios`,
+  `AspectFor`); Kling v3/4.0, Fabric and OmniHuman follow the picture, which is cut, so all land within about 0.3% of the same shape.
+- **A model that cannot make the shape is refused, not changed:** creating or drafting (422 `aspect`), changing the model (422 `videoModel`) or the shape (422 `aspect`); the screen greys such
+  models (Veo for 1:1, 3:4, 4:3) and shapes.
+- Existing DBs need: `ALTER TABLE videos ADD COLUMN aspect text NOT NULL DEFAULT '9:16'; ALTER TABLE keyframes ADD COLUMN aspect text NOT NULL DEFAULT '9:16'; ALTER TABLE generations ADD COLUMN aspect text NOT NULL DEFAULT '9:16';`
+  and api AND worker restarted.
+- **Verified** (fake generator, nothing spent): unit tests (the registry, the crop on JPEG/PNG with the centre kept, which models take which shape, the request of each wire, Seedream's pixel sizes),
+  and against Postgres: a video on each shape, Veo + 1:1 refused at creation, on the shape change and on the model change, a Seedance 1:1 attempt stored with its shape, a keyframe request of 1:1 stored
+  as 576×576 from the fake 576×1024, an upload cut to 16:9, an unknown shape refused; the shape field and the greyed Veo on screen. **NOT verified:** a real picture from nano-banana or Seedream cut
+  to a shape (their real sizes), real clips of each model on a non-9:16 shape (landscape in particular: Fabric and OmniHuman only tried vertical), and whether the shot picture dialog on screen
+  shows the right shape end to end.
 
 ## Kling 4.0 and Seedance 2.0 as video models (built 2026-11-29)
 

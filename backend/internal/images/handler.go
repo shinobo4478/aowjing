@@ -12,6 +12,7 @@ import (
 
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
+	"github.com/shinobo4478/aowjing/backend/internal/studio"
 )
 
 type Handler struct {
@@ -57,6 +58,28 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeFileError(w, err.Error())
 		return
+	}
+
+	// The picture is for a video of a given shape: cut it to exactly that shape (the sides or the top and
+	// bottom come off, nothing is resampled), so the clips made from it land on the shape.
+	if key := r.FormValue("aspect"); key != "" {
+		a, ok := studio.AspectFor(key)
+		if !ok {
+			writeFileError(w, "Unknown picture shape.")
+			return
+		}
+		cut, changed, err := CropToAspect(data, a.W, a.H)
+		if err != nil {
+			writeFileError(w, "The image could not be cut to "+key+".")
+			return
+		}
+		if changed {
+			if _, err := Check(cut); err != nil { // still big enough and in range after the cut
+				writeFileError(w, err.Error())
+				return
+			}
+			data = cut
+		}
 	}
 
 	row, err := h.q.CreateImage(r.Context(), sqlc.CreateImageParams{

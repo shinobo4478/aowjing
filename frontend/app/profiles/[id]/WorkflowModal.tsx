@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
+import AspectField from "@/components/AspectField";
 import VideoModelField from "@/components/VideoModelField";
 import { ApiError, createWorkflow, draftVideo, getStudioPricing } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
@@ -70,6 +71,7 @@ function WorkflowForm({
 }) {
   const { message, modal } = App.useApp();
   const [videoModel, setVideoModel] = useState(defaultModel);
+  const [aspect, setAspect] = useState("9:16");
   const [videoAudio, setVideoAudio] = useState(defaultAudio);
   const [idea, setIdea] = useState("");
   const [shots, setShots] = useState(5);
@@ -123,7 +125,7 @@ function WorkflowForm({
     setErrors({});
     let drafted: { id: string } | null = null;
     try {
-      const r = await draftVideo({ profileId, topic: idea, shots, seconds, mode, videoModel, videoAudio });
+      const r = await draftVideo({ profileId, topic: idea, shots, seconds, mode, videoModel, videoAudio, aspect });
       drafted = r.video;
       refreshCredits();
       message.success(`AI เขียนร่างแล้ว (${r.model}) ราคา ${formatUsd(r.costUsd)}`);
@@ -179,7 +181,13 @@ function WorkflowForm({
       <div style={{ marginTop: 20 }}>
         <Typography.Text>โมเดลวิดีโอ · Video model</Typography.Text>
         <div style={{ marginTop: 4 }}>
-          <VideoModelField model={videoModel} audio={videoAudio} onChange={changeModel} pricing={pricing} />
+          <VideoModelField model={videoModel} audio={videoAudio} onChange={changeModel} pricing={pricing} aspect={aspect} />
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <Typography.Text>ขนาดภาพ · Frame shape</Typography.Text>
+          <div style={{ marginTop: 4 }}>
+            <AspectField value={aspect} onChange={setAspect} pricing={pricing} model={videoModel} />
+          </div>
         </div>
         {errors.videoModel && (
           <Typography.Text type="danger" style={{ display: "block", marginTop: 4 }}>

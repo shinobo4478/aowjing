@@ -458,6 +458,8 @@ func (q *Queries) RunningClips(ctx context.Context) ([]RunningClipsRow, error) {
 			&i.VideoModel,
 			&i.VideoTitle,
 			&i.ShotPosition,
+			&i.VideoID,
+			&i.ShotID,
 		); err != nil {
 			return nil, err
 		}

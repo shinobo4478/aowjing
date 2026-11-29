@@ -311,3 +311,19 @@ func TestPicturesBecomeLinksOnlyWhereTheModelWantsLinks(t *testing.T) {
 		t.Error("a broken data URI must be an error, not sent on")
 	}
 }
+
+func TestFalPlanVeoUsesTheVideosShape(t *testing.T) {
+	wide := NewFalVideoGenerator("key", FalVideoSpec{Wire: "veo", ImageModel: "fal/veo-i2v", DefaultSeconds: 4, AspectRatio: "16:9"})
+	_, input, err := wide.plan(Request{Prompt: "x", ImageURL: "https://example.com/p.jpg", Seconds: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if input["aspect_ratio"] != "16:9" {
+		t.Errorf("aspect_ratio = %v, want the video's 16:9", input["aspect_ratio"])
+	}
+	plain := NewFalVideoGenerator("key", FalVideoSpec{Wire: "veo", ImageModel: "fal/veo-i2v", DefaultSeconds: 4})
+	_, input, _ = plain.plan(Request{Prompt: "x", ImageURL: "https://example.com/p.jpg", Seconds: 4})
+	if input["aspect_ratio"] != "9:16" {
+		t.Errorf("with no shape given Veo keeps 9:16, got %v", input["aspect_ratio"])
+	}
+}

@@ -53,6 +53,7 @@ type Generation struct {
 	Model            string             `json:"model"`
 	VideoModel       string             `json:"video_model"`
 	VideoAudio       bool               `json:"video_audio"`
+	Aspect           string             `json:"aspect"`
 	FalRequestID     string             `json:"fal_request_id"`
 	CostUsd          *float64           `json:"cost_usd"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
@@ -77,6 +78,7 @@ type Keyframe struct {
 	ProfileID      pgtype.UUID        `json:"profile_id"`
 	Prompt         string             `json:"prompt"`
 	Model          string             `json:"model"`
+	Aspect         string             `json:"aspect"`
 	Count          int16              `json:"count"`
 	ReferenceCount int16              `json:"reference_count"`
 	ExtraImageIds  []pgtype.UUID      `json:"extra_image_ids"`
@@ -170,6 +172,7 @@ type Video struct {
 	SceneTh    string             `json:"scene_th"`
 	VideoModel string             `json:"video_model"`
 	VideoAudio bool               `json:"video_audio"`
+	Aspect     string             `json:"aspect"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }

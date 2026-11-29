@@ -221,6 +221,7 @@ func (h *Handler) run(w http.ResponseWriter, r *http.Request) {
 		// and keeps it, so a later change to the profile does not reprice or relabel it.
 		VideoModel: string(studio.ModelFor(profile.VideoModel).Key),
 		VideoAudio: profile.VideoAudio,
+		Aspect:     studio.DefaultAspect,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to save generation.")
