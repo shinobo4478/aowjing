@@ -1,0 +1,135 @@
+// Smoke test for lib/workflowPictures.ts: the order in which a workflow asks for the pictures
+// of a video's shots. No test framework is installed, so it runs on plain node:
+//   node --experimental-strip-types scripts/workflowPictures.smoke.mjs
+// Exit code 1 when a case fails.
+import { countPictures, isChained, needsEnd, pickCastIds, planPictures, slotKey } from "../lib/workflowPictures.ts";
+
+const shot = (id, over = {}) => ({
+  id, picturePrompt: `picture of ${id}`, endPicturePrompt: "", imageId: "", endImageId: "", hasImageUrl: false, ...over,
+});
+
+let failures = 0;
+function check(name, got, want) {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g !== w) {
+    failures++;
+    console.error(`FAIL ${name}\n  got:  ${g}\n  want: ${w}`);
+  } else {
+    console.log(`ok   ${name}`);
+  }
+}
+
+// Three shots, no ends: three independent starting pictures, all requested at once.
+{
+  const shots = [shot("a"), shot("b"), shot("c")];
+  const p = planPictures(shots, {});
+  check("no ends: every start is requested", p.actions, [
+    { type: "request", shotId: "a", kind: "start" },
+    { type: "request", shotId: "b", kind: "start" },
+    { type: "request", shotId: "c", kind: "start" },
+  ]);
+  check("no ends: not done, nothing waiting", [p.done, p.waiting, p.failed], [false, 0, []]);
+  check("no ends: price counts 3", countPictures(shots), 3);
+}
+
+// Shot a chains into b (a has an end prompt). b has no picture of its own: it waits for a's end.
+{
+  const shots = [shot("a", { endPicturePrompt: "Only the pose changes." }), shot("b"), shot("c")];
+  check("chained flags", [isChained(shots, 0), isChained(shots, 1), isChained(shots, 2), needsEnd(shots, 0), needsEnd(shots, 2)], [false, true, false, true, false]);
+  check("a chain costs a start, an end and c's start (b is free)", countPictures(shots), 3);
+
+  // Round 1: a's start and c's start are asked for; a's end waits for a's start; b waits for a's end.
+  let p = planPictures(shots, {});
+  check("round 1", p.actions, [
+    { type: "request", shotId: "a", kind: "start" },
+    { type: "request", shotId: "c", kind: "start" },
+  ]);
+  check("round 1 waiting (a end, b start)", p.waiting, 2);
+
+  // Round 2: a's start request succeeded and was assigned; c is still pending.
+  const withStarts = [shot("a", { endPicturePrompt: "Only the pose changes.", imageId: "IMG-A" }), shot("b"), shot("c")];
+  p = planPictures(withStarts, {
+    [slotKey("a", "start")]: { status: "succeeded", imageId: "IMG-A" },
+    [slotKey("c", "start")]: { status: "pending", imageId: "" },
+  });
+  check("round 2: a's end can be requested now", p.actions, [{ type: "request", shotId: "a", kind: "end" }]);
+  check("round 2: b waits, c pending", p.waiting, 2);
+
+  // Round 3: a's end succeeded: assign it to a; b is still unassigned (needs a's end stored first).
+  p = planPictures(withStarts, {
+    [slotKey("a", "end")]: { status: "succeeded", imageId: "IMG-A-END" },
+    [slotKey("c", "start")]: { status: "succeeded", imageId: "IMG-C" },
+  });
+  check("round 3: assign a's end and c's start", p.actions, [
+    { type: "assign", shotId: "a", kind: "end", imageId: "IMG-A-END" },
+    { type: "assign", shotId: "c", kind: "start", imageId: "IMG-C" },
+  ]);
+
+  // Round 4: a's end is stored: b's start becomes that same picture, at no cost.
+  const withEnd = [shot("a", { endPicturePrompt: "Only the pose changes.", imageId: "IMG-A", endImageId: "IMG-A-END" }), shot("b"), shot("c", { imageId: "IMG-C" })];
+  p = planPictures(withEnd, {});
+  check("round 4: b starts from a's end picture", p.actions, [{ type: "assign", shotId: "b", kind: "start", imageId: "IMG-A-END" }]);
+
+  // Done.
+  const all = [shot("a", { endPicturePrompt: "x", imageId: "1", endImageId: "2" }), shot("b", { imageId: "2" }), shot("c", { imageId: "3" })];
+  p = planPictures(all, {});
+  check("done", [p.done, p.actions, p.waiting], [true, [], 0]);
+}
+
+// A chain of three: b also has an end, which needs b's start (= a's end) first.
+{
+  const shots = [shot("a", { endPicturePrompt: "x", imageId: "1", endImageId: "2" }), shot("b", { endPicturePrompt: "y" }), shot("c")];
+  let p = planPictures(shots, {});
+  check("chain of 3: b start assigned, b end waits, c waits", [p.actions, p.waiting], [[{ type: "assign", shotId: "b", kind: "start", imageId: "2" }], 2]);
+  const next = [shot("a", { endPicturePrompt: "x", imageId: "1", endImageId: "2" }), shot("b", { endPicturePrompt: "y", imageId: "2" }), shot("c")];
+  p = planPictures(next, {});
+  check("chain of 3: now b's end is requested", p.actions, [{ type: "request", shotId: "b", kind: "end" }]);
+}
+
+// The last shot never has an end picture, even with a prompt left over.
+{
+  const shots = [shot("a", { imageId: "1" }), shot("b", { imageId: "2", endPicturePrompt: "leftover" })];
+  check("the last shot's end prompt is ignored", [needsEnd(shots, 1), planPictures(shots, {}).done], [false, true]);
+}
+
+// A failed request is reported, never silently retried (a retry costs again).
+{
+  const shots = [shot("a"), shot("b", { imageId: "2" })];
+  const p = planPictures(shots, { [slotKey("a", "start")]: { status: "failed", imageId: "" } });
+  check("failed slot", [p.actions, p.failed, p.done], [[], [{ shotId: "a", kind: "start" }], false]);
+}
+
+// A shot that starts from a pasted link has its picture; it is not requested.
+{
+  const shots = [shot("a", { hasImageUrl: true }), shot("b")];
+  check("a link counts as a starting picture", planPictures(shots, {}).actions, [{ type: "request", shotId: "b", kind: "start" }]);
+}
+
+// A shot that starts from a pasted link cannot get an end picture made from it.
+{
+  const shots = [shot("a", { hasImageUrl: true, endPicturePrompt: "x" }), shot("b")];
+  check("a link start has no end picture to make", [needsEnd(shots, 0), planPictures(shots, {}).actions], [false, [{ type: "request", shotId: "b", kind: "start" }]]);
+}
+
+// Who goes into the pictures: the workflow's members first, the style reference always, within the limit.
+{
+  const m = [
+    { id: "style", role: "style", pictureCount: 1 },
+    { id: "old-hero", role: "hero", pictureCount: 4 },
+    { id: "new-hero", role: "hero", pictureCount: 1 },
+    { id: "new-prop", role: "prop", pictureCount: 1 },
+    { id: "old-prop", role: "prop", pictureCount: 2 },
+    { id: "empty", role: "costar", pictureCount: 0 },
+  ];
+  check("workflow members + style", pickCastIds(m, ["new-hero", "new-prop"], 5), ["style", "new-hero", "new-prop"]);
+  check("skipped: the lead + style", pickCastIds(m, null, 5), ["style", "old-hero"]);
+  check("the limit drops what does not fit", pickCastIds(m, ["new-hero", "new-prop"], 2), ["style", "new-hero"]);
+  check("no one with no picture", pickCastIds(m, ["empty"], 5), ["style"]);
+}
+
+if (failures > 0) {
+  console.error(`${failures} case(s) failed`);
+  process.exit(1);
+}
+console.log("all cases passed");

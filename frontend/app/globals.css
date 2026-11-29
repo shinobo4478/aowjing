@@ -513,3 +513,54 @@ video {
     touch-action: manipulation;
   }
 }
+
+/* --- Workflow steps ----------------------------------------------------- */
+/* The step being worked on has a light that runs round its frame: a short bright arc
+   (a conic gradient) turning behind a 2px rim. @property lets the angle animate;
+   browsers without it show the same frame, steady. Anyone who asks for less motion
+   gets the steady frame too. */
+@property --acmp-flow-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.acmp-flow-step {
+  border-radius: 18px;
+  padding: 2px;
+  background: var(--acmp-rule);
+}
+.acmp-flow-step.is-done {
+  background: var(--acmp-rule-soft);
+}
+.acmp-flow-step.is-current {
+  background: conic-gradient(
+    from var(--acmp-flow-angle),
+    var(--acmp-rule) 0deg,
+    var(--acmp-rule) 200deg,
+    var(--acmp-tungsten) 290deg,
+    #ffffff 330deg,
+    var(--acmp-tungsten) 350deg,
+    var(--acmp-rule) 360deg
+  );
+  animation: acmp-flow-spin 2.6s linear infinite;
+  box-shadow: 0 0 22px -6px var(--acmp-tungsten);
+}
+.acmp-flow-step > .acmp-flow-inner {
+  border-radius: 16px;
+  background: var(--acmp-panel);
+  padding: 20px;
+}
+.acmp-flow-step.is-todo > .acmp-flow-inner {
+  opacity: 0.62;
+}
+@keyframes acmp-flow-spin {
+  to {
+    --acmp-flow-angle: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acmp-flow-step.is-current {
+    animation: none;
+    background: var(--acmp-tungsten);
+  }
+}

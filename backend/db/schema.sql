@@ -414,3 +414,25 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions (expires_at);
+
+-- A workflow takes an idea through the steps that come after a draft (cast, scene,
+-- the pictures of every shot) up to the button that makes the clips. Semi-manual for
+-- now: the screen drives it, and each paid step asks first. The draft itself is an
+-- ordinary video (video_id), so everything done here can also be done by hand in the
+-- Videos tab. `state` is what the screen keeps between visits (the cast proposed and
+-- chosen, the scene options and the chosen one, which shot pictures were requested);
+-- the server only stores it. One workflow per video; removed with its profile; the
+-- video survives a deleted workflow, and the workflow survives a deleted video
+-- (video_id then becomes NULL).
+CREATE TABLE IF NOT EXISTS workflows (
+    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    profile_id uuid        NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
+    video_id   uuid        UNIQUE REFERENCES videos (id) ON DELETE SET NULL,
+    -- What the owner typed: a topic, an idea or a synopsis.
+    idea       text        NOT NULL,
+    state      jsonb       NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS workflows_profile_id_idx ON workflows (profile_id);

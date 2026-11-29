@@ -7,13 +7,14 @@ import type { TableColumnsType } from "antd";
 import PortraitCover from "@/components/PortraitCover";
 import Stripe from "@/components/Stripe";
 import VideoModelField from "@/components/VideoModelField";
-import { ApiError, createVideo, deleteVideo, getStudioPricing, imageSrc, listVideos } from "@/lib/api";
+import { ApiError, createVideo, deleteVideo, getStudioPricing, imageSrc, listVideos, listWorkflows } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { tapeColor } from "@/lib/tape";
-import type { ProviderKey, StudioPricing, Video } from "@/lib/types";
+import type { ProviderKey, StudioPricing, Video, Workflow } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
 import DraftModal from "./DraftModal";
 import VideoEditor from "./VideoEditor";
+import WorkflowModal from "./WorkflowModal";
 
 // The layout is remembered in this browser (like the Profiles page); Cards by default.
 const VIEW_KEY = "acmp.videos.view";
@@ -27,12 +28,15 @@ type View = "list" | "cards";
 export default function VideosSection({
   profileId,
   provider,
+  videoStyle,
   videoModel,
   videoAudio,
   narratorVoice,
 }: {
   profileId: string;
   provider: ProviderKey;
+  /** The profile's video style; a workflow can be started only on a realistic one for now. */
+  videoStyle: string;
   videoModel: string;
   videoAudio: boolean;
   /** The profile's narrator voice key ("" = none): who speaks the narration. */
@@ -48,6 +52,9 @@ export default function VideosSection({
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [drafting, setDrafting] = useState(false);
+  const [flowing, setFlowing] = useState(false);
+  // The workflows of this profile, by the video they belong to.
+  const [workflows, setWorkflows] = useState<Record<string, Workflow>>({});
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
   // The new video's model and sound: they start at the profile's defaults each time the box opens.
@@ -78,6 +85,13 @@ export default function VideosSection({
   useEffect(() => {
     if (openId) return;
     let cancelled = false;
+    listWorkflows(profileId)
+      .then((list) => {
+        if (!cancelled) setWorkflows(Object.fromEntries(list.filter((w) => w.videoId).map((w) => [w.videoId, w])));
+      })
+      .catch(() => {
+        /* the Workflow buttons just stay hidden */
+      });
     listVideos(profileId)
       .then((v) => {
         if (!cancelled) setVideos(v);
@@ -95,6 +109,7 @@ export default function VideosSection({
 
   const open = (id: string) => router.replace(`${pathname}?tab=videos&video=${id}`);
   const backToList = () => router.replace(`${pathname}?tab=videos`);
+  const openWorkflow = (id: string) => router.push(`/profiles/${profileId}/workflow/${id}`);
 
   async function create() {
     setBusy(true);
@@ -192,12 +207,17 @@ export default function VideosSection({
     {
       title: "",
       key: "actions",
-      width: 170,
+      width: 260,
       render: (_, row) => (
         <Space>
           <Button size="small" onClick={() => open(row.id)}>
             Open
           </Button>
+          {workflows[row.id] && (
+            <Button size="small" type="primary" ghost onClick={() => openWorkflow(workflows[row.id].id)}>
+              Workflow
+            </Button>
+          )}
           <Popconfirm
             title="Delete this video?"
             description="Its shots are deleted. Clips already made stay in the Generations tab."
@@ -236,6 +256,11 @@ export default function VideosSection({
           ]}
         />
         <Flex gap={8}>
+        {provider === "fal" && videoStyle === "realistic" && (
+          <Button type="primary" onClick={() => setFlowing(true)}>
+            New workflow
+          </Button>
+        )}
         <Button disabled={provider !== "fal"} onClick={() => setDrafting(true)}>
           Draft with AI
         </Button>
@@ -292,6 +317,11 @@ export default function VideosSection({
                   <Button size="small" onClick={() => open(v.id)}>
                     Open
                   </Button>
+                  {workflows[v.id] && (
+                    <Button size="small" type="primary" ghost onClick={() => openWorkflow(workflows[v.id].id)}>
+                      Workflow
+                    </Button>
+                  )}
                   <Popconfirm
                     title="Delete this video?"
                     description="Its shots are deleted. Clips already made stay in the Generations tab."
@@ -310,6 +340,17 @@ export default function VideosSection({
         </Row>
       )}
 
+      <WorkflowModal
+        open={flowing}
+        profileId={profileId}
+        videoModel={videoModel}
+        videoAudio={videoAudio}
+        onClose={() => setFlowing(false)}
+        onCreated={(w) => {
+          setFlowing(false);
+          openWorkflow(w.id);
+        }}
+      />
       <DraftModal
         open={drafting}
         profileId={profileId}

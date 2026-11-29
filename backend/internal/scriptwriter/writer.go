@@ -166,6 +166,13 @@ func (fakeLLM) Complete(_ context.Context, req generate.LLMRequest) (generate.LL
 	}
 
 	// A revision of one shot (see revise.go).
+	// Proposals for a workflow (see proposals.go): a small fixed cast and fixed scenes.
+	if strings.HasPrefix(req.Prompt, "Propose the cast.") {
+		return generate.LLMResult{Text: `{"members":[{"role":"hero","name":"พี่นักวิ่ง","note":"mid-30s man, short black hair, navy running jacket","picturePrompt":"A man in his mid-30s with short black hair and a navy running jacket stands facing the camera, full body, relaxed pose, on a plain light grey background.","picturePromptTh":"ผู้ชายวัยกลาง 30 ผมสั้นสีดำ สวมแจ็กเก็ตวิ่งสีกรมท่า ยืนหันหน้าเข้ากล้อง เต็มตัว ท่าสบายๆ บนพื้นหลังสีเทาอ่อนเรียบ"},{"role":"prop","name":"ขวดน้ำสีเขียว","note":"green sports bottle, cap open","picturePrompt":"A green sports water bottle with the cap open stands alone on a plain light grey background.","picturePromptTh":"ขวดน้ำกีฬาสีเขียวเปิดฝา ตั้งอยู่ลำพังบนพื้นหลังสีเทาอ่อนเรียบ"}]}`}, nil
+	}
+	if strings.HasPrefix(req.Prompt, "Propose scenes.") {
+		return generate.LLMResult{Text: `{"scenes":[{"scene":"A quiet indoor badminton court at dusk, a wooden bench along the left wall, cool light from high windows.","sceneTh":"สนามแบดมินตันในร่มตอนเย็นที่เงียบสงบ มีม้านั่งไม้ริมผนังซ้าย แสงเย็นจากหน้าต่างสูง"},{"scene":"A sunny park path in the early morning, tall trees on both sides, a green bench near a water fountain.","sceneTh":"ทางเดินในสวนสาธารณะยามเช้าที่แดดสดใส ต้นไม้สูงสองข้างทาง มีม้านั่งสีเขียวใกล้น้ำพุ"},{"scene":"A small apartment kitchen at night, a white counter, one warm lamp over the sink.","sceneTh":"ครัวห้องเช่าเล็กๆ ตอนกลางคืน เคาน์เตอร์สีขาว มีโคมไฟอุ่นหนึ่งดวงเหนือซิงก์"}]}`}, nil
+	}
 	// A review of a whole video (see review.go): one fixable and one narration finding.
 	if strings.HasPrefix(req.Prompt, "Review this video.") {
 		return generate.LLMResult{Text: `{"findings":[{"shot":1,"kind":"stray-object","messageTh":"ประโยคฉากมีไอคอนตาชั่งกลางภาพ ชนกับภาพของช็อตนี้","fixTh":"ตัวการ์ตูนยืนอยู่บนตาชั่ง มีไอคอนกระเพาะอยู่บนตัว"},{"shot":2,"kind":"narration-loanword","messageTh":"บทขึ้นต้นด้วยคำทับศัพท์","fixTh":""}]}`}, nil

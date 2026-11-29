@@ -135,6 +135,7 @@ export default function ProfileDetailPage({
               <VideosSection
                 profileId={id}
                 provider={profile.provider}
+                videoStyle={profile.videoStyle}
                 videoModel={profile.videoModel}
                 videoAudio={profile.videoAudio}
                 narratorVoice={profile.narratorVoice}

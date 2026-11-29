@@ -196,6 +196,16 @@ type VideoShot struct {
 	ChosenGenerationID pgtype.UUID        `json:"chosen_generation_id"`
 }
 
+type Workflow struct {
+	ID        pgtype.UUID        `json:"id"`
+	ProfileID pgtype.UUID        `json:"profile_id"`
+	VideoID   pgtype.UUID        `json:"video_id"`
+	Idea      string             `json:"idea"`
+	State     []byte             `json:"state"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
 type YoutubeAccount struct {
 	ChannelID        pgtype.UUID        `json:"channel_id"`
 	YoutubeChannelID string             `json:"youtube_channel_id"`

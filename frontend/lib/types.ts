@@ -670,3 +670,70 @@ export interface ShotVoice {
   /** The narration has not changed since this audio was made. */
   current: boolean;
 }
+
+// --- Workflow (the steps after a draft: cast, scene, shot pictures, clips) ---
+
+/** One subject the AI proposed for the cast, with the candidate the owner chose. */
+export interface WorkflowCastProposal {
+  role: "hero" | "costar" | "prop" | "place";
+  name: string;
+  note: string;
+  /** What the reference picture shows (English, for the image model) and its Thai. */
+  pictureEn: string;
+  pictureTh: string;
+  /** Ticked: its picture is made and it is added to the cast. */
+  include: boolean;
+  /** The candidate picture the owner chose ("" = not chosen yet). */
+  chosenImageId: string;
+}
+
+/** One scene option: the place only (English, with its Thai twin). */
+export interface WorkflowSceneOption {
+  scene: string;
+  sceneTh: string;
+  /** The draft's own scene, or one the AI proposed. */
+  source: "draft" | "ai";
+}
+
+/** What the screen keeps between visits. The server only stores it (as JSON). */
+export interface WorkflowState {
+  v: 1;
+  /** The picture model used for the cast, scene and shot pictures (a key from /keyframes/models). */
+  pictureModel?: string;
+  cast?: {
+    proposals: WorkflowCastProposal[];
+    /** The chosen members were added to the profile's cast. */
+    done: boolean;
+    /** The owner skipped the step (the profile's own cast is used). */
+    skipped: boolean;
+    /** Ids of the cast members added in this workflow. */
+    castIds: string[];
+  };
+  scene?: {
+    options: WorkflowSceneOption[];
+    /** Index of the chosen option, -1 = none yet. */
+    chosen: number;
+    /** The chosen option's picture: kept as the reference of the same place for every shot. */
+    imageId: string;
+    done: boolean;
+    skipped: boolean;
+  };
+  pictures?: {
+    /** The owner confirmed the price: requests may be made (until paused). */
+    approved: boolean;
+    /** "shot:<id>:start" | "shot:<id>:end" -> the picture request made for it. */
+    slots: Record<string, string>;
+  };
+  clips?: { started: boolean };
+}
+
+export interface Workflow {
+  id: string;
+  profileId: string;
+  /** "" when the video was deleted. */
+  videoId: string;
+  idea: string;
+  state: Partial<WorkflowState>;
+  createdAt: string;
+  updatedAt: string;
+}
