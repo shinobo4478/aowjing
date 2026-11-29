@@ -35,6 +35,7 @@ const EMPTY: ProfileInput = {
   lookNotes: "",
   narratorVoice: "",
   defaultFormat: "general",
+  defaultCamera: "gentle",
 };
 
 export default function ProfileForm({ initial, coverImageId = "", submitLabel, onSubmit }: Props) {
@@ -61,6 +62,7 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
         lookNotes: String(form.getFieldValue("lookNotes") ?? "").trim(),
         narratorVoice: String(form.getFieldValue("narratorVoice") ?? "").trim(),
         defaultFormat: String(form.getFieldValue("defaultFormat") ?? "general"),
+        defaultCamera: String(form.getFieldValue("defaultCamera") ?? "gentle"),
       }, cover);
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors) {
@@ -165,6 +167,25 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
               <Input.TextArea
                 rows={4}
                 placeholder="e.g. thick black outlines, warm pastel palette (peach #FFB88C, mint #A8E6CF, butter yellow #FFE29A), rounded friendly shapes, paper-cut feel"
+              />
+            </Form.Item>
+          ) : null
+        }
+      </Form.Item>
+
+      <Form.Item noStyle dependencies={["provider"]}>
+        {({ getFieldValue }) =>
+          getFieldValue("provider") === "fal" ? (
+            <Form.Item
+              label="กล้อง · Camera"
+              name="defaultCamera"
+              extra="ค่าเริ่มต้นของวิดีโอใหม่ของช่องนี้: ขยับเบาๆ (ซูมเข้าช้าๆ ในช็อตส่วนใหญ่) หรือนิ่ง (เหมาะกับคลิปสินค้า) แต่ละวิดีโอเลือกเองได้"
+            >
+              <Select
+                options={[
+                  { value: "gentle", label: "ขยับเบาๆ · Gentle" },
+                  { value: "static", label: "นิ่ง · Static (เช่น คลิปสินค้า)" },
+                ]}
               />
             </Form.Item>
           ) : null

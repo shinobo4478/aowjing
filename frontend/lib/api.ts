@@ -418,10 +418,17 @@ export function listVideos(profileId: string) {
 
 /** `videoModel` / `videoAudio` choose the model and sound for the new video; left out they
  *  are the profile's defaults. */
-export function createVideo(profileId: string, title: string, videoModel?: string, videoAudio?: boolean, aspect?: string) {
+export function createVideo(
+  profileId: string,
+  title: string,
+  videoModel?: string,
+  videoAudio?: boolean,
+  aspect?: string,
+  camera?: string,
+) {
   return request<{ video: Video }>("/videos", {
     method: "POST",
-    body: JSON.stringify({ profileId, title, videoModel, videoAudio, aspect }),
+    body: JSON.stringify({ profileId, title, videoModel, videoAudio, aspect, camera }),
   }).then((r) => r.video);
 }
 
@@ -528,6 +535,8 @@ export function draftVideo(input: {
   castIds?: string[];
   /** The frame shape of the new video (default 9:16). */
   aspect?: string;
+  /** "gentle" or "static" camera for the new video; left out = the profile's default. */
+  camera?: string;
 }) {
   return request<{ video: Video; costUsd: number; model: string; tooLongShots?: number }>("/videos/draft", {
     method: "POST",
@@ -936,6 +945,14 @@ export function setShotLipsync(videoId: string, shotId: string, lipsyncModel: st
 }
 
 /** Changes the frame shape of a video. It affects the pictures and clips made after it; what was made stays. */
+/** Changes how the camera behaves in what the script helper writes from now on (shots already written keep theirs). */
+export function setVideoCamera(id: string, camera: string) {
+  return request<{ video: Video }>(`/videos/${id}/camera`, {
+    method: "PUT",
+    body: JSON.stringify({ camera }),
+  }).then((r) => r.video);
+}
+
 export function setVideoAspect(id: string, aspect: string) {
   return request<{ video: Video }>(`/videos/${id}/aspect`, {
     method: "PUT",

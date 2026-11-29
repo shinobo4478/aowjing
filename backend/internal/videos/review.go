@@ -37,7 +37,7 @@ func (h *Handler) reviewVideo(w http.ResponseWriter, r *http.Request) {
 		Scene: v.Scene,
 		Brief: scriptwriter.Brief{
 			ProfileName: profile.Name, Niche: profile.Niche, Description: profile.Description,
-			VideoStyle: profile.VideoStyle,
+			VideoStyle: profile.VideoStyle, Camera: v.Camera,
 		},
 	}
 	ids := make(map[int]string, len(shots))

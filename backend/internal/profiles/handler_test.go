@@ -62,3 +62,32 @@ func TestDefaultFormatValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultCameraValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		camera  string
+		want    string // after normalizing
+		wantErr bool
+	}{
+		{"empty becomes gentle", "", "gentle", false},
+		{"blank becomes gentle", "  ", "gentle", false},
+		{"gentle", "gentle", "gentle", false},
+		{"static", "static", "static", false},
+		{"trims", " static ", "static", false},
+		{"unknown", "dynamic", "dynamic", true},
+		{"case matters", "Gentle", "Gentle", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := profileInput{Name: "Retro", Niche: "retro games", DefaultCamera: tt.camera}
+			errs := in.normalizeAndValidate()
+			if _, bad := errs["defaultCamera"]; bad != tt.wantErr {
+				t.Errorf("defaultCamera error = %v, want %v (errs: %v)", bad, tt.wantErr, errs)
+			}
+			if in.DefaultCamera != tt.want {
+				t.Errorf("DefaultCamera = %q, want %q", in.DefaultCamera, tt.want)
+			}
+		})
+	}
+}

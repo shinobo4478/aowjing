@@ -7,8 +7,8 @@ SELECT * FROM profiles
 WHERE id = $1;
 
 -- name: CreateProfile :one
-INSERT INTO profiles (name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO profiles (name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING *;
 
 -- name: UpdateProfile :one
@@ -23,6 +23,7 @@ SET name = $2,
     look_notes = $9,
     narrator_voice = $10,
     default_format = $11,
+    default_camera = $12,
     updated_at = now()
 WHERE id = $1
 RETURNING *;

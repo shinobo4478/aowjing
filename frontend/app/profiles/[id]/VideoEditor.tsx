@@ -20,10 +20,12 @@ import {
   setShotApproved,
   setShotLipsync,
   setVideoAspect,
+  setVideoCamera,
   setVideoModel,
   updateShot,
 } from "@/lib/api";
 import AspectField from "@/components/AspectField";
+import CameraField from "@/components/CameraField";
 import VideoModelField from "@/components/VideoModelField";
 import { formatUsd } from "@/lib/format";
 import { shotClipInfo } from "@/lib/clip";
@@ -532,6 +534,13 @@ export default function VideoEditor({
     }, "Failed to change the frame shape.");
   }
 
+  async function changeCamera(next: string) {
+    await run(async () => {
+      const v = await setVideoCamera(videoId, next);
+      setVideo((cur) => (cur ? { ...cur, camera: v.camera } : cur));
+    }, "Failed to change the camera setting.");
+  }
+
   async function removeVideo() {
     const ok = await run(() => deleteVideo(videoId), "Failed to delete the video.");
     if (ok) {
@@ -621,6 +630,15 @@ export default function VideoEditor({
           </div>
           <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
             เปลี่ยนแล้วมีผลกับรูปและคลิปที่สร้างหลังจากนี้ รูปที่สร้างไว้แล้วไม่เปลี่ยน
+          </Typography.Text>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <Typography.Text>กล้องของวิดีโอนี้ · Camera</Typography.Text>
+          <div style={{ marginTop: 4 }}>
+            <CameraField value={video.camera} disabled={busy || anyPending} onChange={(c) => void changeCamera(c)} />
+          </div>
+          <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
+            มีผลกับสิ่งที่ AI เขียนต่อจากนี้ (Draft, ให้ AI แก้ช็อตนี้, ตรวจด้วย AI) ช็อตที่เขียนไว้แล้วไม่เปลี่ยน
           </Typography.Text>
         </div>
       </div>

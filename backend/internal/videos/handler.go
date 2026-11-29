@@ -57,6 +57,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Put("/{id}/scene", h.setScene)
 	r.Put("/{id}/model", h.setModel)
 	r.Put("/{id}/aspect", h.setAspect)
+	r.Put("/{id}/camera", h.setCamera)
 	r.Post("/{id}/scenes", h.createScene)
 	r.Put("/{id}/scenes/{sceneId}", h.updateScene)
 	r.Delete("/{id}/scenes/{sceneId}", h.deleteScene)
@@ -113,7 +114,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	for i, row := range rows {
 		out[i] = toVideoDTO(sqlc.Video{
 			ID: row.ID, ProfileID: row.ProfileID, Title: row.Title,
-			VideoModel: row.VideoModel, VideoAudio: row.VideoAudio, Aspect: row.Aspect,
+			VideoModel: row.VideoModel, VideoAudio: row.VideoAudio, Aspect: row.Aspect, Camera: row.Camera,
 			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		}, int(row.ShotCount), int(row.TotalSeconds))
 		if row.ThumbImageID.Valid {
@@ -134,6 +135,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		VideoAudio *bool  `json:"videoAudio"`
 		// Aspect is the frame shape of the video ("9:16"...), left out = the default.
 		Aspect string `json:"aspect"`
+		// Camera is "gentle" or "static", left out = the profile's default.
+		Camera string `json:"camera"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -172,8 +175,13 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "aspect", msg)
 		return
 	}
+	camera, cameraMsg := resolveCamera(body.Camera, profile.DefaultCamera)
+	if cameraMsg != "" {
+		writeFieldError(w, "camera", cameraMsg)
+		return
+	}
 	v, err := h.q.CreateVideo(r.Context(), sqlc.CreateVideoParams{
-		ProfileID: profileID, Title: title, VideoModel: string(modelKey), VideoAudio: audio, Aspect: aspect,
+		ProfileID: profileID, Title: title, VideoModel: string(modelKey), VideoAudio: audio, Aspect: aspect, Camera: camera,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to create the video.")
@@ -1009,6 +1017,8 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		VideoAudio *bool  `json:"videoAudio"`
 		// Aspect is the frame shape of the new video, left out = the default.
 		Aspect string `json:"aspect"`
+		// Camera is "gentle" or "static", left out = the profile's default.
+		Camera string `json:"camera"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -1042,6 +1052,11 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "aspect", aspectMsg)
 		return
 	}
+	camera, cameraMsg := resolveCamera(body.Camera, profile.DefaultCamera)
+	if cameraMsg != "" {
+		writeFieldError(w, "camera", cameraMsg)
+		return
+	}
 	if !scriptwriter.ValidMode(body.Mode) {
 		writeFieldError(w, "mode", "Choose general, product, film or explainer.")
 		return
@@ -1059,6 +1074,8 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		SecondsOptions: model.Seconds,
 		// Kling 4.0 can cut between beats inside one clip: the writer may then tell a shot as beats.
 		MultiPrompt: model.MultiPrompt,
+		// How the camera should behave: decides each shot's camera sentence.
+		Camera: camera,
 	}
 	chosen, msg, err := h.libraryMembers(r.Context(), profileID, body.CastIDs)
 	if err != nil {
@@ -1117,7 +1134,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 
 	v, err := h.q.CreateVideo(r.Context(), sqlc.CreateVideoParams{
 		ProfileID: profileID, Title: title, Scene: d.Scene, SceneTh: d.SceneTh,
-		VideoModel: string(modelKey), VideoAudio: audio, Aspect: aspect,
+		VideoModel: string(modelKey), VideoAudio: audio, Aspect: aspect, Camera: camera,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "The draft was written but the video was not saved.")

@@ -7,6 +7,7 @@ import type { TableColumnsType } from "antd";
 import PortraitCover from "@/components/PortraitCover";
 import Stripe from "@/components/Stripe";
 import AspectField from "@/components/AspectField";
+import CameraField from "@/components/CameraField";
 import VideoModelField from "@/components/VideoModelField";
 import { ApiError, createVideo, deleteVideo, getStudioPricing, imageSrc, listVideos, listWorkflows } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -33,11 +34,14 @@ export default function VideosSection({
   videoAudio,
   narratorVoice,
   defaultFormat,
+  defaultCamera,
 }: {
   profileId: string;
   provider: ProviderKey;
   /** The kind of film the profile mostly makes: where the Draft and Workflow boxes start. */
   defaultFormat: string;
+  /** The profile's camera default ("gentle" or "static"): where each new video starts. */
+  defaultCamera: string;
   videoModel: string;
   videoAudio: boolean;
   /** The profile's narrator voice key ("" = none): who speaks the narration. */
@@ -63,6 +67,7 @@ export default function VideosSection({
   const [newAudio, setNewAudio] = useState(videoAudio);
   // The frame shape of the new video (a model that cannot make it, Veo for 1:1, is not selectable).
   const [newAspect, setNewAspect] = useState("9:16");
+  const [newCamera, setNewCamera] = useState(defaultCamera === "static" ? "static" : "gentle");
   const [pricing, setPricing] = useState<StudioPricing | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setViewState] = useState<View>("cards");
@@ -118,7 +123,7 @@ export default function VideosSection({
     setBusy(true);
     setTitleError(null);
     try {
-      const v = await createVideo(profileId, title, newModel, newAudio, newAspect);
+      const v = await createVideo(profileId, title, newModel, newAudio, newAspect, newCamera);
       setCreating(false);
       setTitle("");
       open(v.id);
@@ -347,6 +352,7 @@ export default function VideosSection({
         open={flowing}
         profileId={profileId}
         defaultFormat={defaultFormat}
+        defaultCamera={defaultCamera}
         videoModel={videoModel}
         videoAudio={videoAudio}
         onClose={() => setFlowing(false)}
@@ -359,6 +365,7 @@ export default function VideosSection({
         open={drafting}
         profileId={profileId}
         defaultFormat={defaultFormat}
+        defaultCamera={defaultCamera}
         videoModel={videoModel}
         videoAudio={videoAudio}
         onClose={() => setDrafting(false)}
@@ -404,6 +411,9 @@ export default function VideosSection({
           </Form.Item>
           <Form.Item label="ขนาดภาพ · Frame shape" extra="เลือกครั้งเดียวตอนสร้าง ใช้กับทุกรูปและทุกคลิปของวิดีโอนี้">
             <AspectField value={newAspect} onChange={setNewAspect} pricing={pricing} model={newModel} />
+          </Form.Item>
+          <Form.Item label="กล้อง · Camera" extra="มีผลกับสิ่งที่ AI เขียนเป็นประโยคกล้องของแต่ละช็อต (Draft, แก้ช็อต, ตรวจ)">
+            <CameraField value={newCamera} onChange={setNewCamera} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={busy} disabled={title.trim() === ""}>
             Create

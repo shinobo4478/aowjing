@@ -129,6 +129,7 @@ type Profile struct {
 	LookNotes     string             `json:"look_notes"`
 	NarratorVoice string             `json:"narrator_voice"`
 	DefaultFormat string             `json:"default_format"`
+	DefaultCamera string             `json:"default_camera"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 	CoverImageID  pgtype.UUID        `json:"cover_image_id"`
@@ -176,6 +177,7 @@ type Video struct {
 	VideoModel string             `json:"video_model"`
 	VideoAudio bool               `json:"video_audio"`
 	Aspect     string             `json:"aspect"`
+	Camera     string             `json:"camera"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }

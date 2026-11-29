@@ -3,6 +3,8 @@ package scriptwriter
 import (
 	"fmt"
 	"strings"
+
+	"github.com/shinobo4478/aowjing/backend/internal/studio"
 )
 
 // Mode is what kind of video the owner wants drafted. It changes the story
@@ -191,6 +193,9 @@ func systemFor(b Brief) string {
 	if len(storyCast(b.Cast)) > 0 {
 		s += "\n" + castRules
 	}
+	if b.Camera == studio.CameraGentle {
+		s += "\n" + gentleCameraRules
+	}
 	if b.MultiPrompt && b.Mode != ModeExplainer {
 		s += "\n" + multiPromptRules
 	}
@@ -217,6 +222,16 @@ const multiPromptRules = `
 BEATS (this video's model can cut between views INSIDE one clip): a shot may be told as "beats" instead of one "motionPrompt". This REPLACES the rule above that a new view must be the next shot, but only for a shot told as beats: there the new view is a later beat.
 - Use beats ONLY when the story cuts to another view of the same moment (the other side, a character's point of view, a close-up of a detail) that is not in the starting picture. Most shots stay ordinary: one "motionPrompt" and no "beats".
 - A shot with beats has "beats": [{"motionPrompt": string, "motionPromptTh": string, "seconds": number}, ...], two to four of them, and NO "motionPrompt" and an empty "endPicturePrompt" on that shot. Each beat is 3 to 15 seconds; the shot is their sum (at most 30). Beat 1 starts from the starting picture and says what moves, ending on a clear pose. A later beat that changes the view starts with "Cut to" and names the new camera position and what it shows (for example "Cut to a low camera inside the sink looking straight up: the bear's face leans down over the rim, wide-eyed, close to the camera."). Name people and things with plain nouns, as in any motion prompt.
-- CAMERA in beats: the single "Static camera, no zoom." sentence of an ordinary prompt does NOT end a shot told as beats, because after a cut it would contradict the new camera position. Every beat ends with ONE camera clause about THAT beat only: beat 1 (the picture's own view) ends "Static camera, no zoom."; a beat that cuts ends by holding its new position ("Held still at this angle."). Never "Static camera, no zoom." in a beat that starts with "Cut to", never a camera move together with a hold, and never one camera sentence at the very end of the shot that covers all the beats.
+- CAMERA in beats: the single "Static camera, no zoom." sentence of an ordinary prompt does NOT end a shot told as beats, because after a cut it would contradict the new camera position. Every beat ends with ONE camera clause about THAT beat only: beat 1 (the picture's own view) ends "Static camera, no zoom." (or, when this video asks for gentle camera movement, its slow push-in); a beat that cuts ends by holding its new position ("Held still at this angle.") or, in that case, by its own slow push-in from the new position. Never "Static camera, no zoom." in a beat that starts with "Cut to", never a camera move together with a hold, and never one camera sentence at the very end of the shot that covers all the beats.
 - Keep the "picturePrompt" of such a shot to the FIRST view only. The length asked for per shot does not apply to a shot with beats: give each beat the seconds it needs (about 2.5 seconds per action), and keep the whole video near the length the brief implies.
+`
+
+// gentleCameraRules is added when the video's camera setting is gentle (the default): it replaces the
+// "static unless asked" default of the standing prompt for MOST shots. Only a push-in is offered because
+// it never shows anything that is not in the starting picture (a pull-back, pan or orbit would).
+const gentleCameraRules = `
+CAMERA MOVEMENT (this video asks for gentle camera movement). This REPLACES the default "Static camera, no zoom." for most shots:
+- Give a shot ONE slow, small push-in toward its subject as its camera sentence, in this form: "Very slow, slight push-in toward the [subject]; nothing else about the camera changes." Use it where attention should build: a reaction, a close or medium shot of the subject, a moment the viewer should lean into. About two shots in three get it, so the video does not feel the same shot after shot.
+- Keep "Static camera, no zoom." for: a shot that chains (it has an "endPicturePrompt": the end picture has the same camera), a wide shot where the action across the frame is the point, a shot of 3 seconds or less, and a closing shot that holds an image.
+- Only the push-in. Never a pull-back, pan, tilt, orbit or any move that shows what is outside the starting picture, and never "Static camera" together with a move in one prompt.
 `
