@@ -20,8 +20,8 @@ Editor/export → "Shot card sections…", "Play the whole video and hand the cl
 
 **Right now (2026-11-29 evening; for a session picking this up mid-work, e.g. from the owner's phone; delete this block when it is stale):**
 - *Merged today:* #69 the video model belongs to the video ("The video model belongs to the video…"), #70 talking shots ("Talking shots…"),
-  #71 the voice-over is uploaded to fal's CDN (fal refuses an audio data URI), and the fix for Fabric below. *Open, deliberately NOT merged:*
-  #68 the Workflow (the owner reviews it; keep it up to date with main by merging main INTO it, never the other way).
+  #71 the voice-over is uploaded to fal's CDN (fal refuses an audio data URI), and the fix for Fabric below. #68 the Workflow was merged by
+  the OWNER at 05:04 UTC (they review before merging; it is the one PR I never merge myself unless told).
 - *The talking-shot test (owner, real money, in progress):* **OmniHuman 1.5 works with Thai** (owner: usable, but the mouth shapes are not yet
   natural). **Fabric 1.0 failed** with `422 url_too_long` on `image_url` (fal allows 2083 characters; a picture as a data URI is far
   longer): the generator now uploads the picture too, for both models (this PR) — **the owner has not retried Fabric yet**. Still to do: Fabric
@@ -41,7 +41,7 @@ Editor/export → "Shot card sections…", "Play the whole video and hand the cl
 ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new database from `db/schema.sql` has them all.
 
 **Open items (the one list):**
-- *To review (open PR, deliberately NOT merged): the Workflow* (see its section): try it on a realistic profile with real money (the app asks at
+- *Merged by the owner, not yet tried with real money: the Workflow* (see its section): try it on a realistic profile with real money (the app asks at
   every paid step): is the proposed cast sensible, do the cast and scene pictures keep the shots consistent, what does one whole run cost.
 - *Owner to try, with real money, the app asks first:* a talking shot (see "Talking shots": the first test is in its NOT-verified list); a real Explainer draft (Thai-only narration, starts with a Thai word, within the
   budget) with source material; "ให้ AI แก้ช็อตนี้" on a bad shot (e.g. shot 3 of "ลดน้ำหนักแต่น้ำหนักขึ้น"); "ตรวจด้วย AI" on a real draft
@@ -1195,7 +1195,7 @@ Frontend only, no API or schema change.
 ## Workflow: idea → draft → cast → scene → shot pictures → (owner presses) clips (built 2026-11-29, realistic profiles first)
 
 A semi-manual pipeline around a draft, meant to be automated later. **Only fal profiles with the realistic style** can start one (the API
-refuses others). Not merged on purpose: the owner wanted to look at it first.
+refuses others). Merged by the owner after their review (2026-11-29).
 - **Start:** Videos tab → "New workflow" (realistic profiles only): an idea / topic / synopsis, format (general or film), shots, seconds →
   confirm (a few cents of AI writing) → `POST /videos/draft` (an ordinary video) then `POST /workflows {profileId, videoId, idea}` → the
   page `/profiles/{id}/workflow/{wid}`. Videos made by a workflow show a "Workflow" button in the list and cards.
