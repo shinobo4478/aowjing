@@ -85,6 +85,7 @@ Rules:
 - "name": a short name for the owner to read, in the language of the owner's idea (Thai if the idea is Thai).
 - "note": English, at most 150 characters: only what must stay fixed and can be seen (clothes and their colours, hair, build, a state such as "cap open"). It is sent to the picture model exactly as written. No Thai letters.
 - "picturePrompt": English. A reference picture of THIS subject ALONE: a person or an animal standing facing the camera, full body, relaxed neutral pose, on a plain neutral light background; an object alone on a plain background, shown in the state the story needs; a place with nobody in it. One subject per picture. Describe the look concretely (age, build, clothes, colours, material). No text, logos or readable writing anywhere. Never write a negative ("no", "not", "without", "empty"). Never use a style word ("photo", "photograph", "3D", "cartoon", "illustration", "realistic", "cinematic"): the studio adds the style itself.
+- PEOPLE ARE THAI by default. Unless the owner's idea or the channel notes name another origin, every PERSON (a hero or a co-star who is a person) has a Thai appearance, and you say so in both "picturePrompt" and "note" ("a Thai man in his fifties", "a Thai woman with long black hair"). Never leave a person's origin unstated: the picture model would choose one.
 - "picturePromptTh": a faithful, natural Thai rendering of "picturePrompt", nothing added and nothing left out.
 - Everything except "name" and "picturePromptTh" is written in English, whatever language the idea is in.`
 
