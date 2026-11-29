@@ -280,3 +280,12 @@ SET scene_id = sqlc.narg('scene_id')::uuid,
     updated_at = now()
 WHERE id = $1
 RETURNING *;
+
+-- Sets (or clears, with '[]') a shot's beats. Approval is lost when they change.
+-- name: SetShotBeats :one
+UPDATE video_shots
+SET approved = CASE WHEN beats = sqlc.arg('beats')::jsonb THEN approved ELSE false END,
+    beats = sqlc.arg('beats')::jsonb,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;

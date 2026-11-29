@@ -219,6 +219,7 @@ export default function VideoEditor({
     d.endPicturePrompt.trim() !== shot.endPicturePrompt ||
     d.endPicturePromptTh.trim() !== shot.endPicturePromptTh ||
     d.narrationTh.trim() !== shot.narrationTh ||
+    JSON.stringify(d.beats) !== JSON.stringify(shot.beats ?? []) ||
     d.seconds !== shot.seconds;
 
   /** Saves a shot's whole plan: what was typed plus its current picture. */
@@ -258,6 +259,7 @@ export default function VideoEditor({
       imageUrl,
       imageId,
       endImageId,
+      beats: draft.beats,
     });
   }
 
@@ -342,7 +344,7 @@ export default function VideoEditor({
             </p>
           ) : price !== undefined ? (
             <p style={{ margin: 0 }}>
-              A {draft.seconds}-second {silent}clip {flow}:{" "}
+              A {draft.seconds}-second {silent}clip{draft.beats.length > 0 ? ` of ${draft.beats.length} beats with a cut between them` : ""} {flow}:{" "}
               <strong>≈ {formatUsd(price)}</strong>, charged to your fal.ai credits.{caveat}
               {shot.endImageId
                 ? " (The price with an end picture has not been confirmed against a bill.)"
@@ -675,6 +677,7 @@ export default function VideoEditor({
             lipsyncModels={pricing?.lipsync}
             onSetLipsync={(key) => void chooseLipsync(shot, key)}
             secondsOptions={secondsOptions}
+            multiPrompt={pricingFor(pricing, video.videoModel)?.multiPrompt === true}
             busy={busy}
             onSave={(d) => save(shot, d)}
             onChoosePicture={(d) => setChoosing({ shot, draft: d, end: false })}

@@ -1,0 +1,88 @@
+package videos
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestNormalizeBeats(t *testing.T) {
+	ok := func(secs ...int) []beat {
+		var out []beat
+		for i, s := range secs {
+			out = append(out, beat{Prompt: " beat " + itoa(i+1) + " ", PromptTh: " จังหวะ ", Seconds: s})
+		}
+		return out
+	}
+	tests := []struct {
+		name    string
+		beats   []beat
+		wantMsg string // "" = fine
+	}{
+		{"no beats is an ordinary shot", nil, ""},
+		{"two beats", ok(4, 4), ""},
+		{"four beats", ok(3, 3, 3, 3), ""},
+		{"one beat is not a cut", ok(5), "at least two"},
+		{"five beats", ok(3, 3, 3, 3, 3), "at most 4"},
+		{"a beat that is too short", ok(2, 4), "3 to 15"},
+		{"a beat that is too long", ok(4, 16), "3 to 15"},
+		{"the total is too long", ok(15, 15, 5), "at most 30"},
+		{"a beat with no prompt", []beat{{Prompt: "walks", Seconds: 4}, {Prompt: "  ", Seconds: 4}}, "needs a prompt"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			msg, fine := normalizeBeats(tt.beats)
+			if tt.wantMsg == "" {
+				if !fine || msg != "" {
+					t.Fatalf("want fine, got %q", msg)
+				}
+				return
+			}
+			if fine || !strings.Contains(msg, tt.wantMsg) {
+				t.Fatalf("want a message with %q, got fine=%v %q", tt.wantMsg, fine, msg)
+			}
+		})
+	}
+}
+
+func TestBeatsSetTheShotsLengthAndPrompt(t *testing.T) {
+	bs := []beat{
+		{Prompt: "The bear leans over the sink.", PromptTh: "หมีชะโงกดูอ่าง", Seconds: 4},
+		{Prompt: "Cut to a low camera inside the sink.", PromptTh: "ตัดไปกล้องต่ำในอ่าง", Seconds: 5},
+	}
+	in := shotInput{Prompt: "old", Seconds: 5, Beats: &bs}
+	if errs := in.normalizeAndValidate(); len(errs) != 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	if in.Seconds != 9 {
+		t.Errorf("seconds = %d, want the beats added up (9)", in.Seconds)
+	}
+	if in.Prompt != "The bear leans over the sink. Cut to a low camera inside the sink." || !strings.HasPrefix(in.PromptTh, "หมีชะโงกดูอ่าง ") {
+		t.Errorf("prompt = %q / %q", in.Prompt, in.PromptTh)
+	}
+	// Cleared beats leave the prompt and seconds as sent.
+	none := []beat{}
+	in2 := shotInput{Prompt: "x", Seconds: 6, Beats: &none}
+	if errs := in2.normalizeAndValidate(); len(errs) != 0 || in2.Seconds != 6 || in2.Prompt != "x" {
+		t.Errorf("cleared beats changed the shot: %v %+v", errs, in2)
+	}
+	// A bad beat is an error on "beats".
+	bad := []beat{{Prompt: "a", Seconds: 4}}
+	in3 := shotInput{Prompt: "x", Seconds: 6, Beats: &bad}
+	if errs := in3.normalizeAndValidate(); errs["beats"] == "" {
+		t.Errorf("one beat should be refused, got %v", errs)
+	}
+}
+
+func TestBeatsRoundTrip(t *testing.T) {
+	bs := []beat{{Prompt: "a", PromptTh: "ก", Seconds: 4}, {Prompt: "b", Seconds: 5}}
+	got := parseBeats(encodeBeats(bs))
+	if len(got) != 2 || got[0] != bs[0] || got[1] != bs[1] {
+		t.Fatalf("round trip = %+v", got)
+	}
+	if string(encodeBeats(nil)) != "[]" || len(parseBeats([]byte("[]"))) != 0 || parseBeats([]byte("not json")) != nil {
+		t.Error("an empty or unreadable value must read as no beats")
+	}
+	if len(beatsOrEmpty(nil)) != 0 || beatsOrEmpty(nil) == nil {
+		t.Error("beatsOrEmpty must give an empty list, not nil (the screen reads an array)")
+	}
+}

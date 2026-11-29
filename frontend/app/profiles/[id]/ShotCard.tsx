@@ -11,6 +11,8 @@ import { estimateSpeechSeconds, narrationWarnings, secondsForAudio, speechChars 
 import { hasThaiLetters, usePromptPair, useTyped } from "@/lib/promptPair";
 import { shotClipInfo } from "@/lib/clip";
 import type { PricingLipsync, Shot } from "@/lib/types";
+import { beatsProblem, beatsText, beatsTotal, splitIntoBeats, type Beat } from "@/lib/beats";
+import BeatsEditor from "./BeatsEditor";
 import PromptPairField from "./PromptPairField";
 import ShotPlayer from "./ShotPlayer";
 import { ZoomableImage } from "@/components/ZoomableImage";
@@ -32,6 +34,9 @@ export interface ShotDraft {
   /** What the narrator says over this shot (Thai). Never sent to a model. */
   narrationTh: string;
   seconds: number;
+  /** The beats the clip cuts between ([] = an ordinary shot). While there are beats, `seconds` is their sum
+   *  and `prompt`/`promptTh` their texts joined. */
+  beats: Beat[];
 }
 
 /**
@@ -46,6 +51,7 @@ export default function ShotCard({
   lipsyncModels,
   onSetLipsync,
   secondsOptions,
+  multiPrompt,
   busy,
   onSave,
   onChoosePicture,
@@ -77,6 +83,8 @@ export default function ShotCard({
   onSetLipsync: (key: string) => void;
   /** The clip lengths the profile's video model takes. */
   secondsOptions: number[];
+  /** The video's model can cut between beats inside one clip (Kling 4.0). */
+  multiPrompt: boolean;
   /** Something is being saved or queued for this video. */
   busy: boolean;
   onSave: (draft: ShotDraft) => Promise<void>;
@@ -115,6 +123,12 @@ export default function ShotCard({
   const picture = usePromptPair("picture", shot.picturePromptTh, shot.picturePrompt);
   const endPic = usePromptPair("endPicture", shot.endPicturePromptTh, shot.endPicturePrompt);
   const [seconds, setSeconds] = useState(shot.seconds);
+  // The shot told as beats (a cut between them inside one clip); [] = an ordinary shot.
+  const [beats, setBeats] = useState<Beat[]>(shot.beats ?? []);
+  const beatsOn = beats.length > 0;
+  // With beats the length is theirs added up, and the shot's prompt their texts in order.
+  const effSeconds = beatsOn ? beatsTotal(beats) : seconds;
+  const beatsIssue = beatsProblem(beats);
   const [narration, setNarration] = useTyped(shot.narrationTh);
   const translating = motion.busy || picture.busy || endPic.busy;
 
@@ -194,24 +208,27 @@ export default function ShotCard({
     endPicturePrompt: endPic.en,
     endPicturePromptTh: endPic.th,
     narrationTh: narration,
-    seconds,
+    seconds: effSeconds,
+    beats,
   };
   const dirty =
-    motion.en.trim() !== shot.prompt ||
-    motion.th.trim() !== shot.promptTh ||
+    JSON.stringify(beats) !== JSON.stringify(shot.beats ?? []) ||
+    (!beatsOn && motion.en.trim() !== shot.prompt) ||
+    (!beatsOn && motion.th.trim() !== shot.promptTh) ||
     picture.en.trim() !== shot.picturePrompt ||
     picture.th.trim() !== shot.picturePromptTh ||
     endPic.en.trim() !== shot.endPicturePrompt ||
     endPic.th.trim() !== shot.endPicturePromptTh ||
     narration.trim() !== shot.narrationTh ||
-    seconds !== shot.seconds;
+    effSeconds !== shot.seconds;
 
   /** The draft with every English prompt brought up to date: a Thai prompt that
    *  was edited (or has no English yet) is translated first, one at a time. A
    *  failed translation stops the action, with the reason shown. */
   async function fresh(): Promise<ShotDraft | null> {
     try {
-      const prompt = await motion.ensureEnglish();
+      // With beats the motion is the beats (edited in their own boxes), joined by the server.
+      const prompt = beatsOn ? beatsText(beats, false) : await motion.ensureEnglish();
       const picturePrompt = await picture.ensureEnglish();
       const endPicturePrompt = await endPic.ensureEnglish();
       return { ...draft, prompt, picturePrompt, endPicturePrompt };
@@ -233,7 +250,7 @@ export default function ShotCard({
     shot.voice?.current && narration.trim() === shot.voice.text
       ? shot.voice.durationMs / 1000
       : estimateSpeechSeconds(narration);
-  const narrationTooLong = estimateSeconds > seconds;
+  const narrationTooLong = estimateSeconds > effSeconds;
   // The clip length that holds the real audio, offered as one click.
   const voiceFit = shot.voice ? secondsForAudio(secondsOptions, shot.voice.durationMs) : null;
 
@@ -241,16 +258,19 @@ export default function ShotCard({
   const pending = shot.latest?.status === "pending";
   // An ordinary clip is `seconds` at the video model's price; a talking one is as long as its
   // voice-over, at its own model's price (see lib/clip.ts).
-  const clip = shotClipInfo(shot, lipsyncModels, perSecond, seconds);
+  const clip = shotClipInfo(shot, lipsyncModels, perSecond, effSeconds);
   const price = clip.usd;
   const talking = clip.talking;
   // A clip needs a prompt (the Thai counts: it is translated when pressed) and
   // an English box without Thai in it. A talking shot needs none: its picture and voice-over
   // are the input (the prompt is optional there), but it needs the voice.
   const englishHasThai = hasThaiLetters(motion.en);
+  // Beats need a model that can cut, no end picture (not tried) and every beat in English.
+  const beatsBlock = beatsOn && !talking && (!multiPrompt || shot.endImageId !== "" || beatsIssue !== "" || beats.some((b) => hasThaiLetters(b.prompt)));
   const canGenerate =
-    (talking ? clip.problem === "" : motion.th.trim() !== "" || motion.en.trim() !== "") &&
-    !englishHasThai &&
+    (talking ? clip.problem === "" : beatsOn || motion.th.trim() !== "" || motion.en.trim() !== "") &&
+    !beatsBlock &&
+    (beatsOn || !englishHasThai) &&
     hasPicture &&
     !pending &&
     !busy &&
@@ -463,6 +483,11 @@ export default function ShotCard({
               >
                 ✨ ให้ AI แก้ช็อตนี้
               </Button>
+              {beatsOn && (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  (ช็อตนี้เป็นแบบหลายจังหวะ: AI แก้ได้เฉพาะภาพ ส่วนจังหวะแก้ที่กล่องด้านล่าง)
+                </Typography.Text>
+              )}
               {beforeRevision && (
                 <Button size="small" type="text" onClick={undoRevision}>
                   ย้อนกลับ
@@ -472,6 +497,35 @@ export default function ShotCard({
                 พิมพ์ประโยคเดียวว่าอยากให้ภาพเป็นอย่างไร AI เขียนพรอมต์ใหม่ให้ครบทั้ง 3 ช่อง
               </Typography.Text>
             </div>
+            {beatsOn ? (
+              <>
+                <BeatsEditor
+                  beats={beats}
+                  onChange={setBeats}
+                  disabled={busy || pending}
+                  onBackToOrdinary={() => {
+                    motion.setBoth(beatsText(beats, true), beatsText(beats, false));
+                    setSeconds(Math.min(effSeconds, secondsOptions.length ? Math.max(...secondsOptions) : effSeconds));
+                    setBeats([]);
+                  }}
+                />
+                {!multiPrompt && (
+                  <Typography.Paragraph type="warning" style={{ margin: "6px 0 0", fontSize: 12 }}>
+                    โมเดลของวิดีโอนี้ตัดมุมในคลิปเดียวไม่ได้ เปลี่ยนเป็น Kling 4.0 หรือกด “กลับเป็นคลิปปกติ”
+                  </Typography.Paragraph>
+                )}
+                {multiPrompt && shot.endImageId !== "" && (
+                  <Typography.Paragraph type="warning" style={{ margin: "6px 0 0", fontSize: 12 }}>
+                    ช็อตแบบหลายจังหวะใช้ภาพจบไม่ได้ (ยังไม่เคยทดลอง) ลบภาพจบออกก่อนสร้างคลิป
+                  </Typography.Paragraph>
+                )}
+                {beatsIssue !== "" && (
+                  <Typography.Paragraph type="warning" style={{ margin: "6px 0 0", fontSize: 12 }}>
+                    {beatsIssue}
+                  </Typography.Paragraph>
+                )}
+              </>
+            ) : (
             <PromptPairField
               pair={motion}
               kind="motion"
@@ -481,6 +535,21 @@ export default function ShotCard({
               minRows={3}
               maxRows={10}
             />
+            )}
+            {!beatsOn && multiPrompt && !talking && (
+              <div style={{ marginTop: 8 }}>
+                <Button
+                  size="small"
+                  disabled={busy || pending}
+                  onClick={() => setBeats(splitIntoBeats(motion.en.trim(), motion.th.trim(), seconds))}
+                >
+                  ✂ แยกเป็นหลายจังหวะ (ตัดมุมกล้องในช็อตเดียว)
+                </Button>
+                <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
+                  Kling 4.0: คลิปเดียวตัดไปมุมที่ไม่มีในรูปได้ ไม่ต้องสร้างรูปเพิ่ม
+                </Typography.Text>
+              </div>
+            )}
             <PromptPairField
               pair={picture}
               kind="picture"
@@ -646,7 +715,11 @@ export default function ShotCard({
             ) : (
               <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                 <Typography.Text type="secondary">Length</Typography.Text>
-                <SecondsField options={secondsOptions} value={seconds} onChange={setSeconds} />
+                {beatsOn ? (
+                  <Typography.Text strong>{effSeconds} วินาที (ผลรวมของ {beats.length} จังหวะ)</Typography.Text>
+                ) : (
+                  <SecondsField options={secondsOptions} value={seconds} onChange={setSeconds} />
+                )}
                 <Typography.Text type="secondary">
                   {price !== undefined ? `≈ ${formatUsd(price)} per attempt` : "price not known"}
                 </Typography.Text>

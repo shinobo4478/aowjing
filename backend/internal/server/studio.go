@@ -47,6 +47,8 @@ type pricingModel struct {
 	// SoundFixedOn: the model always makes sound and cannot be told not to (Kling 4.0); the screen
 	// shows the sound as on and says it cannot be switched off.
 	SoundFixedOn bool `json:"soundFixedOn"`
+	// MultiPrompt: a clip can hold several beats with a cut between them (Kling 4.0).
+	MultiPrompt bool `json:"multiPrompt"`
 	// AspectRatios: the frame shapes the model can be told to make (best first); empty: it follows the
 	// starting picture's shape.
 	AspectRatios []string `json:"aspectRatios"`
@@ -150,7 +152,7 @@ func (s *Server) handleStudioPricing(w http.ResponseWriter, r *http.Request) {
 			ConfirmedSilent: m.ConfirmedSilent, ConfirmedAudio: m.ConfirmedAudio,
 			LiveUSDPerSecond: known(lv), PriceChanged: changed(m, lv),
 			SupportsText: m.SupportsText(), EndPicture: m.EndPicture,
-			Resolution: m.Resolution, SoundFixedOn: m.SoundFixedOn, AspectRatios: nonNil(m.AspectRatios),
+			Resolution: m.Resolution, SoundFixedOn: m.SoundFixedOn, MultiPrompt: m.MultiPrompt, AspectRatios: nonNil(m.AspectRatios),
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")

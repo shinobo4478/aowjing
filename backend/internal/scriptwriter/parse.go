@@ -38,8 +38,11 @@ type Brief struct {
 	// the catalog product a product video is about; see modes.go.
 	Mode       Mode
 	VideoStyle string
-	Cast       []CastNote
-	Product    *ProductNote
+	// MultiPrompt: the video model can cut between beats inside one clip (Kling 4.0), so the writer may
+	// tell a shot as beats (see multiPromptRules). False for every other model.
+	MultiPrompt bool
+	Cast        []CastNote
+	Product     *ProductNote
 
 	// SecondsOptions are the clip lengths the profile's video model takes. In
 	// explainer mode each shot's length is worked out from its narration and
@@ -53,7 +56,24 @@ type parseOptions struct {
 	// worked out from it (explainer mode).
 	Narration      bool
 	SecondsOptions []int
+	// MultiPrompt: the video model can cut between beats inside one clip, so a shot may come back as
+	// "beats". Ignored in a narrated (explainer) draft: there the narration sets the length.
+	MultiPrompt bool
 }
+
+// Beat is one beat of a shot that cuts between views inside one clip (Kling 4.0 multi_prompt).
+type Beat struct {
+	Prompt   string
+	PromptTh string
+	Seconds  int
+}
+
+const (
+	maxDraftBeats       = 4
+	minDraftBeatSeconds = 3
+	maxDraftBeatSeconds = 15
+	maxDraftShotSeconds = 30
+)
 
 // Shot is one drafted shot, ready to put into a Video.
 type Shot struct {
@@ -77,6 +97,10 @@ type Shot struct {
 	// NarrationTh is what the narrator says over the shot (explainer mode only).
 	// Thai letters only; the shot's Seconds is worked out from it.
 	NarrationTh string
+	// Beats: when the shot is told as two to four beats the clip cuts between them (only when the model
+	// can). Then MotionPrompt and MotionPromptTh are the beats joined, Seconds their sum and
+	// EndPicturePrompt empty.
+	Beats []Beat
 	// NarrationTooLong is true when the narration does not fit even the longest
 	// allowed shot: the screen warns and the owner shortens it.
 	NarrationTooLong bool
@@ -105,6 +129,11 @@ type reply struct {
 		MotionPrompt       string `json:"motionPrompt"`
 		MotionPromptTh     string `json:"motionPromptTh"`
 		NarrationTh        string `json:"narrationTh"`
+		Beats              []struct {
+			MotionPrompt   string `json:"motionPrompt"`
+			MotionPromptTh string `json:"motionPromptTh"`
+			Seconds        int    `json:"seconds"`
+		} `json:"beats"`
 	} `json:"shots"`
 }
 
@@ -145,6 +174,17 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 		pic := strings.TrimSpace(r.Shots[i].PicturePrompt)
 		motion := strings.TrimSpace(r.Shots[i].MotionPrompt)
 		end := strings.TrimSpace(r.Shots[i].EndPicturePrompt)
+		// A shot told as beats (only when the model can cut inside a clip): the beats replace the
+		// single motion prompt and set the length.
+		var beats []Beat
+		if opt.MultiPrompt && !opt.Narration && len(r.Shots[i].Beats) > 0 {
+			var berr error
+			if beats, berr = readBeats(i+1, r.Shots[i].Beats); berr != nil {
+				return Draft{}, berr
+			}
+			motion = joinBeats(beats, false)
+			end = "" // a clip that cuts has no end picture
+		}
 		if pic == "" || motion == "" {
 			return Draft{}, fmt.Errorf("shot %d of the draft is missing a prompt", i+1)
 		}
@@ -161,6 +201,9 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 			return Draft{}, fmt.Errorf("shot %d of the draft is too long", i+1)
 		}
 		s := Shot{PicturePrompt: pic, EndPicturePrompt: end, MotionPrompt: motion, Seconds: seconds}
+		if len(beats) > 0 {
+			s.Beats, s.Seconds = beats, beatSeconds(beats)
+		}
 
 		// A narrated shot: the narration must be speakable Thai, and it (not the
 		// brief) sets how long the shot is.
@@ -189,6 +232,9 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 		if end == "" {
 			s.EndPicturePromptTh = ""
 		}
+		if len(s.Beats) > 0 {
+			s.MotionPromptTh = joinBeats(s.Beats, true)
+		}
 		for _, th := range []*string{&s.PicturePromptTh, &s.EndPicturePromptTh, &s.MotionPromptTh} {
 			if utf8.RuneCountInString(*th) > maxPromptRunes {
 				*th = ""
@@ -197,4 +243,64 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 		d.Shots = append(d.Shots, s)
 	}
 	return d, nil
+}
+
+// readBeats checks the beats of one shot: two to four, an English prompt each (no Thai letters), a
+// whole number of seconds each, and a total a shot can be. A Thai twin that is missing is left empty.
+func readBeats(shot int, raw []struct {
+	MotionPrompt   string `json:"motionPrompt"`
+	MotionPromptTh string `json:"motionPromptTh"`
+	Seconds        int    `json:"seconds"`
+}) ([]Beat, error) {
+	if len(raw) < 2 || len(raw) > maxDraftBeats {
+		return nil, fmt.Errorf("shot %d has %d beats; a shot with beats has two to %d (otherwise leave \"beats\" out)", shot, len(raw), maxDraftBeats)
+	}
+	out := make([]Beat, 0, len(raw))
+	total := 0
+	for j, b := range raw {
+		p := strings.TrimSpace(b.MotionPrompt)
+		switch {
+		case p == "":
+			return nil, fmt.Errorf("beat %d of shot %d has no motionPrompt", j+1, shot)
+		case hasThai(p):
+			return nil, fmt.Errorf("beat %d of shot %d has Thai letters in motionPrompt (English only; the Thai goes in motionPromptTh)", j+1, shot)
+		case b.Seconds < minDraftBeatSeconds || b.Seconds > maxDraftBeatSeconds:
+			return nil, fmt.Errorf("beat %d of shot %d is %d seconds; a beat is %d to %d", j+1, shot, b.Seconds, minDraftBeatSeconds, maxDraftBeatSeconds)
+		case utf8.RuneCountInString(p) > maxPromptRunes:
+			return nil, fmt.Errorf("beat %d of shot %d is too long", j+1, shot)
+		}
+		th := strings.TrimSpace(b.MotionPromptTh)
+		if utf8.RuneCountInString(th) > maxPromptRunes {
+			th = ""
+		}
+		out = append(out, Beat{Prompt: p, PromptTh: th, Seconds: b.Seconds})
+		total += b.Seconds
+	}
+	if total > maxDraftShotSeconds {
+		return nil, fmt.Errorf("the beats of shot %d add up to %d seconds; a shot is at most %d", shot, total, maxDraftShotSeconds)
+	}
+	return out, nil
+}
+
+func beatSeconds(bs []Beat) int {
+	n := 0
+	for _, b := range bs {
+		n += b.Seconds
+	}
+	return n
+}
+
+// joinBeats is the beats' texts in order (Thai when th), the shot's own prompt while it has beats.
+func joinBeats(bs []Beat, th bool) string {
+	parts := make([]string, 0, len(bs))
+	for _, b := range bs {
+		t := b.Prompt
+		if th {
+			t = b.PromptTh
+		}
+		if t = strings.TrimSpace(t); t != "" {
+			parts = append(parts, t)
+		}
+	}
+	return strings.Join(parts, " ")
 }

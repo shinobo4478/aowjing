@@ -92,6 +92,10 @@ type VideoModel struct {
 	// its range (for Kling 4.0 the 4K price; Seedance is billed per token), so comparing it with
 	// the table would raise a false "price changed" warning. Left out for these models.
 	NoLiveCompare bool
+	// MultiPrompt: one clip can hold several BEATS, each with its own prompt and length, and the model
+	// cuts between them (Kling 4.0 multi_prompt, tried 2026-11-29: a hard cut to a view that is not in the
+	// start picture). The others are one prompt per clip.
+	MultiPrompt bool
 }
 
 func seq(from, to int) []int {
@@ -188,6 +192,7 @@ var models = []VideoModel{
 		Resolution:    "720p",
 		SoundFixedOn:  true,
 		NoLiveCompare: true,
+		MultiPrompt:   true,
 	},
 	{
 		// Seedance 2.0 (fal: bytedance/seedance-2.0/image-to-video): 4 to 15 s, a start and an end picture,

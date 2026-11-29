@@ -368,6 +368,14 @@ func (h *Handler) updateShot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Beats left out of the request keep the shot's own: while it has beats they ARE its length and
+	// prompt, so an older screen that sends only a prompt and seconds cannot put them out of step.
+	kept := parseBeats(shot.Beats)
+	if in.Beats == nil && len(kept) > 0 {
+		in.Seconds = beatsTotal(kept)
+		in.Prompt = beatsText(kept, false)
+		in.PromptTh = beatsText(kept, true)
+	}
 
 	updated, err := h.q.UpdateShot(r.Context(), sqlc.UpdateShotParams{
 		ID: shot.ID, Prompt: in.Prompt, Seconds: int16(in.Seconds),
@@ -379,6 +387,12 @@ func (h *Handler) updateShot(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to update the shot.")
 		return
+	}
+	if in.Beats != nil {
+		if updated, err = h.q.SetShotBeats(r.Context(), sqlc.SetShotBeatsParams{ID: shot.ID, Beats: encodeBeats(*in.Beats)}); err != nil {
+			writeError(w, http.StatusInternalServerError, "The shot was saved but its beats were not.")
+			return
+		}
 	}
 	// If the shot swapped to another picture (start or end), drop the old one
 	// when nothing else uses it.
@@ -561,6 +575,13 @@ func (h *Handler) queueShot(ctx context.Context, v sqlc.Video, profile sqlc.Prof
 	})
 	if err != nil {
 		return attemptDTO{}, &queueError{code: http.StatusInternalServerError, msg: "Failed to save the attempt."}
+	}
+	if len(clip.beats) > 0 {
+		// The worker reads them from the row; a row without them would be made as one prompt.
+		if err := h.q.SetGenerationBeats(ctx, sqlc.SetGenerationBeatsParams{ID: row.ID, Beats: clip.beats}); err != nil {
+			_ = h.q.FinishGeneration(ctx, sqlc.FinishGenerationParams{ID: row.ID, Status: "failed", Error: "could not save the beats", Provider: row.Provider})
+			return attemptDTO{}, &queueError{code: http.StatusInternalServerError, msg: "Failed to save the attempt's beats."}
+		}
 	}
 	if err := h.enq.EnqueueGenerationRun(ctx, pgconv.UUIDString(row.ID)); err != nil {
 		// Nothing will process the row: mark it failed so the screen says why.
@@ -1036,6 +1057,8 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		ProfileName: profile.Name, Niche: profile.Niche, Description: profile.Description,
 		Mode: scriptwriter.Mode(body.Mode), VideoStyle: profile.VideoStyle,
 		SecondsOptions: model.Seconds,
+		// Kling 4.0 can cut between beats inside one clip: the writer may then tell a shot as beats.
+		MultiPrompt: model.MultiPrompt,
 	}
 	chosen, msg, err := h.libraryMembers(r.Context(), profileID, body.CastIDs)
 	if err != nil {
@@ -1101,11 +1124,20 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, s := range d.Shots {
-		if _, err := h.q.CreateShotWithPlan(r.Context(), sqlc.CreateShotWithPlanParams{
+		created, err := h.q.CreateShotWithPlan(r.Context(), sqlc.CreateShotWithPlanParams{
 			VideoID: v.ID, Prompt: s.MotionPrompt, Seconds: int16(s.Seconds), PicturePrompt: s.PicturePrompt, EndPicturePrompt: s.EndPicturePrompt,
 			PromptTh: s.MotionPromptTh, PicturePromptTh: s.PicturePromptTh, EndPicturePromptTh: s.EndPicturePromptTh,
 			NarrationTh: s.NarrationTh,
-		}); err != nil {
+		})
+		if err == nil && len(s.Beats) > 0 {
+			// A shot told as beats: the clip cuts between them (its prompt and seconds above are their sum).
+			bs := make([]beat, len(s.Beats))
+			for i, b := range s.Beats {
+				bs[i] = beat{Prompt: b.Prompt, PromptTh: b.PromptTh, Seconds: b.Seconds}
+			}
+			_, err = h.q.SetShotBeats(r.Context(), sqlc.SetShotBeatsParams{ID: created.ID, Beats: encodeBeats(bs)})
+		}
+		if err != nil {
 			_, _ = h.q.DeleteVideo(r.Context(), v.ID) // no half-filled video left behind
 			writeError(w, http.StatusInternalServerError, "The draft was written but its shots were not saved.")
 			return

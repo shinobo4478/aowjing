@@ -43,3 +43,7 @@ UPDATE generations SET cost_usd = $2 WHERE id = $1;
 -- name: DeleteGeneration :execrows
 DELETE FROM generations
 WHERE id = $1;
+
+-- The beats a shot attempt was asked for (see generations.beats).
+-- name: SetGenerationBeats :exec
+UPDATE generations SET beats = sqlc.arg('beats')::jsonb WHERE id = $1;
