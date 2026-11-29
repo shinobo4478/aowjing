@@ -45,8 +45,8 @@ func TestClipUSDFor(t *testing.T) {
 	if got := ClipUSDFor("omnihuman-1.5", 10, false); got != 1.6 {
 		t.Errorf("omnihuman 10 s = %v, want 1.6", got)
 	}
-	if got := ClipUSDFor("fabric-1.0", 8, true); got != 1.2 { // sound is ignored for lip-sync
-		t.Errorf("fabric 8 s = %v, want 1.2", got)
+	if got := ClipUSDFor("fabric-1.0", 8, true); got != 1.28 { // sound is ignored for lip-sync
+		t.Errorf("fabric 8 s = %v, want 1.28", got)
 	}
 	if got := ClipUSDFor("kling-v3", 5, false); got != 0.42 {
 		t.Errorf("kling 5 s = %v, want 0.42", got)

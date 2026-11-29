@@ -726,7 +726,7 @@ ADD COLUMN video_audio boolean NOT NULL DEFAULT false;`.
 - Sound is a per-VIDEO setting (`videos.video_audio`); a talking shot ignores it (its audio is the voice-over). Mixed Kling (silent) + Fabric works
   today. Fabric has no room tone, Kling with sound makes its own ambience (Chinese/English only): keep Kling silent and lay one music/ambience bed in the editor.
 
-**PoC video → video lip-sync (owner asked, 2026-11-29; ran a script, not the app; about $0.1; the daily limit does not cover scripts).** Base: the owner's
+**PoC video → video lip-sync (owner asked, 2026-11-29; ran a script, not the app; the cost I wrote here, "about $0.1", was WRONG: see the real bills below; the daily limit does not cover scripts).** Base: the owner's
 Kling take of shot 1 (724×1268, 4.04 s, a person walking and turning to the camera with a closed smile: a poor base for speech) + the Thai voice-over of
 shot 2 (5.7 s, uploaded to fal's CDN). Results: **`veed/lipsync`** answered in 49 s, output **724×1268 = exactly the base clip's size**, 5.71 s = the
 AUDIO's length (the 4.04 s clip was stretched to it; how, loop or hold, is not known), has the voice. **`fal-ai/kling-video/lipsync/audio-to-video`**
@@ -736,7 +736,7 @@ links; stills are too small to judge, and the base had a closed smile). Next, if
 7 s, about $0.6) + VEED (about $0.05). Not built into the app.
 
 **Owner's verdict on the video → video PoCs (2026-11-29): the mouth does not match; Fabric from the start is still better.** Not building the 2-step kind; the paragraphsbelow stay as the record of what was measured.
-**PoC 2, a proper base (owner said go, 2026-11-29; script, about $0.63):** the start picture of shot 2 → Kling v3, 7 s, silent, prompt "speaks directly to the camera,
+**PoC 2, a proper base (owner said go, 2026-11-29; script; real cost $0.99, I had said $0.63):** the start picture of shot 2 → Kling v3, 7 s, silent, prompt "speaks directly to the camera,
 talking continuously, lips moving naturally" (66 s to render, 724×1268, $0.59) → `veed/lipsync` with the Thai voice-over (24 s). Output **724×1268 = the base's size
 exactly**, **5.71 s = the audio's length (the 7.04 s base was trimmed to it)**, has the voice. Compared frame by frame with the base (mouth zoomed): face, eyes, head, hair
 and the bottle are the base's own; only the mouth region is redone, with natural teeth and no visible seam or colour change in the stills; mouth shapes differ from the
@@ -746,8 +746,26 @@ as heard (stills cannot show it; the owner has the links, kept ≥ 7 days: base 
 Kling's size and look. If the owner judges it good, the integration is a second kind of talking shot ("2 steps": the video model makes a base clip at least as long as
 the voice-over, then VEED redoes the mouth); the base must show the face clearly; the lead-in idea applies to the audio here too.
 
+**REAL BILLS of today's runs (fal billing events, looked up 2026-11-29) and a CORRECTION of my cost estimates above:**
+- **`veed/lipsync` costs $0.40 PER REQUEST** (quantity 1 at $0.40: fal's "$0.4 per minute" is rounded up to a whole minute), NOT pro rata by second as I assumed ($0.04). So
+  each V2V PoC call cost $0.40: PoC 1 = $0.40 (VEED) + $0.07 (Kling LipSync, 5 billed seconds) = $0.47, PoC 2 = $0.588 (Kling v3 base) + $0.40 = $0.99, not the $0.10 and $0.63 I
+  told the owner; with the Kling 4.0 / Seedance PoC below, the scripts spent about $3.46 (I had said about $2.73). V2V is therefore not cheaper than Fabric ($0.88–0.96 per clip).
+- **Kling v3 7 s silent: $0.588 = 7 × $0.084**: the per-second price scales linearly, now confirmed at 7 s (before: 5 s). **OmniHuman 1.5: $0.9153 for a 5.72 s voice = 5.7208 × $0.16**:
+  billed by the audio's REAL length, rate confirmed. **Fabric 720p: 11 units × $0.08 = $0.88 for 5.72 s and 12 × $0.08 = $0.96 for 6.12 s** (half-second units): about $0.154–0.157/s, so
+  `LipsyncFabric` is now priced at $0.16 (an estimate that is never low; fal's page said $0.15). **Kling 4.0 5 s 720p: $0.785 = 5 × $0.157** as listed. **Seedance 2.0 Fast 5 s 720p
+  silent: $1.2197** (token-billed: 108.9 k tokens × $0.0112), about $0.244/s against the $0.2419 listed.
+
+**PoC Kling 4.0 vs Seedance 2.0 Fast (owner said go; script; same start picture, same prompt "lifts the bottle a little toward the camera and smiles", 5 s, 720p; one sample each):**
+- **Kling 4.0** (`kling/v4/image-to-video`, `duration: 5` as an integer): the API IS live (fal's guide said "coming soon"); 199 s; output **720×1260 = the picture's 0.5714**; 24 fps; **it has an audio
+  track although there is no audio field and no way to turn it off** (stereo, added by the model; the app would have to mute it); motion: subtle (the smile broadens, the bottle barely
+  moves: the prompt was only weakly followed); identity and framing kept.
+- **Seedance 2.0 Fast** (`bytedance/seedance-2.0/fast/image-to-video`, `duration: "5"`, `aspect_ratio: "9:16"`, `generate_audio: false`, `resolution: "720p"`): 161 s; output **720×1280 = exactly 9:16**;
+  24 fps; **silent as asked (no audio track)**; the arm extends and holds the bottle out to the camera as prompted (strong, natural motion); identity and framing kept; no `last_frame` is
+  returned unless `return_last_frame` is sent. $1.22 against Kling 4.0's $0.79 (and Kling v3's $0.42, not run on this picture: no baseline).
+- Not judged: Thai speech (not used), the quality over many shots, Seedance standard (not Fast). One sample each is an impression, not a result.
+
 **Plan: Kling 4.0, Seedance 2.0 and Seedance 2.0 Fast as model options (not built; nothing is decided; Phase 0 gates the rest).**
-- *Phase 0, a PoC script before any code (about $2):* one 5 s clip each on `kling/v4/image-to-video` (720p ≈ $0.79) and
+- *Phase 0, a PoC script before any code (about $2): DONE 2026-11-29, results above; Kling 4.0 is live, has an unmutable audio track, Seedance Fast gives exact 9:16 and is silent):* one 5 s clip each on `kling/v4/image-to-video` (720p ≈ $0.79) and
   `bytedance/seedance-2.0/fast/image-to-video` (≈ $1.21) from one start picture and prompt: is the API really live (fal's Kling 4.0 guide says "coming soon"),
   the real field names, output size (Seedance with `aspect_ratio: "9:16"`), render time (a 30 s Kling clip may exceed `falVideoMaxWait` = 12 min), what
   `generate_audio: false` does, the bill.
