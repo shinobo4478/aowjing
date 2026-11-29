@@ -13,14 +13,17 @@ import (
 // inputs are shaped. It is plain data so this package does not depend on the
 // studio package that owns the model registry; the worker fills it from there.
 type FalVideoSpec struct {
-	// Wire is "kling" or "veo" (video models), or "omnihuman" or "fabric" (lip-sync
-	// models, which make a person talk from a picture and an audio file): the family
-	// whose input shape to use.
+	// Wire is "kling", "veo", "kling4" or "seedance" (video models), or "omnihuman" or
+	// "fabric" (lip-sync models, which make a person talk from a picture and an audio file):
+	// the family whose input shape to use.
 	Wire string
-	// Endpoint and Resolution are for the lip-sync wires: the one fal model id to call,
-	// and the resolution to ask for.
+	// Endpoint is for the lip-sync wires: the one fal model id to call. Resolution is the one
+	// to ask for on the wires that have the field (the lip-sync ones, kling4, seedance).
 	Endpoint   string
 	Resolution string
+	// AspectRatio is the frame shape to ask for ("9:16") on the wires that take one
+	// (seedance); "" leaves it to the model (it follows the picture).
+	AspectRatio string
 	// TextModel makes a clip from a prompt alone ("" = a picture is required);
 	// ImageModel starts from a picture; FirstLastModel is a separate endpoint for
 	// a clip that also has an end picture ("" = the model takes it as a field on
@@ -56,7 +59,8 @@ func (g *FalVideoGenerator) Name() string { return "fal" }
 const (
 	// falVideoMaxWait is how long to wait for a clip. The first real Kling clip
 	// took about 8 minutes.
-	falVideoMaxWait = 12 * time.Minute
+	// (Kling 4.0 clips run up to 30 s and Seedance took 161 s for 5 s, so the wait is long.)
+	falVideoMaxWait = 25 * time.Minute
 
 	// defaultClipSeconds is the length of an image-to-video clip when the
 	// request does not say. fal takes 3 to 15, as a string.
@@ -82,19 +86,18 @@ func (g *FalVideoGenerator) Generate(ctx context.Context, req Request) (Result, 
 		}
 		req.AudioURL = url
 	}
-	// ...and so does the picture when it came as a data URI: OmniHuman took one, but Fabric
-	// refuses an image_url longer than 2083 characters (422 url_too_long), and a picture as a
-	// data URI is far longer. Uploading it for both keeps the two models on the same footing.
-	if g.isLipsync() && strings.HasPrefix(req.ImageURL, "data:") {
-		contentType, data, ok := decodeDataURI(req.ImageURL)
-		if !ok {
-			return Result{}, errors.New("the starting picture could not be read; choose it again")
-		}
-		url, err := g.fal.upload(ctx, "start"+imageExt(contentType), contentType, data)
-		if err != nil {
+	// ...and so do the pictures when they came as data URIs, on the models whose input is checked as
+	// a link: Fabric refuses an image_url longer than 2083 characters (422 url_too_long) and a picture
+	// as a data URI is far longer; Kling 4.0 and Seedance were tried (2026-11-29) only with links, so
+	// they get links too. OmniHuman took a data URI, but gets a link for the same footing.
+	if g.wantsLinks() {
+		var err error
+		if req.ImageURL, err = g.linkFor(ctx, req.ImageURL, "start"); err != nil {
 			return Result{}, fmt.Errorf("could not upload the starting picture to fal: %w", err)
 		}
-		req.ImageURL = url
+		if req.EndImageURL, err = g.linkFor(ctx, req.EndImageURL, "end"); err != nil {
+			return Result{}, fmt.Errorf("could not upload the end picture to fal: %w", err)
+		}
 	}
 
 	model, input, err := g.plan(req)
@@ -120,6 +123,24 @@ func (g *FalVideoGenerator) Generate(ctx context.Context, req Request) (Result, 
 	return Result{Output: res.Video.URL, Kind: "video", Provider: "fal", Model: model, RequestID: sub.RequestID}, nil
 }
 
+// wantsLinks: the model's picture inputs must be links, not data URIs (see Generate).
+func (g *FalVideoGenerator) wantsLinks() bool {
+	return g.isLipsync() || g.spec.Wire == "kling4" || g.spec.Wire == "seedance"
+}
+
+// linkFor returns raw as it is when it is empty or already a link, and uploads it to fal's CDN
+// when it is a data URI (a stored picture), returning the public link.
+func (g *FalVideoGenerator) linkFor(ctx context.Context, raw, name string) (string, error) {
+	if !strings.HasPrefix(raw, "data:") {
+		return raw, nil
+	}
+	contentType, data, ok := decodeDataURI(raw)
+	if !ok {
+		return "", errors.New("the picture could not be read; choose it again")
+	}
+	return g.fal.upload(ctx, name+imageExt(contentType), contentType, data)
+}
+
 func (g *FalVideoGenerator) isLipsync() bool {
 	return g.spec.Wire == "omnihuman" || g.spec.Wire == "fabric"
 }
@@ -142,6 +163,10 @@ func (g *FalVideoGenerator) plan(req Request) (model string, input map[string]an
 	switch g.spec.Wire {
 	case "veo":
 		return g.planVeo(req)
+	case "kling4":
+		return g.planKling4(req)
+	case "seedance":
+		return g.planSeedance(req)
 	case "omnihuman", "fabric":
 		return g.planLipsync(req)
 	}
@@ -189,6 +214,63 @@ func (g *FalVideoGenerator) planKling(req Request) (string, map[string]any, erro
 		"start_image_url": req.ImageURL,
 		"duration":        strconv.Itoa(seconds), // a string on fal, not a number
 		"generate_audio":  g.spec.Audio,
+	}
+	if req.EndImageURL != "" {
+		input["end_image_url"] = req.EndImageURL
+	}
+	return g.spec.ImageModel, input, nil
+}
+
+// planKling4: Kling 4.0 (kling/v4/image-to-video), read from fal's page and tried 2026-11-29. The
+// picture is start_image_url as for v3, but the length is an INTEGER, there is a resolution, and there
+// is NO audio field (the clip comes with a track that cannot be switched off). It is image-to-video
+// only here. The end picture is end_image_url.
+func (g *FalVideoGenerator) planKling4(req Request) (string, map[string]any, error) {
+	if req.ImageURL == "" {
+		return "", nil, errors.New("this video model needs a starting picture; give the clip one")
+	}
+	seconds := req.Seconds
+	if seconds == 0 {
+		seconds = g.spec.DefaultSeconds
+	}
+	input := map[string]any{
+		"prompt":          req.Prompt,
+		"start_image_url": req.ImageURL,
+		"duration":        seconds, // an integer on this endpoint, not the string v3 takes
+	}
+	if g.spec.Resolution != "" {
+		input["resolution"] = g.spec.Resolution
+	}
+	if req.EndImageURL != "" {
+		input["end_image_url"] = req.EndImageURL
+	}
+	return g.spec.ImageModel, input, nil
+}
+
+// planSeedance: Seedance 2.0 and Fast (same schema), read from fal's page and tried 2026-11-29. The
+// picture is image_url; the length is a string "4".."15" (never "auto": the price needs a known
+// length); generate_audio defaults to ON on fal, so it is always sent, false unless sound was asked
+// for (the price is the same either way); aspect_ratio is sent when the recipe has one, which makes
+// the frame exactly that shape; the end picture is end_image_url.
+func (g *FalVideoGenerator) planSeedance(req Request) (string, map[string]any, error) {
+	if req.ImageURL == "" {
+		return "", nil, errors.New("this video model needs a starting picture; give the clip one")
+	}
+	seconds := req.Seconds
+	if seconds == 0 {
+		seconds = g.spec.DefaultSeconds
+	}
+	input := map[string]any{
+		"prompt":         req.Prompt,
+		"image_url":      req.ImageURL,
+		"duration":       strconv.Itoa(seconds),
+		"generate_audio": g.spec.Audio,
+	}
+	if g.spec.Resolution != "" {
+		input["resolution"] = g.spec.Resolution
+	}
+	if g.spec.AspectRatio != "" {
+		input["aspect_ratio"] = g.spec.AspectRatio
 	}
 	if req.EndImageURL != "" {
 		input["end_image_url"] = req.EndImageURL

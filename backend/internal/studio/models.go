@@ -17,6 +17,12 @@ const (
 	ModelVeo31 ModelKey = "veo-3.1"
 	// ModelVeo31Fast is the cheaper, faster Veo 3.1.
 	ModelVeo31Fast ModelKey = "veo-3.1-fast"
+	// ModelKling4 is Kling 4.0 at 720p (fal: kling/v4/image-to-video).
+	ModelKling4 ModelKey = "kling-4"
+	// ModelSeedance2 is ByteDance's Seedance 2.0 at 720p.
+	ModelSeedance2 ModelKey = "seedance-2"
+	// ModelSeedance2Fast is the cheaper, faster Seedance 2.0 at 720p.
+	ModelSeedance2Fast ModelKey = "seedance-2-fast"
 
 	// DefaultModel is what a profile gets when none is given.
 	DefaultModel = ModelKlingV3
@@ -30,6 +36,12 @@ type Wire string
 const (
 	WireKling Wire = "kling"
 	WireVeo   Wire = "veo"
+	// WireKling4 is Kling 4.0: the length is an INTEGER (Kling v3 takes a string), there is a
+	// resolution, and there is no audio field at all.
+	WireKling4 Wire = "kling4"
+	// WireSeedance is Seedance 2.0 (and Fast): image_url, the length as a string "4".."15", a
+	// resolution, an aspect_ratio and generate_audio (default ON on fal).
+	WireSeedance Wire = "seedance"
 )
 
 // VideoModel is everything the app needs to know about one video model.
@@ -66,6 +78,20 @@ type VideoModel struct {
 	// ConfirmedAudio: the same for the price with sound. Veo 3.1's was: a 6 s clip
 	// with sound was billed $2.40 (2026-11-27).
 	ConfirmedAudio bool
+
+	// Resolution is the one this app asks for ("" = the model has no such field). Fixed per model
+	// entry: the price depends on it, so another resolution would be another entry.
+	Resolution string
+	// SoundFixedOn: the model always makes sound and cannot be told not to (Kling 4.0 has no audio
+	// field). The price is the same either way; the screen says so and the owner mutes it later.
+	SoundFixedOn bool
+	// AspectRatios lists the frame shapes the model can be TOLD to make (an aspect_ratio field),
+	// best first. nil: it follows the starting picture's shape (Kling, Fabric, OmniHuman).
+	AspectRatios []string
+	// NoLiveCompare: fal's live price (GET /models/pricing) is one number per endpoint, the top of
+	// its range (for Kling 4.0 the 4K price; Seedance is billed per token), so comparing it with
+	// the table would raise a false "price changed" warning. Left out for these models.
+	NoLiveCompare bool
 }
 
 func seq(from, to int) []int {
@@ -91,10 +117,10 @@ var models = []VideoModel{
 		ImageModel: "fal-ai/kling-video/v3/standard/image-to-video",
 		EndPicture: true,
 
-		Seconds:        seq(MinClipSeconds, MaxClipSeconds),
+		Seconds:        seq(MinClipSeconds, KlingV3MaxSeconds),
 		DefaultSeconds: DefaultClipSeconds,
 
-		USDPerSecond:      0.084,
+		USDPerSecond: 0.084,
 		// fal's pricing API (GET /v1/models/pricing) answered 0.14 on 2026-11-27,
 		// the top price of the endpoint; an earlier read of the model page said
 		// 0.126. The higher one is kept so an estimate is never low.
@@ -105,6 +131,8 @@ var models = []VideoModel{
 		Key:   ModelVeo31,
 		Label: "Veo 3.1",
 		Wire:  WireVeo,
+
+		AspectRatios: []string{"9:16", "16:9"},
 
 		TextModel:      "fal-ai/veo3.1",
 		ImageModel:     "fal-ai/veo3.1/image-to-video",
@@ -125,6 +153,8 @@ var models = []VideoModel{
 		Label: "Veo 3.1 Fast",
 		Wire:  WireVeo,
 
+		AspectRatios: []string{"9:16", "16:9"},
+
 		// Only the image-to-video endpoint of Fast has been read. Its text and
 		// first-last-frame endpoints have not, so they are not offered: a clip
 		// must start from a picture, and there is no end picture.
@@ -136,6 +166,71 @@ var models = []VideoModel{
 		USDPerSecond: 0.10,
 		// From fal's pricing API (2026-11-27); not yet seen on a bill.
 		USDPerSecondAudio: 0.15,
+	},
+	{
+		// Kling 4.0 (fal: kling/v4/image-to-video), read from fal's page and tried 2026-11-29: 3 to 30 s,
+		// a start picture, an end picture (and up to 8 middle pictures, not used), no aspect field (the
+		// output follows the picture: 720x1260 from a 768x1344 one), no audio field: the clip comes WITH a
+		// stereo track that cannot be switched off. Billed 5 s at 720p: $0.785 = 5 x $0.157.
+		Key:   ModelKling4,
+		Label: "Kling 4.0 (720p)",
+		Wire:  WireKling4,
+
+		ImageModel: "kling/v4/image-to-video",
+		EndPicture: true,
+
+		Seconds:        seq(MinClipSeconds, MaxClipSeconds),
+		DefaultSeconds: DefaultClipSeconds,
+
+		USDPerSecond: 0.157, USDPerSecondAudio: 0.157,
+		ConfirmedSilent: true, ConfirmedAudio: true,
+
+		Resolution:    "720p",
+		SoundFixedOn:  true,
+		NoLiveCompare: true,
+	},
+	{
+		// Seedance 2.0 (fal: bytedance/seedance-2.0/image-to-video): 4 to 15 s, a start and an end picture,
+		// aspect_ratio (auto, 21:9, 16:9, 4:3, 1:1, 3:4, 9:16), generate_audio (default ON; the price is the
+		// same on or off). fal lists $0.3034/s at 720p; the standard tier has not been run, so it is not
+		// confirmed (the Fast tier was: see below).
+		Key:   ModelSeedance2,
+		Label: "Seedance 2.0 (720p)",
+		Wire:  WireSeedance,
+
+		ImageModel: "bytedance/seedance-2.0/image-to-video",
+		EndPicture: true,
+
+		Seconds:        seq(4, 15),
+		DefaultSeconds: DefaultClipSeconds,
+
+		USDPerSecond: 0.3034, USDPerSecondAudio: 0.3034,
+
+		Resolution:    "720p",
+		AspectRatios:  []string{"9:16", "16:9", "1:1", "3:4", "4:3", "21:9"},
+		NoLiveCompare: true,
+	},
+	{
+		// Seedance 2.0 Fast: the same schema on bytedance/seedance-2.0/fast/image-to-video. A 5 s silent 720p
+		// clip was billed $1.2197 (token-billed), about $0.244/s; fal lists $0.2419/s, so the higher one is
+		// kept (an estimate is never low). Output was exactly 720x1280 with aspect_ratio 9:16, silent with
+		// generate_audio false.
+		Key:   ModelSeedance2Fast,
+		Label: "Seedance 2.0 Fast (720p)",
+		Wire:  WireSeedance,
+
+		ImageModel: "bytedance/seedance-2.0/fast/image-to-video",
+		EndPicture: true,
+
+		Seconds:        seq(4, 15),
+		DefaultSeconds: DefaultClipSeconds,
+
+		USDPerSecond: 0.244, USDPerSecondAudio: 0.244,
+		ConfirmedSilent: true, ConfirmedAudio: true,
+
+		Resolution:    "720p",
+		AspectRatios:  []string{"9:16", "16:9", "1:1", "3:4", "4:3", "21:9"},
+		NoLiveCompare: true,
 	},
 }
 

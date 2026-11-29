@@ -42,6 +42,14 @@ type pricingModel struct {
 	// can be given an end picture.
 	SupportsText bool `json:"supportsText"`
 	EndPicture   bool `json:"endPicture"`
+	// Resolution is the one the app asks for ("" = the model has no such field).
+	Resolution string `json:"resolution"`
+	// SoundFixedOn: the model always makes sound and cannot be told not to (Kling 4.0); the screen
+	// shows the sound as on and says it cannot be switched off.
+	SoundFixedOn bool `json:"soundFixedOn"`
+	// AspectRatios: the frame shapes the model can be told to make (best first); empty: it follows the
+	// starting picture's shape.
+	AspectRatios []string `json:"aspectRatios"`
 }
 
 func known(v float64) *float64 {
@@ -132,6 +140,9 @@ func (s *Server) handleStudioPricing(w http.ResponseWriter, r *http.Request) {
 	out := []pricingModel{}
 	for _, m := range studio.Models() {
 		lv := liveFor(m, live)
+		if m.NoLiveCompare {
+			lv = 0 // fal's one live number is not comparable for this model (see VideoModel.NoLiveCompare)
+		}
 		out = append(out, pricingModel{
 			Key: string(m.Key), Label: m.Label,
 			Seconds: m.Seconds, DefaultSeconds: m.DefaultSeconds,
@@ -139,6 +150,7 @@ func (s *Server) handleStudioPricing(w http.ResponseWriter, r *http.Request) {
 			ConfirmedSilent: m.ConfirmedSilent, ConfirmedAudio: m.ConfirmedAudio,
 			LiveUSDPerSecond: known(lv), PriceChanged: changed(m, lv),
 			SupportsText: m.SupportsText(), EndPicture: m.EndPicture,
+			Resolution: m.Resolution, SoundFixedOn: m.SoundFixedOn, AspectRatios: nonNil(m.AspectRatios),
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -171,4 +183,12 @@ func lipsyncPricing() []pricingLipsync {
 		})
 	}
 	return out
+}
+
+// nonNil makes a nil list an empty JSON array ([]), not null, for the screen.
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

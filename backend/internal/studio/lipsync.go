@@ -24,8 +24,8 @@ const (
 )
 
 // LipsyncMaxSeconds is the longest voice-over a talking shot takes: a generation row holds
-// 3 to 15 seconds (as every clip does), and a shot's narration budget never goes above it.
-const LipsyncMaxSeconds = MaxClipSeconds
+// 3 to 30 seconds now, but the lip-sync models and a talking shot's narration budget stay at 15 (the voice-over plus its lead-in).
+const LipsyncMaxSeconds = 15
 
 // LipsyncModel is everything the app needs to know about one lip-sync model.
 type LipsyncModel struct {

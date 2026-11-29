@@ -35,12 +35,15 @@ const (
 	DefaultStyle = Style3D
 )
 
-// Clip lengths in seconds: the widest range any model takes (Kling v3: 3 to 15).
+// Clip lengths in seconds: the widest range any model takes (Kling 4.0: 3 to 30; Kling v3 only 3 to 15).
 // Each model narrows it (see VideoModel.Seconds: Veo takes 4, 6 or 8), so the
 // per-model check is VideoModel.ValidSeconds; this is the outer bound.
 const (
 	MinClipSeconds     = 3
-	MaxClipSeconds     = 15
+	MaxClipSeconds     = 30
+	// KlingV3MaxSeconds is the longest Kling v3 clip. Its list is built from this, NOT from
+	// MaxClipSeconds: raising the outer bound must not stretch an older model.
+	KlingV3MaxSeconds = 15
 	DefaultClipSeconds = 5
 )
 

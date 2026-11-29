@@ -23,7 +23,11 @@ export default function VideoModelField({
   pricing?: StudioPricing | null;
   disabled?: boolean;
 }) {
-  const per = perSecondUsd(pricingFor(pricing ?? null, model), audio);
+  const info = pricingFor(pricing ?? null, model);
+  // A model that always makes sound (Kling 4.0): the switch is on and locked, the price is the same.
+  const soundFixed = info?.soundFixedOn === true;
+  const soundOn = soundFixed ? true : audio;
+  const per = perSecondUsd(info, soundOn);
   return (
     <div>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
@@ -33,20 +37,27 @@ export default function VideoModelField({
           value={model}
           options={VIDEO_MODEL_OPTIONS}
           disabled={disabled}
-          onChange={(m) => onChange(m, audio)}
+          onChange={(m) => {
+            // Moving to a model whose sound cannot be switched off sets it on (that is the truth and the
+            // price), moving away from one sets it back off (the default).
+            const to = pricingFor(pricing ?? null, m);
+            const from = pricingFor(pricing ?? null, model);
+            onChange(m, to?.soundFixedOn ? true : from?.soundFixedOn ? false : audio);
+          }}
         />
         <label style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
           <Switch
             size="small"
-            checked={audio}
-            disabled={disabled}
+            checked={soundOn}
+            disabled={disabled || soundFixed}
             onChange={(a) => onChange(model, a)}
           />
           <span>เสียงในคลิป · Sound</span>
         </label>
       </div>
       <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
-        {per !== undefined ? `≈ ${formatUsd(per)} ต่อวินาที${audio ? " (มีเสียง)" : " (เงียบ)"} · ` : ""}
+        {per !== undefined ? `≈ ${formatUsd(per)} ต่อวินาที${soundFixed ? "" : soundOn ? " (มีเสียง)" : " (เงียบ)"}${info?.resolution ? ` · ${info.resolution}` : ""} · ` : ""}
+        {soundFixed ? "โมเดลนี้มีเสียงติดมาเสมอ ปิดไม่ได้ (ปิดเสียงเองตอนตัดต่อ) · " : ""}
         คลิปที่เคยสร้างแล้วไม่เปลี่ยน ช็อตที่สร้างหลังจากนี้ใช้ค่านี้ Veo รับความยาว 4, 6 หรือ 8 วินาทีเท่านั้น
       </Typography.Text>
     </div>

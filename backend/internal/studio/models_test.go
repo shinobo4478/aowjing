@@ -112,3 +112,38 @@ func TestResolveModel(t *testing.T) {
 		})
 	}
 }
+
+// Rules the new models rely on: a model that always makes sound costs the same with or without it
+// (the screen cannot offer a cheaper silent option), a model told the frame shape lists 9:16 first (the
+// default), and each family's lengths are what fal documents.
+func TestNewVideoModels(t *testing.T) {
+	for _, m := range Models() {
+		if m.SoundFixedOn && m.USDPerSecond != m.USDPerSecondAudio {
+			t.Errorf("%s always makes sound: its price must be the same with and without (%v vs %v)", m.Key, m.USDPerSecond, m.USDPerSecondAudio)
+		}
+		if m.Wire == WireSeedance && (len(m.AspectRatios) == 0 || m.AspectRatios[0] != "9:16") {
+			t.Errorf("%s must list 9:16 first, got %v", m.Key, m.AspectRatios)
+		}
+		if m.Resolution == "" && (m.Wire == WireKling4 || m.Wire == WireSeedance) {
+			t.Errorf("%s needs a resolution", m.Key)
+		}
+	}
+	k4 := ModelFor("kling-4")
+	if !k4.ValidSeconds(30) || !k4.ValidSeconds(3) || k4.ValidSeconds(31) || !k4.SoundFixedOn || k4.Wire != WireKling4 {
+		t.Errorf("kling-4 wrong: %+v", k4)
+	}
+	for _, key := range []string{"seedance-2", "seedance-2-fast"} {
+		m := ModelFor(key)
+		if m.Key != ModelKey(key) || m.ValidSeconds(3) || !m.ValidSeconds(4) || !m.ValidSeconds(15) || m.ValidSeconds(16) {
+			t.Errorf("%s lengths must be 4 to 15: %v", key, m.Seconds)
+		}
+	}
+	// Kling v3 must stay at 3 to 15 although the outer bound is 30.
+	if kv3 := ModelFor("kling-v3"); kv3.ValidSeconds(16) || !kv3.ValidSeconds(15) {
+		t.Errorf("kling-v3 must stay 3 to 15, got %v", kv3.Seconds)
+	}
+	// An unknown key is still the default, never one of the new models.
+	if ModelFor("seedance-9").Key != DefaultModel {
+		t.Error("an unknown key must fall back to the default")
+	}
+}

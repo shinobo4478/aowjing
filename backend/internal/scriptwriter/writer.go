@@ -60,7 +60,7 @@ func (b *Brief) Validate() map[string]string {
 		errs["shots"] = "Choose 1 to 12 shots."
 	}
 	if !studio.ValidClipSeconds(b.Seconds) {
-		errs["seconds"] = "A shot is 3 to 15 seconds long."
+		errs["seconds"] = "A shot is 3 to 30 seconds long (each model takes its own lengths)."
 	}
 	if !ValidMode(string(b.Mode)) {
 		errs["mode"] = "Choose general, product, film or explainer."

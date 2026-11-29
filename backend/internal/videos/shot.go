@@ -90,7 +90,7 @@ func (in *shotInput) normalizeAndValidate() map[string]string {
 		in.Seconds = studio.DefaultClipSeconds
 	}
 	if !studio.ValidClipSeconds(in.Seconds) {
-		errs["seconds"] = "A shot is 3 to 15 seconds long."
+		errs["seconds"] = "A shot is 3 to 30 seconds long (each model takes its own lengths)."
 	}
 
 	url, err := generations.ValidateImageURL(in.ImageURL)
