@@ -53,9 +53,9 @@ func (h *Handler) planClip(ctx context.Context, v sqlc.Video, profile sqlc.Profi
 		if err != nil {
 			return clipPlan{}, &queueError{code: http.StatusInternalServerError, msg: "Failed to read the shot's voice-over."}
 		}
-		seconds, ok := studio.LipsyncSeconds(int(audio.DurationMs))
+		seconds, ok := studio.LipsyncSeconds(studio.LipsyncClipMs(int(audio.DurationMs)))
 		if !ok {
-			return clipPlan{}, &queueError{field: "voice", msg: "The voice-over is " + strconv.Itoa(seconds) + " s; a talking shot takes up to " + strconv.Itoa(studio.LipsyncMaxSeconds) + " s. Shorten the narration and make the voice again."}
+			return clipPlan{}, &queueError{field: "voice", msg: "The voice-over with its short lead-in is " + strconv.Itoa(seconds) + " s; a talking shot takes up to " + strconv.Itoa(studio.LipsyncMaxSeconds) + " s. Shorten the narration and make the voice again."}
 		}
 		return clipPlan{
 			// The motion prompt goes as written, with no style wording: that wording is for

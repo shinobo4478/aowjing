@@ -890,9 +890,15 @@ model, instead of by the video's model. Thai lip-sync is NOT confirmed by any ve
   made by a lip-sync model (`attempt.talking`, from `generations.video_model`) plays with its own sound and no separate audio is laid over
   it; `plan.txt` and the clip list say "use the clip's audio, do not lay the mp3 over it" (in the editor too: the zip's `audio/shot-NN.mp3`
   of a talking shot is only a copy). Also seen: frame 0 of the Fabric clip is not the start picture (a soft smile, mouth closed) but a
-  pursed mouth, i.e. the model starts articulating at once, with no lead-in. **Candidate fix, not built (ask the owner):** put about 0.3–0.5 s
-  of silence in front of the voice-over before it goes to the model, so the face settles before the first word and the cut from the shot
-  before is calm (costs about $0.06 more per clip; MP3 silence frames must match the file's header; verify with one real clip).
+  pursed mouth, i.e. the model starts articulating at once, with no lead-in (the owner confirmed it on the clip right after generating: the mouth is
+  pursed in frame 0, before any sound, while the start picture smiles; ElevenLabs' first word is at about 25 ms). **Lead-in (built, NOT yet tried on a
+  real clip):** `studio.LipsyncLeadInMs` = 400 ms of silence goes in front of the voice-over before it is sent to the model
+  (`internal/audiopad`: all-zero MPEG-1 Layer III frames of the file's own format placed after the ID3 tag, no ffmpeg; checked on the owner's real
+  voice-over by decoding it in the browser: +418 ms, the first 400 ms exactly silent, speech starts at 443 ms instead of 25 ms, the rest matches). The clip
+  is longer by about that much and the estimate counts it (`LipsyncClipMs`, 5.7 s of voice → 7 s ≈ $1.05 on Fabric, an upper estimate: fal bills the
+  audio's real length); the card says so. The separate stored voice-over is NOT padded (a talking clip plays with its own sound). A file that is not
+  such an MP3 is sent as it is (logged). **To judge with one real clip:** does frame 0 now match the start picture, and does the cut from shot 1 flow?
+  If 0.4 s is not enough or too much, change the one constant. Trim the calm start in the editor if not wanted.
 - **NOT verified (needs real money, the app asks first):** that the uploaded link then works for a real clip, that either model speaks Thai well
   (the whole point), whether OmniHuman's `prompt` steers gestures (fal's page only says "guide the video generation"), the real prices
   (resolution may change OmniHuman's), how different the two look from Kling next to each other in one film, and that a picture with

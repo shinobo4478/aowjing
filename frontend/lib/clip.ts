@@ -41,14 +41,15 @@ export function shotClipInfo(
   if (!shot.voice) {
     return { talking: true, seconds: 0, usd: undefined, problem: "ต้องสร้างเสียงพากย์ของช็อตนี้ก่อน", lipsync };
   }
-  const s = lipsyncSeconds(shot.voice.durationMs);
+  // The clip is made from the voice-over plus a short lead-in of silence (same rule as the backend).
+  const s = lipsyncSeconds(shot.voice.durationMs + (lipsync?.leadInMs ?? 0));
   const max = lipsync?.maxSeconds ?? MAX_SECONDS;
   if (s > max) {
     return {
       talking: true,
       seconds: s,
       usd: undefined,
-      problem: `เสียงยาว ${s} วินาที ช็อตคนพูดรับได้ไม่เกิน ${max} วินาที ย่อบทแล้วสร้างเสียงใหม่`,
+      problem: `เสียงพร้อมช่วงนิ่งนำหน้ายาว ${s} วินาที ช็อตคนพูดรับได้ไม่เกิน ${max} วินาที ย่อบทแล้วสร้างเสียงใหม่`,
       lipsync,
     };
   }

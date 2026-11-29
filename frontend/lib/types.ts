@@ -393,7 +393,10 @@ export interface PricingLipsync {
   usdPerSecond: number;
   /** The shot's motion prompt is sent to this model too. */
   takesPrompt: boolean;
-  /** The longest voice-over a talking shot takes. */
+  /** Silence put before the voice-over so the face settles before the first word: the clip is
+   *  longer by about this much, and so is its price. */
+  leadInMs: number;
+  /** The longest clip a talking shot takes. */
   maxSeconds: number;
 }
 
