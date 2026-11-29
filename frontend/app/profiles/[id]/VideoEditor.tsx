@@ -43,7 +43,8 @@ import PictureModal, { type PictureChoice } from "./PictureModal";
 import ClipList from "./ClipList";
 import ReviewPanel from "./ReviewPanel";
 import ShotCard, { type ShotDraft } from "./ShotCard";
-import Storyboard, { isReadyToMake } from "./Storyboard";
+import Storyboard, { GenerateDock, isReadyToMake } from "./Storyboard";
+import { openShot } from "./openShot";
 import SceneBox from "./SceneBox";
 import TakesModal from "./TakesModal";
 
@@ -135,7 +136,7 @@ export default function VideoEditor({
   useEffect(() => {
     if (!wantedShot || scrolled.current === wantedShot || !shots.some((s) => s.id === wantedShot)) return;
     scrolled.current = wantedShot;
-    setTimeout(() => document.getElementById(`shot-${wantedShot}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+    openShot(wantedShot);
   }, [wantedShot, shots]);
 
   // The profile's narrator voice: its label and price (null: none chosen). Runs
@@ -621,11 +622,8 @@ export default function VideoEditor({
 
       <Storyboard
         shots={shots}
-        perSecond={perSecond}
-        lipsyncModels={pricing?.lipsync}
         busy={busy}
         onApprove={(s, a) => void approve(s, a)}
-        onMakeApproved={confirmMakeApproved}
       />
 
       <ReviewPanel
@@ -634,7 +632,7 @@ export default function VideoEditor({
         disabled={busy}
         onFix={(shotId, instruction) => {
           setPendingRevise({ shotId, instruction, key: Date.now() });
-          document.getElementById(`shot-${shotId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+          openShot(shotId);
         }}
       />
 
@@ -684,6 +682,14 @@ export default function VideoEditor({
       </Button>
 
       <ClipList videoId={videoId} title={video.title} shots={shots} />
+
+      <GenerateDock
+        shots={shots}
+        perSecond={perSecond}
+        lipsyncModels={pricing?.lipsync}
+        busy={busy}
+        onMakeApproved={confirmMakeApproved}
+      />
 
       <TakesModal
         open={comparing !== null}

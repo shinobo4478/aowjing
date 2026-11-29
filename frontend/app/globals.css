@@ -575,3 +575,15 @@ video {
     background: var(--acmp-tungsten);
   }
 }
+
+/* The storyboard stays in view under the header while a long list of shots scrolls (wide screens only:
+   on a phone it would take too much of the screen). */
+@media (min-width: 768px) {
+  .acmp-sticky-sb {
+    position: sticky;
+    top: 68px;
+    z-index: 5;
+    background: var(--acmp-void);
+    backdrop-filter: blur(12px);
+  }
+}

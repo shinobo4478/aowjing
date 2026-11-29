@@ -66,14 +66,18 @@ export default function SpendChart({
             <title>{`${fmtDay(d.date)}: ${formatUsd(d.cost)} · ${d.clips} ${d.clips === 1 ? "clip" : "clips"}`}</title>
             {/* A full-height invisible hit area so thin or empty days still show a tooltip. */}
             <rect x={i * slot} y={top} width={slot} height={plotH} fill="transparent" />
+            {d.cost === 0 && (
+              <rect x={x} y={top + plotH - 3} width={bar} height={3} rx={1.5} fill="var(--acmp-rule)" />
+            )}
             {d.cost > 0 && (
               <rect
                 x={x}
                 y={top + plotH - Math.max(h, 2)}
                 width={bar}
                 height={Math.max(h, 2)}
-                rx={2}
+                rx={3}
                 fill="var(--acmp-tungsten)"
+                style={{ filter: "drop-shadow(0 0 6px rgba(255, 201, 51, 0.45))" }}
               />
             )}
           </g>

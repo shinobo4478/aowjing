@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Alert, Button, Card, Col, Empty, Progress, Row, Spin, Typography } from "antd";
 import SpendChart from "@/components/SpendChart";
-import { formatUsd } from "@/lib/format";
+import { formatUsdCents } from "@/lib/format";
 import type { Dashboard as DashboardData, FalCredits } from "@/lib/types";
 import { pageLede, pageTitle } from "@/lib/ui";
 import { useDashboard } from "./useDashboard";
@@ -40,12 +40,15 @@ function Body({ d, credits }: { d: DashboardData; credits: FalCredits | null }) 
   return (
     <>
       {/* --- Needs attention first: it is the only part that asks for action. --- */}
-      <Section
-        title="Needs a look"
-        hint={needsAttention === 0 ? undefined : "Clips being made now and the latest that failed."}
-      >
-        <ActiveJobs active={active} />
-      </Section>
+      {needsAttention === 0 ? (
+        <div style={{ marginTop: 24 }}>
+          <ActiveJobs active={active} />
+        </div>
+      ) : (
+        <Section title="Needs a look" hint="Clips being made now and the latest that failed.">
+          <ActiveJobs active={active} />
+        </Section>
+      )}
 
       {/* --- Spend --- */}
       <Section
@@ -53,44 +56,58 @@ function Body({ d, credits }: { d: DashboardData; credits: FalCredits | null }) 
         hint="What fal has really charged, from its billing records."
       >
         <Row gutter={[16, 16]}>
-          <Col xs={12} md={6}>
+          <Col xs={24} md={14}>
+            <Card style={{ height: "100%" }}>
+              <Typography.Text type="secondary">Credits left on fal.ai</Typography.Text>
+              <div style={{ fontSize: 46, lineHeight: 1.15, margin: "6px 0 2px" }}>
+                {credits?.balance != null ? formatUsdCents(credits.balance) : credits && !credits.configured ? "Not set" : "—"}
+              </div>
+              <Typography.Text type="secondary">
+                {credits && !credits.configured ? "Add a billing key in Settings" : "Balance of your fal account"}
+              </Typography.Text>
+            </Card>
+          </Col>
+          <Col xs={24} md={10}>
+            <Card style={{ height: "100%" }}>
+              <Typography.Text type="secondary">Spent today</Typography.Text>
+              <div style={{ fontSize: 46, lineHeight: 1.15, margin: "6px 0 2px" }}>
+                {spend.todayBilled === 0 && spend.todayUnbilled > 0 ? "—" : formatUsdCents(spend.todayCost)}
+              </div>
+              <Typography.Text type="secondary">
+                {spend.todayUnbilled > 0
+                  ? `${spend.todayUnbilled} not billed yet`
+                  : `${spend.todayBilled} ${spend.todayBilled === 1 ? "clip" : "clips"}`}
+              </Typography.Text>
+            </Card>
+          </Col>
+        </Row>
+
+        <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+          <Col xs={8}>
             <Stat
               title="This month"
-              value={spend.monthBilled === 0 && spend.monthUnbilled > 0 ? "—" : formatUsd(spend.monthCost)}
+              value={spend.monthBilled === 0 && spend.monthUnbilled > 0 ? "—" : formatUsdCents(spend.monthCost)}
               note={
                 spend.monthUnbilled > 0
-                  ? `${spend.monthUnbilled} ${spend.monthUnbilled === 1 ? "clip" : "clips"} not billed yet`
+                  ? `${spend.monthUnbilled} not billed yet`
                   : `${spend.monthBilled} ${spend.monthBilled === 1 ? "clip" : "clips"}`
               }
             />
           </Col>
-          <Col xs={12} md={6}>
-            <Stat
-              title="Credits left"
-              value={
-                credits?.balance != null
-                  ? formatUsd(credits.balance)
-                  : credits && !credits.configured
-                    ? "Not set"
-                    : "—"
-              }
-              note={credits && !credits.configured ? "Add a billing key in Settings" : "On fal.ai"}
-            />
-          </Col>
-          <Col xs={12} md={6}>
+          <Col xs={8}>
             <Stat
               title="Average per clip"
-              value={spend.avgPerClip != null ? formatUsd(spend.avgPerClip) : "—"}
-              note="This month, billed clips"
+              value={spend.avgPerClip != null ? formatUsdCents(spend.avgPerClip) : "—"}
+              note="This month, billed"
             />
           </Col>
-          <Col xs={12} md={6}>
+          <Col xs={8}>
             <Stat
               title="All time"
-              value={spend.totalBilled === 0 && spend.totalUnbilled > 0 ? "—" : formatUsd(spend.totalCost)}
+              value={spend.totalBilled === 0 && spend.totalUnbilled > 0 ? "—" : formatUsdCents(spend.totalCost)}
               note={
                 spend.totalUnbilled > 0
-                  ? `${spend.totalUnbilled} older clips have no bill on record`
+                  ? `${spend.totalUnbilled} older clips have no bill`
                   : `${spend.totalBilled} clips`
               }
             />
@@ -98,12 +115,12 @@ function Body({ d, credits }: { d: DashboardData; credits: FalCredits | null }) 
         </Row>
 
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-          <Col xs={24} md={15}>
-            <Card size="small" title="Last 30 days">
-              <SpendChart days={spend.days} />
+          <Col xs={24} md={14}>
+            <Card size="small" title="Last 14 days">
+              <SpendChart days={spend.days.slice(-14)} />
             </Card>
           </Col>
-          <Col xs={24} md={9}>
+          <Col xs={24} md={10}>
             <Card size="small" title="By profile, this month">
               {spend.byProfile.length === 0 ? (
                 <Typography.Text type="secondary">No billed clips this month.</Typography.Text>
@@ -116,7 +133,7 @@ function Body({ d, credits }: { d: DashboardData; credits: FalCredits | null }) 
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
                       <span style={{ overflowWrap: "anywhere" }}>{p.name}</span>
-                      <strong>{formatUsd(p.cost)}</strong>
+                      <strong>{formatUsdCents(p.cost)}</strong>
                     </div>
                     <Progress
                       percent={spend.monthCost > 0 ? (p.cost / spend.monthCost) * 100 : 0}
