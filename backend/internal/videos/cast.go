@@ -56,8 +56,9 @@ func (in *castInput) validate() map[string]string {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Note = strings.TrimSpace(in.Note)
 	errs := map[string]string{}
-	if !studio.ValidCastRole(in.Role) {
-		errs["role"] = "Choose hero, costar, prop, place or style."
+	if !studio.ValidCastRole(in.Role) || in.Role == string(studio.RoleStyle) {
+		// A style frame is the profile's look, kept on the profile (profiles/style_frame.go), never in a film's cast.
+		errs["role"] = "Choose hero, costar, prop or place."
 	}
 	if in.Name == "" {
 		errs["name"] = "Give it a name."
@@ -182,8 +183,8 @@ func (h *Handler) importCast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src, err := h.q.GetCastMember(r.Context(), sqlc.GetCastMemberParams{ID: srcID, ProfileID: v.ProfileID})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && src.VideoID.Valid) {
-		// Not found, another profile's, or a member of some video (only the library is imported).
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (src.VideoID.Valid || src.Role == string(studio.RoleStyle))) {
+		// Not found, another profile's, a member of some video, or the style frame (only library cast is imported).
 		writeError(w, http.StatusNotFound, "That library member was not found.")
 		return
 	}

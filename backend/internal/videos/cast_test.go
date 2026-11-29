@@ -24,7 +24,7 @@ func TestCastInputValidate(t *testing.T) {
 		wantKey string // "" = valid
 	}{
 		{"valid", castInput{Role: "hero", Name: " Mali ", Note: "red kit"}, ""},
-		{"style frame is a role", castInput{Role: "style", Name: "Frame"}, ""},
+		{"a style frame is the profile's, not a film's cast", castInput{Role: "style", Name: "Frame"}, "role"},
 		{"unknown role", castInput{Role: "villain", Name: "X"}, "role"},
 		{"product is not a cast role", castInput{Role: "product", Name: "X"}, "role"},
 		{"empty name", castInput{Role: "hero", Name: "  "}, "name"},
@@ -130,6 +130,9 @@ func TestVideoCastAgainstPostgres(t *testing.T) {
 		t.Fatalf("cross-video delete: %d", code)
 	}
 	// Bad input.
+	if code, _ = call("POST", "/"+videoA+"/cast", map[string]string{"role": "style", "name": "Frame"}); code != http.StatusUnprocessableEntity {
+		t.Fatalf("style role in a video: %d", code)
+	}
 	if code, _ = call("POST", "/"+videoA+"/cast", map[string]string{"role": "villain", "name": "X"}); code != http.StatusUnprocessableEntity {
 		t.Fatalf("bad role: %d", code)
 	}
@@ -146,6 +149,11 @@ func TestVideoCastAgainstPostgres(t *testing.T) {
 	// A member of a video is not importable (only the library is).
 	if code, _ = call("POST", "/"+videoB+"/cast/import", map[string]string{"castId": memberID}); code != http.StatusNotFound {
 		t.Fatalf("import of a video's member: %d", code)
+	}
+	var styleID string
+	must(pool.QueryRow(ctx, `INSERT INTO cast_members (profile_id, role, name, position) VALUES ($1, 'style', 'Style', 2) RETURNING id::text`, profileID).Scan(&styleID))
+	if code, _ = call("POST", "/"+videoB+"/cast/import", map[string]string{"castId": styleID}); code != http.StatusNotFound {
+		t.Fatalf("import of the style frame: %d", code)
 	}
 	// Removing the copy keeps the library's member and its picture.
 	if code, _ = call("DELETE", "/"+videoB+"/cast/"+imported["id"].(string), nil); code != http.StatusNoContent {

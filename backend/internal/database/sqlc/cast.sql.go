@@ -211,6 +211,33 @@ func (q *Queries) GetCastMember(ctx context.Context, arg GetCastMemberParams) (C
 	return i, err
 }
 
+const getProfileStyleMember = `-- name: GetProfileStyleMember :one
+
+SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
+WHERE profile_id = $1 AND video_id IS NULL AND role = 'style'
+ORDER BY position, created_at
+LIMIT 1
+`
+
+// --- the profile's style frame ----------------------------------------------
+// The profile's style frame: its one library member with the role 'style' (an example
+// frame of the profile's drawing style). A profile's look, not part of any film's cast.
+func (q *Queries) GetProfileStyleMember(ctx context.Context, profileID pgtype.UUID) (CastMember, error) {
+	row := q.db.QueryRow(ctx, getProfileStyleMember, profileID)
+	var i CastMember
+	err := row.Scan(
+		&i.ID,
+		&i.ProfileID,
+		&i.Role,
+		&i.Name,
+		&i.Note,
+		&i.Position,
+		&i.CreatedAt,
+		&i.VideoID,
+	)
+	return i, err
+}
+
 const getVideoCastMember = `-- name: GetVideoCastMember :one
 SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
 WHERE id = $1 AND video_id = $2
