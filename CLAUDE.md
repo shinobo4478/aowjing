@@ -51,6 +51,10 @@ ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new datab
   profile should normally have it off (profile form).
 - *Deadline:* ElevenLabs "Default" voices (Rachel, Sarah, Roger, Chris) expire **2026-12-31**; test an Infinity/library voice through the
   custom voice field and keep the narrator a setting.
+- **Next session (2026-12-01), plan written 2026-11-30 in `docs/plan-clip-storage-and-gemini-omni.md`:** P1 store clips with a 30-day expiry on local disk (if the effort is small enough),
+  P2 PoC of Gemini Omni 1.2 Flash with the owner's own Google API key (a script, about $2-3, ask first; the key is never sent to the assistant, it is read from the
+  `GEMINI_API_KEY` environment variable), P3 Omni as a video model (reference pictures of the characters in the shot, 9:16, no audio switch, about $0.07/s), P4 Draft/Workflow
+  use the references. Decisions made: local disk, 30 days; the owner is creating the Google account and key.
 - *Backlog, nobody asked yet:* pronunciation dictionary per profile and an ElevenLabs `stability` option (only if voices stay off);
   captions (SRT; check whether fal has a speech-to-text endpoint first); LLM and voice costs are not in the daily limit or the dashboard;
   YouTube statistics (Phase 2 item 4); Shopee Phase 3B (blocked on an Affiliate account); a single joined video file (needs ffmpeg: ask).
@@ -85,8 +89,11 @@ ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new datab
   since I'm still learning Go)
 - **Database**: PostgreSQL
 - **Queue/async jobs**: Redis + asynq
-- **Object storage**: S3-compatible (Cloudflare R2 or similar) — thumbnails only,
-  never store full video files
+- **Object storage / files**: pictures and voice-overs live in Postgres for now. **Finished clips MAY be stored, always with an expiry**
+  (owner's decision 2026-11-30, replacing the old rule "never store full video files"): default **30 days**, a setting, renewable per clip; the first
+  store is the **local disk** of the machine that runs api + worker (`CLIP_STORE_DIR`), behind one small interface so R2/S3 can replace it at go-live.
+  The row (prompt, cost, history) stays when the file expires; the screen then says "file expired". Not built yet: plan in
+  `docs/plan-clip-storage-and-gemini-omni.md` (P1).
 - **Auth**: DB-backed opaque session token, SHA-256-hashed in a `sessions`
   table, delivered as an `HttpOnly` cookie. Single admin from env. (Decided
   in Phase 1.)
@@ -466,10 +473,8 @@ Order of work (each a small PR):
    samples from each candidate). **Put on hold by the owner (2026-11-27);**
    it becomes more important again when the 2D educational style (item 7)
    is made, since such clips lean on narration.
-6. Join clips + audio. **Conflicts with a rule above:** joining makes a full
-   video file, and this project never stores full videos. Until the owner
-   decides (allow it, or keep joining manual in CapCut), this stays manual and
-   needs ffmpeg (a new dependency — ask first).
+6. Join clips + audio. (The old rule "never store full videos" was replaced on 2026-11-30: clips may be stored WITH AN EXPIRY, see the Stack section.) Joining
+   still needs ffmpeg (a new dependency — ask first), so it stays manual in CapCut until the owner decides.
 7. `2d` and `realistic` recipes. **The owner's 2D is flat vector cartoon for
    educational clips** (decided 2026-11-27). Expect: AI pictures with text in
    them are unreliable, so keep pictures free of text and add captions in the
@@ -1330,7 +1335,7 @@ Frontend only, no API or schema change.
   (`shot-01.mp4` …, the take in use), an **`audio/`** folder (`shot-01.mp3` …, the voice-overs) and a **`plan.txt`** (order, seconds,
   narration, and a NOTE for anything that could not be downloaded). It is built by the Go backend with the standard library
   (`archive/zip`, no new dependency) and **streamed**: each clip is read from fal as it is written out, so nothing is stored (the
-  "never store full videos" rule holds) and nothing is held in memory but the small audio files. Media are stored, not re-compressed.
+  old "never store full videos" rule held when this was written; since 2026-11-30 clips may be stored with an expiry, and the zip will then read the stored copy first) and nothing is held in memory but the small audio files. Media are stored, not re-compressed.
   A clip fal no longer serves (links last at least 7 days) is skipped and noted in `plan.txt`, so the zip stays valid; a shot
   with no clip and no voice-over has no entry; 404 when nothing at all can be downloaded. The browser downloads it by opening
   the link (session cookie), so it starts at once and takes as long as the clips take. Spends nothing.
