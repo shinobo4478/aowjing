@@ -115,8 +115,9 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 
 ## 7. Backups
 
-Thumbnails live in S3/R2 (not here); the only stateful thing on the box is
-Postgres. Dump it on a schedule:
+Pictures and voice-overs live in Postgres. Finished clips are stored with an expiry (30 days by default) in `CLIP_STORE_DIR` on the box that runs the api
+and worker: mount it as a Docker volume when go-live comes (it is a cache of files that also exist at the video provider for a few days, not a backup target;
+losing it only loses the stored copies). Plan: `docs/plan-clip-storage-and-gemini-omni.md`. The stateful thing to back up is Postgres. Dump it on a schedule:
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod \

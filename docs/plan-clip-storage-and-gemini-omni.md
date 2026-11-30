@@ -1,0 +1,121 @@
+# Plan: stored clips with an expiry, and Gemini Omni 1.2 Flash as a video model
+
+Written 2026-11-30. Nothing here is built yet except the rule change (P0). The owner continues on 2026-12-01 with limited tokens, so every step says what it
+costs, what it needs from the owner and what must be asked first.
+
+**สรุปภาษาไทย:** กฎใหม่คือ "เก็บคลิปได้ แต่ต้องมีวันหมดอายุ" ที่เก็บ = ดิสก์ของเครื่องที่รัน api/worker (ตอนนี้คือเครื่องของเจ้าของ) อายุเริ่มต้น 30 วัน
+ลำดับงาน: P1 เก็บคลิป (ถ้าเล็กพอ) → P2 ทดสอบ Omni ด้วยสคริปต์ (เจ้าของสร้างคีย์ Google เอง) → P3 ต่อ Omni เข้าแอป → P4 ปรับ Draft/Workflow ให้ใช้รูปอ้างอิงตัวละคร
+
+## Decisions already made by the owner (2026-11-30)
+
+1. **Where clips are kept: the local disk of the machine that runs the api and worker** (today the owner's own PC). Not R2 yet; the code must hide the place behind
+   one small interface so R2/S3 can replace it at go-live without touching the callers.
+2. **Retention: 30 days** from the moment the clip is stored (default; a setting; a clip can be renewed).
+3. **The old rule is replaced** ("never store full video files"): clips ARE stored, always with an expiry. Thumbnails/pictures stay in Postgres as before.
+4. The owner is creating the Google account, a paid Gemini API key and the billing (prepaid, minimum about $5). **The key is never sent to the assistant**: it is read
+   from an environment variable by the PoC script (P2) and later entered in Settings (P3).
+5. P2 (the PoC) is run by the owner or the assistant on 2026-12-01 with the owner's yes for the cost (about $2-3). P3 and P4 are implemented on 2026-12-01 after the PoC.
+
+## P0 (done with this document): the rule
+
+`CLAUDE.md` Stack section now says: finished clips may be stored, always with an expiry (default 30 days, local disk first). `DEPLOY.md` has the production note.
+A stored copy is a COPY: the row (prompt, cost, history) stays after the file expires, and the screen then says "file expired" and falls back to the provider link while
+that still works.
+
+## P1: store finished clips with an expiry (local disk). Effort: medium (about 300 lines + 4 small screen changes). Cost: disk only. Ask first: nothing (no dependency).
+
+Why: fal links live "at least 7 days"; Gemini states no lifetime for its files (stored interactions are kept up to 7 days). Takes, Play-all and the zip export break
+when a link dies.
+
+Design:
+- **Config:** `CLIP_STORE_DIR` (default `./data/clips`, added to `.gitignore`; the folder is created on start). Setting `clipRetentionDays` (default 30, 1-365) in
+  the Settings table, shown in Settings -> Spending or a new "Storage" box.
+- **Schema:** `generations.stored_path text NOT NULL DEFAULT ''` (relative to the store dir) and `generations.stored_until timestamptz` (NULL = not stored).
+  Existing DBs: `ALTER TABLE generations ADD COLUMN IF NOT EXISTS stored_path text NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS stored_until timestamptz;`
+- **A tiny interface** `clipstore.Store { Put(id, r io.Reader) (path string, err error); Open(path) (io.ReadSeekCloser, error); Delete(path) error }` with one implementation
+  `DiskStore` (writes to a temp file then renames; refuses a path that escapes the dir; size cap 300 MB). R2 later = a second implementation.
+- **Worker:** after a clip succeeds (`generations/runner.go`, where the output link is saved) download it (HTTP GET, 3 min timeout) into the store, then set
+  `stored_path` and `stored_until = now + retention`. A failed copy is only logged: the generation stays a success with its provider link. For Omni (P3) the bytes may
+  arrive inline (base64): the generator then returns the bytes and the runner stores them directly (add a `Result.Data []byte`).
+- **API:** `GET /generations/{id}/video` serves the stored file with `http.ServeContent` (Range requests, so `<video>` can seek), 404 if never stored, **410 Gone** if
+  expired; behind the normal session cookie. `POST /generations/{id}/keep {days}` renews (sets `stored_until = now + days`). The attempt DTO gains
+  `storedUrl` (the route above, only while not expired) and `storedUntil`.
+- **Expiry job:** a goroutine in `cmd/worker` (every 6 h): `SELECT id, stored_path FROM generations WHERE stored_path <> '' AND stored_until < now()`, delete the file,
+  clear `stored_path`. Log how many were removed. (With R2, a bucket lifecycle rule replaces this job.)
+- **Screen:** one helper `clipSrc(attempt)` = `storedUrl || output`, used by `ShotPlayer`, `TakesModal`, `PlayAll` and `ClipList`; the shot card shows "เก็บถึง <date>"
+  with a "ต่ออายุ 30 วัน" button, or "ไฟล์หมดอายุแล้ว" (and the provider link while it works). The zip export (`videos/export.go`) reads the stored file first and the link second.
+- **Tests:** DiskStore (put/open/delete, path escape refused, size cap), the 200/206/404/410 of the route, the expiry job on a throwaway DB, `clipSrc` smoke test.
+- **Not covered:** a backup of the folder, a quota for the whole folder (show its size in Settings later), and the production disk (a Docker volume in
+  `docker-compose.prod.yml` when go-live comes).
+
+## P2: PoC of Gemini Omni 1.2 Flash (a script, not the app). Effort: small. Cost: about $2-3 on the owner's Google billing. Ask first: YES (spends money).
+
+Needs the owner's key in an environment variable (`GEMINI_API_KEY`), set in the shell that runs the script; the script never prints it and nothing is written to the repo.
+Put the script and outputs in the scratchpad, not the repo. Start by re-reading `https://aistudio.google.com/docs/omni` (the exact `response_format` shape was
+read from a summary, so confirm it before the first paid call). Prices: 720p about $0.07 per second (billed by output tokens, 5,792 tokens per second at 720p, $12 per
+million), so a 10 s clip is about $0.70; read the real cost from the response `usage` and from Google Cloud Billing.
+
+Endpoint (Gemini API): `POST https://generativelanguage.googleapis.com/v1beta/interactions`, header `x-goog-api-key`, body `{model: "gemini-omni-1.2-flash",
+background: true, input: [ {type:"text"|"image", ...} ], response_format: {type:"video", aspect_ratio:"9:16", duration:"10s", resolution:"720p"}}`, then poll
+`GET .../interactions/{id}` until `completed`; the video comes back as base64 in `steps[].content[].data` (or a file URI if `delivery: "uri"`).
+Images are `{"type":"image","data":"<base64>","mime_type":"image/jpeg"}`. There is no role field: roles go in the prompt ("use image 1 as the first frame").
+
+Tests (stop after any one that fails badly; each is about $0.4-0.7):
+1. **A character that enters mid-clip (the Soju shot 2 problem).** Image 1 = the under-the-table picture (no cat in it), images 2-4 = three cat references (the ids
+   that were checked on 2026-11-30: `aee54ce9`, `d59f59ff`, `c26a986b`, exported from the dev DB). Prompt: first frame = image 1; the cat from images 2-4 jumps down
+   from the table into the frame and walks to the glass door; one continuous shot. 10 s, 9:16, 720p. **Judge:** is it the SAME cat as the references?
+2. **A cut inside one clip.** The bear start picture; prompt `[0-4s] ... [4-8s] Cut to a low camera inside the sink looking up ...` (the PoC that worked on
+   Kling 4.0, 2026-11-29). **Judge:** a real hard cut, same bear?
+3. **Audio.** Same as test 1 with "No dialogue. No music." **Judge:** is there still sound, what is it, can it be ignored (the app mutes in the editor)?
+4. **Thai speech (only if 1-3 are good).** A 6 s clip of a person saying one short Thai sentence. **Judge:** is it Thai at all, how wrong? (Docs: English fully
+   supported, other languages not evaluated.) If it is bad, Omni stays a silent-clip model + ElevenLabs voice, as today.
+Record for each: the real size of the output (9:16 = 720x1280?), render time, inline or URI, the real bill, the SynthID mark, and whether Google refused anything
+(images of recognisable people are not allowed; a cartoon owner should be fine). Write the result into `CLAUDE.md` like the Kling 4.0 PoC.
+
+**Decision after P2:** if test 1 is good, continue with P3 (the reference images are the point). If tests 1 and 2 are both bad, stop: Omni is only a cheaper Kling then.
+
+## P3: Omni as a video model in the app. Effort: large (backend generator + pricing + settings + screen). Cost: only what the owner generates. Ask first: YES for the paid key being stored (a new secret in Settings, like the fal key).
+
+1. **Settings:** `geminiApiKey` (same pattern as `falApiKey`: read fresh on every run; never returned to the browser). A "Google AI" box in Settings -> Keys.
+2. **Registry (`studio/models.go`):** `ModelGeminiOmni = "gemini-omni-1.2"`, wire `geminiomni`, label "Gemini Omni 1.2 Flash (720p)", lengths 3-15, **9:16 and 16:9
+   only** (`AspectRatios`; the other shapes are refused as for Veo), `USDPerSecond` 0.07 with `ConfirmedSilent` false until a bill is seen, `SoundFixedOn` true (no switch
+   to turn the audio off: mute in the editor, as for Kling 4.0), `NoLiveCompare` true (no fal price check), `EndPicture` true but **3-10 s only with an end picture**
+   (a length rule to add), `MultiPrompt` false (cuts are written as timecode text, see 6), new capability `ReferenceImages` (max 6 pictures, max 3 per character, max 2
+   characters). The pricing reply (`/studio/pricing`) and `lib/types.ts` get the new fields.
+3. **Generator (`generate/gemini_omni.go`):** `Request` gains `ReferenceImages []RefImage{Data []byte, Mime string, Label string}`; build the `input` list (text first,
+   then the pictures in a fixed order, the prompt naming them "image 1 is the first frame; images 2-4 are Soju, the cat"); `POST /v1beta/interactions` with `background:
+   true`; poll every 5 s up to 20 min; decode the base64 result and return it as `Result.Data` (the runner stores it, see P1); map errors (blocked content, 429, quota/prepay
+   empty) to readable messages. Table tests with a fake HTTP server; **no real call in tests**.
+4. **Runner/worker:** pick the generator from the model's wire; the daily limit and the dashboard already read the model's list price. Add the Google cost to
+   `generations.cost_usd` from the response usage (output tokens x $12/1M) because there is no fal billing lookup for it.
+5. **Who is in the shot (server side):** Omni needs the pictures of the characters in THIS shot. The browser decides it today (`castForShot`, a name match in
+   `lib/workflowPictures.ts`). Cleaner: a column `video_shots.cast_ids uuid[]` (the video-cast members that appear in the shot) filled by the picture step and editable on
+   the shot card (this is the "characters in the shot" idea taken from ViMax, and the QC checks want it too). `planClip` then loads those members' pictures (up to the
+   limits above) and the style frame is NOT sent as a video reference (it is for pictures).
+6. **Beats on Omni:** a shot with beats is sent as ONE prompt with timecodes (`[0-4s] ... [4-8s] ...`) and "no cut inside a beat"; the length is the sum (max 15 s). Add a
+   flag so `MultiPrompt` means "beats allowed" (both Kling 4.0 and Omni) and a `BeatsStyle` ("multi_prompt" or "timecodes").
+7. **Screens:** model list entry, key box, the shot card shows the reference pictures that will go along (with a way to untick), the price line, "file mute" reminder.
+8. **Docs/tests:** a CLAUDE.md section with what is verified; unit tests; one real clip through the app with the owner's yes.
+
+## P4: use the references in Draft / Workflow. Effort: medium. Cost: none.
+
+- For a video on Omni, the writer is told that the clip model RECEIVES the characters' pictures: a character may enter the frame mid-clip (the "must be in the start
+  picture" rule from 2026-11-30 is relaxed for characters that have reference pictures); the picture-vs-clip check (reviewer + lint) then only warns for a moving
+  character with NO reference picture.
+- Draft returns, per shot, which cast members appear (names from the video's cast): stored in `video_shots.cast_ids` (P3 item 5). The pictures step uses it
+  instead of the name guess.
+- Keep the Kling rules unchanged for the other models.
+
+## Open points / risks to keep in mind
+
+- **Conflicting docs:** reference images 6 (Gemini API page) vs 10 (Vertex page); extension total 30 vs 40 s. Use 6 and 30 until a test shows more.
+- **Thai audio is not evaluated by Google.** The app plan keeps Thai narration on ElevenLabs.
+- **Recognisable real people are refused** in uploaded images; cartoon cast is fine; a real-photo cast member might be refused.
+- **SynthID** is on every clip (cannot be removed); acceptable for the owner's use but say it in the screen.
+- **Retention:** stored interactions last 7 days; the output file lifetime is not stated, so download right away (P1 does it).
+- **1080p/4K are upscaled**, so stay on 720p.
+- **Prepaid balance:** when the balance reaches zero Google refuses requests: show the message plainly; keep a low balance and top up by hand (a natural spending cap).
+- The 1.1 -> 1.2 redirect on 2026-12-03 does not matter: we only use `gemini-omni-1.2-flash`.
+- Sources: the Omni guide (https://aistudio.google.com/docs/omni, moved from ai.google.dev), the Omni 1.2 Flash model page and the reference-images and first/last-frame
+  pages on docs.cloud.google.com (Gemini Enterprise Agent Platform), the pricing page (https://aistudio.google.com/docs/pricing), the billing guide
+  (https://ai.google.dev/gemini-api/docs/billing). Parts of those pages were read as summaries: re-read the request shape before the first paid call.
