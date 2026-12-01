@@ -97,6 +97,18 @@ Record for each: the real size of the output (9:16 = 720x1280?), render time, in
 7. **Screens:** model list entry, key box, the shot card shows the reference pictures that will go along (with a way to untick), the price line, "file mute" reminder.
 8. **Docs/tests:** a CLAUDE.md section with what is verified; unit tests; one real clip through the app with the owner's yes.
 
+### New input for P3 (owner's PoC, 2026-12-01): a whole product review in ONE clip, with Thai speech
+
+The owner made a 10 s Thai product review by hand in AI Studio (three timed shots, a Thai line per shot, one reference picture of the product) and judged it good: cuts, product and face stay the same, Thai speech works. So P3 should treat Omni
+as a clip model that can also SPEAK, not only as a cheaper silent model:
+- **A beat gets an optional spoken line** (`say`, Thai) next to its prompt and seconds. The generator writes the timecoded prompt `[0-3s] <action>. The woman says in Thai: "<line>" [3-7s] ...` (shape taken from the owner's prompt; ask him for the exact text before coding).
+  The screen shows the line under each beat and the total words; the Draft writer may fill it in a product or talking format; numbers in a line are written out in words (the owner's prompt did: "ร้อยเจ็ดสิบสี่บาท").
+- **A video can then be ONE clip** (one shot with 2-4 beats, 3-15 s) instead of three shots: no per-shot pictures, no separate voice-over, no lip-sync model. Keep the multi-shot path for films with several places.
+- **A product reference picture goes along** (the catalog product's labelled pictures, max 6 in all with the character references); `Product` already has labelled pictures.
+- **Checks before posting (the owner's job, the screen should remind him):** the price and numbers said aloud, the exact logo/text on the product, and that the product looks like the real one (advertising rules); the clip has SynthID.
+- The product-video work that was shelved on 2026-11-30 (the Meta AI app does it free by hand but has no API) can be reopened on this path; ask the owner before starting it.
+- Cost: about $0.07 per second at 720p, so a 10 s review is about $0.70 against about $1.3 per 8 s Fabric shot.
+
 ## P4: use the references in Draft / Workflow. Effort: medium. Cost: none.
 
 - For a video on Omni, the writer is told that the clip model RECEIVES the characters' pictures: a character may enter the frame mid-clip (the "must be in the start
