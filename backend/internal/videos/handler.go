@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 	"github.com/shinobo4478/aowjing/backend/internal/scriptwriter"
@@ -800,6 +801,7 @@ func (h *Handler) listAttempts(w http.ResponseWriter, r *http.Request) {
 			CreatedAt: pgconv.TimeString(row.CreatedAt),
 			Talking:   studio.ValidLipsync(row.VideoModel),
 		}
+		out[i].StoredURL, out[i].StoredUntil, out[i].StoredExpired = clipstore.Info(out[i].ID, row.StoredPath, row.StoredUntil)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"attempts": out,

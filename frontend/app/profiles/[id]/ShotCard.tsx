@@ -4,7 +4,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { App, Button, Card, Input, Modal, Popconfirm, Segmented, Select, Space, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
 import Tally from "@/components/Tally";
-import { imageSrc, reviseShot, shotVoiceSrc } from "@/lib/api";
+import { clipSrc, imageSrc, reviseShot, shotVoiceSrc } from "@/lib/api";
+import StoredNote from "./StoredNote";
 import { mobileModal } from "@/lib/ui";
 import { formatUsd } from "@/lib/format";
 import { estimateSpeechSeconds, narrationWarnings, secondsForAudio, speechChars } from "@/lib/narration";
@@ -753,7 +754,7 @@ export default function ShotCard({
                   {shot.take?.output && (
                     <div style={{ marginTop: 8, maxWidth: 260 }}>
                       <ShotPlayer
-                        videoSrc={shot.take.output}
+                        videoSrc={clipSrc(shot.take)}
                         voiceSrc={voiceSrc}
                         voiceCurrent={shot.voice?.current}
                         ownAudio={ownAudio}
@@ -767,8 +768,14 @@ export default function ShotCard({
                           ? " · a newer take exists"
                           : ""}
                       </Typography.Text>
+                      <StoredNote
+                        key={shot.take.id}
+                        generationId={shot.take.id}
+                        storedUntil={shot.take.storedUntil}
+                        storedExpired={shot.take.storedExpired}
+                      />
                       <Space size={8} wrap>
-                        <a href={shot.take.output} target="_blank" rel="noreferrer">
+                        <a href={clipSrc(shot.take)} target="_blank" rel="noreferrer">
                           Open clip
                         </a>
                         {shot.attempts > 1 && (

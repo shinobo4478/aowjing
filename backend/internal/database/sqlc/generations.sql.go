@@ -11,12 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearGenerationStored = `-- name: ClearGenerationStored :exec
+UPDATE generations SET stored_path = '' WHERE id = $1
+`
+
+func (q *Queries) ClearGenerationStored(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearGenerationStored, id)
+	return err
+}
+
 const createGeneration = `-- name: CreateGeneration :one
 INSERT INTO generations (
     profile_id, prompt_template_id, input_prompt, image_url, image_id, output, status, error, provider, model,
     seconds, shot_id, end_image_id, video_model, video_audio, aspect
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-RETURNING id, profile_id, prompt_template_id, input_prompt, image_url, image_id, end_image_id, seconds, shot_id, output, output_kind, status, error, provider, model, video_model, video_audio, aspect, beats, fal_request_id, cost_usd, created_at
+RETURNING id, profile_id, prompt_template_id, input_prompt, image_url, image_id, end_image_id, seconds, shot_id, output, output_kind, status, error, provider, model, video_model, video_audio, aspect, beats, fal_request_id, cost_usd, stored_path, stored_until, created_at
 `
 
 type CreateGenerationParams struct {
@@ -80,6 +89,8 @@ func (q *Queries) CreateGeneration(ctx context.Context, arg CreateGenerationPara
 		&i.Beats,
 		&i.FalRequestID,
 		&i.CostUsd,
+		&i.StoredPath,
+		&i.StoredUntil,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -136,7 +147,7 @@ func (q *Queries) FinishGeneration(ctx context.Context, arg FinishGenerationPara
 }
 
 const getGeneration = `-- name: GetGeneration :one
-SELECT g.id, g.profile_id, g.prompt_template_id, g.input_prompt, g.image_url, g.image_id, g.end_image_id, g.seconds, g.shot_id, g.output, g.output_kind, g.status, g.error, g.provider, g.model, g.video_model, g.video_audio, g.aspect, g.beats, g.fal_request_id, g.cost_usd, g.created_at, pt.name AS template_name
+SELECT g.id, g.profile_id, g.prompt_template_id, g.input_prompt, g.image_url, g.image_id, g.end_image_id, g.seconds, g.shot_id, g.output, g.output_kind, g.status, g.error, g.provider, g.model, g.video_model, g.video_audio, g.aspect, g.beats, g.fal_request_id, g.cost_usd, g.stored_path, g.stored_until, g.created_at, pt.name AS template_name
 FROM generations g
 LEFT JOIN prompt_templates pt ON pt.id = g.prompt_template_id
 WHERE g.id = $1
@@ -164,6 +175,8 @@ type GetGenerationRow struct {
 	Beats            []byte             `json:"beats"`
 	FalRequestID     string             `json:"fal_request_id"`
 	CostUsd          *float64           `json:"cost_usd"`
+	StoredPath       string             `json:"stored_path"`
+	StoredUntil      pgtype.Timestamptz `json:"stored_until"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	TemplateName     *string            `json:"template_name"`
 }
@@ -193,14 +206,48 @@ func (q *Queries) GetGeneration(ctx context.Context, id pgtype.UUID) (GetGenerat
 		&i.Beats,
 		&i.FalRequestID,
 		&i.CostUsd,
+		&i.StoredPath,
+		&i.StoredUntil,
 		&i.CreatedAt,
 		&i.TemplateName,
 	)
 	return i, err
 }
 
+const listExpiredStoredClips = `-- name: ListExpiredStoredClips :many
+SELECT id, stored_path FROM generations
+WHERE stored_path <> '' AND stored_until < now()
+LIMIT 200
+`
+
+type ListExpiredStoredClipsRow struct {
+	ID         pgtype.UUID `json:"id"`
+	StoredPath string      `json:"stored_path"`
+}
+
+// Files whose time is up; the worker deletes each file, then clears the path.
+func (q *Queries) ListExpiredStoredClips(ctx context.Context) ([]ListExpiredStoredClipsRow, error) {
+	rows, err := q.db.Query(ctx, listExpiredStoredClips)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExpiredStoredClipsRow
+	for rows.Next() {
+		var i ListExpiredStoredClipsRow
+		if err := rows.Scan(&i.ID, &i.StoredPath); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGenerationsByProfile = `-- name: ListGenerationsByProfile :many
-SELECT g.id, g.profile_id, g.prompt_template_id, g.input_prompt, g.image_url, g.image_id, g.end_image_id, g.seconds, g.shot_id, g.output, g.output_kind, g.status, g.error, g.provider, g.model, g.video_model, g.video_audio, g.aspect, g.beats, g.fal_request_id, g.cost_usd, g.created_at, pt.name AS template_name
+SELECT g.id, g.profile_id, g.prompt_template_id, g.input_prompt, g.image_url, g.image_id, g.end_image_id, g.seconds, g.shot_id, g.output, g.output_kind, g.status, g.error, g.provider, g.model, g.video_model, g.video_audio, g.aspect, g.beats, g.fal_request_id, g.cost_usd, g.stored_path, g.stored_until, g.created_at, pt.name AS template_name
 FROM generations g
 LEFT JOIN prompt_templates pt ON pt.id = g.prompt_template_id
 WHERE g.profile_id = $1
@@ -229,6 +276,8 @@ type ListGenerationsByProfileRow struct {
 	Beats            []byte             `json:"beats"`
 	FalRequestID     string             `json:"fal_request_id"`
 	CostUsd          *float64           `json:"cost_usd"`
+	StoredPath       string             `json:"stored_path"`
+	StoredUntil      pgtype.Timestamptz `json:"stored_until"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	TemplateName     *string            `json:"template_name"`
 }
@@ -264,6 +313,8 @@ func (q *Queries) ListGenerationsByProfile(ctx context.Context, profileID pgtype
 			&i.Beats,
 			&i.FalRequestID,
 			&i.CostUsd,
+			&i.StoredPath,
+			&i.StoredUntil,
 			&i.CreatedAt,
 			&i.TemplateName,
 		); err != nil {
@@ -312,6 +363,24 @@ func (q *Queries) ListGenerationsToCost(ctx context.Context, dollar_1 []pgtype.U
 	return items, nil
 }
 
+const renewGenerationStored = `-- name: RenewGenerationStored :execrows
+UPDATE generations SET stored_until = $2 WHERE id = $1 AND stored_path <> ''
+`
+
+type RenewGenerationStoredParams struct {
+	ID          pgtype.UUID        `json:"id"`
+	StoredUntil pgtype.Timestamptz `json:"stored_until"`
+}
+
+// Renews a stored clip. Only a clip whose file still exists can be renewed.
+func (q *Queries) RenewGenerationStored(ctx context.Context, arg RenewGenerationStoredParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renewGenerationStored, arg.ID, arg.StoredUntil)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setGenerationBeats = `-- name: SetGenerationBeats :exec
 UPDATE generations SET beats = $2::jsonb WHERE id = $1
 `
@@ -338,5 +407,21 @@ type SetGenerationCostParams struct {
 
 func (q *Queries) SetGenerationCost(ctx context.Context, arg SetGenerationCostParams) error {
 	_, err := q.db.Exec(ctx, setGenerationCost, arg.ID, arg.CostUsd)
+	return err
+}
+
+const setGenerationStored = `-- name: SetGenerationStored :exec
+UPDATE generations SET stored_path = $2, stored_until = $3 WHERE id = $1
+`
+
+type SetGenerationStoredParams struct {
+	ID          pgtype.UUID        `json:"id"`
+	StoredPath  string             `json:"stored_path"`
+	StoredUntil pgtype.Timestamptz `json:"stored_until"`
+}
+
+// A stored copy of a finished clip (see internal/clipstore).
+func (q *Queries) SetGenerationStored(ctx context.Context, arg SetGenerationStoredParams) error {
+	_, err := q.db.Exec(ctx, setGenerationStored, arg.ID, arg.StoredPath, arg.StoredUntil)
 	return err
 }

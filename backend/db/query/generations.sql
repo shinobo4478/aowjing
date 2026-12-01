@@ -47,3 +47,20 @@ WHERE id = $1;
 -- The beats a shot attempt was asked for (see generations.beats).
 -- name: SetGenerationBeats :exec
 UPDATE generations SET beats = sqlc.arg('beats')::jsonb WHERE id = $1;
+
+-- A stored copy of a finished clip (see internal/clipstore).
+-- name: SetGenerationStored :exec
+UPDATE generations SET stored_path = $2, stored_until = $3 WHERE id = $1;
+
+-- Renews a stored clip. Only a clip whose file still exists can be renewed.
+-- name: RenewGenerationStored :execrows
+UPDATE generations SET stored_until = $2 WHERE id = $1 AND stored_path <> '';
+
+-- Files whose time is up; the worker deletes each file, then clears the path.
+-- name: ListExpiredStoredClips :many
+SELECT id, stored_path FROM generations
+WHERE stored_path <> '' AND stored_until < now()
+LIMIT 200;
+
+-- name: ClearGenerationStored :exec
+UPDATE generations SET stored_path = '' WHERE id = $1;

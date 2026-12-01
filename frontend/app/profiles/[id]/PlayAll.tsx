@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Modal, Space, Typography } from "antd";
-import { shotVoiceSrc } from "@/lib/api";
+import { clipSrc, shotVoiceSrc } from "@/lib/api";
 import { mobileModal } from "@/lib/ui";
 import type { Shot } from "@/lib/types";
 
@@ -87,7 +87,7 @@ function Player({ videoId, shots, skipped }: { videoId: string; shots: Shot[]; s
       <video
         key={shot.id}
         ref={video}
-        src={shot.take!.output}
+        src={clipSrc(shot.take!)}
         autoPlay={playing}
         muted={voiceSrc !== undefined}
         playsInline

@@ -55,6 +55,10 @@ type Config struct {
 	// local dev without an API key.
 	FakeFal bool
 
+	// ClipStoreDir is where finished clips are kept when Settings names no folder
+	// (CLIP_STORE_DIR, default ./data/clips). Settings can override it at any time.
+	ClipStoreDir string
+
 	// Single-admin credentials. No user table yet (Phase 1 scope).
 	AdminUsername string
 	AdminPassword string
@@ -100,6 +104,7 @@ func Load() (Config, error) {
 		CookieSecure:  getenvBool("COOKIE_SECURE", false),
 		CORSOrigin:    getenv("CORS_ORIGIN", "http://localhost:3000"),
 		FakeFal:       getenvBool("AI_FAKE_FAL", false),
+		ClipStoreDir:  getenv("CLIP_STORE_DIR", "data/clips"),
 
 		YouTubeClientID:     os.Getenv("YOUTUBE_CLIENT_ID"),
 		YouTubeClientSecret: os.Getenv("YOUTUBE_CLIENT_SECRET"),

@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -30,8 +31,8 @@ type exportShot struct {
 	AudioStale bool   // the narration changed after the audio was made
 	// Talking: the take was made by a lip-sync model, so the clip itself carries the voice-over,
 	// in sync with the mouth (the separate mp3 is only a copy).
-	Talking bool
-	Narration  string
+	Talking   bool
+	Narration string
 }
 
 // fetchFunc opens a clip for reading.
@@ -194,6 +195,8 @@ func (h *Handler) exportZip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A clip with a stored copy is read from the disk first (fal links die after a week).
+	stored := map[string]string{}
 	var out []exportShot
 	var anything bool
 	for _, s := range shots {
@@ -227,7 +230,14 @@ func (h *Handler) exportZip(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"video-export.zip\"; filename*=UTF-8''%s",
 		url.PathEscape(fileSafe(v.Title)+".zip")))
 	w.Header().Set("Cache-Control", "no-store")
-	if err := writeExportZip(r.Context(), w, v.Title, out, httpFetch); err != nil {
+	if err := writeExportZip(r.Context(), w, v.Title, out, func(ctx context.Context, u string) (io.ReadCloser, error) {
+		if p := stored[u]; p != "" {
+			if f, err := os.Open(p); err == nil {
+				return f, nil
+			}
+		}
+		return httpFetch(ctx, u)
+	}); err != nil {
 		// The headers are gone, so the browser just sees a short file; say why here.
 		log.Printf("export: video %s: %v", pgconv.UUIDString(v.ID), err)
 	}

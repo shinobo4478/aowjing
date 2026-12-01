@@ -425,6 +425,8 @@ SELECT g.id AS id,
        g.error AS error,
        g.seconds AS seconds,
        g.video_model AS video_model,
+       g.stored_path AS stored_path,
+       g.stored_until AS stored_until,
        g.created_at AS created_at
 FROM generations g
 WHERE g.shot_id = $1
@@ -432,13 +434,15 @@ ORDER BY g.created_at DESC
 `
 
 type ListShotAttemptsRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	Status     string             `json:"status"`
-	Output     string             `json:"output"`
-	Error      string             `json:"error"`
-	Seconds    int16              `json:"seconds"`
-	VideoModel string             `json:"video_model"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	ID          pgtype.UUID        `json:"id"`
+	Status      string             `json:"status"`
+	Output      string             `json:"output"`
+	Error       string             `json:"error"`
+	Seconds     int16              `json:"seconds"`
+	VideoModel  string             `json:"video_model"`
+	StoredPath  string             `json:"stored_path"`
+	StoredUntil pgtype.Timestamptz `json:"stored_until"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
 // Every attempt at one shot, newest first, for choosing the take to use.
@@ -458,6 +462,8 @@ func (q *Queries) ListShotAttempts(ctx context.Context, shotID pgtype.UUID) ([]L
 			&i.Error,
 			&i.Seconds,
 			&i.VideoModel,
+			&i.StoredPath,
+			&i.StoredUntil,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -479,6 +485,8 @@ SELECT DISTINCT ON (g.shot_id)
        g.error AS error,
        g.seconds AS seconds,
        g.video_model AS video_model,
+       g.stored_path AS stored_path,
+       g.stored_until AS stored_until,
        g.created_at AS created_at,
        (SELECT COUNT(*) FROM generations x WHERE x.shot_id = g.shot_id)::int AS attempts
 FROM generations g
@@ -487,15 +495,17 @@ ORDER BY g.shot_id, g.created_at DESC
 `
 
 type ListShotLatestGenerationsRow struct {
-	ShotID     pgtype.UUID        `json:"shot_id"`
-	ID         pgtype.UUID        `json:"id"`
-	Status     string             `json:"status"`
-	Output     string             `json:"output"`
-	Error      string             `json:"error"`
-	Seconds    int16              `json:"seconds"`
-	VideoModel string             `json:"video_model"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	Attempts   int32              `json:"attempts"`
+	ShotID      pgtype.UUID        `json:"shot_id"`
+	ID          pgtype.UUID        `json:"id"`
+	Status      string             `json:"status"`
+	Output      string             `json:"output"`
+	Error       string             `json:"error"`
+	Seconds     int16              `json:"seconds"`
+	VideoModel  string             `json:"video_model"`
+	StoredPath  string             `json:"stored_path"`
+	StoredUntil pgtype.Timestamptz `json:"stored_until"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	Attempts    int32              `json:"attempts"`
 }
 
 // The newest attempt at each shot of a video, and how many attempts there have
@@ -518,6 +528,8 @@ func (q *Queries) ListShotLatestGenerations(ctx context.Context, videoID pgtype.
 			&i.Error,
 			&i.Seconds,
 			&i.VideoModel,
+			&i.StoredPath,
+			&i.StoredUntil,
 			&i.CreatedAt,
 			&i.Attempts,
 		); err != nil {
@@ -540,6 +552,8 @@ SELECT DISTINCT ON (s.id)
        g.error AS error,
        g.seconds AS seconds,
        g.video_model AS video_model,
+       g.stored_path AS stored_path,
+       g.stored_until AS stored_until,
        g.created_at AS created_at,
        COALESCE(g.id = s.chosen_generation_id, false)::boolean AS chosen
 FROM video_shots s
@@ -549,15 +563,17 @@ ORDER BY s.id, COALESCE(g.id = s.chosen_generation_id, false) DESC, g.created_at
 `
 
 type ListShotTakesRow struct {
-	ShotID     pgtype.UUID        `json:"shot_id"`
-	ID         pgtype.UUID        `json:"id"`
-	Status     string             `json:"status"`
-	Output     string             `json:"output"`
-	Error      string             `json:"error"`
-	Seconds    int16              `json:"seconds"`
-	VideoModel string             `json:"video_model"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	Chosen     bool               `json:"chosen"`
+	ShotID      pgtype.UUID        `json:"shot_id"`
+	ID          pgtype.UUID        `json:"id"`
+	Status      string             `json:"status"`
+	Output      string             `json:"output"`
+	Error       string             `json:"error"`
+	Seconds     int16              `json:"seconds"`
+	VideoModel  string             `json:"video_model"`
+	StoredPath  string             `json:"stored_path"`
+	StoredUntil pgtype.Timestamptz `json:"stored_until"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	Chosen      bool               `json:"chosen"`
 }
 
 // The take of each shot of a video: the one the owner chose if it succeeded,
@@ -579,6 +595,8 @@ func (q *Queries) ListShotTakes(ctx context.Context, videoID pgtype.UUID) ([]Lis
 			&i.Error,
 			&i.Seconds,
 			&i.VideoModel,
+			&i.StoredPath,
+			&i.StoredUntil,
 			&i.CreatedAt,
 			&i.Chosen,
 		); err != nil {

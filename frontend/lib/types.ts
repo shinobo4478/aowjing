@@ -159,6 +159,10 @@ export interface Generation {
   /** Generated text, or — when outputKind is "video" — a URL. */
   output: string;
   outputKind: "text" | "video";
+  /** Stored copy of a video clip, like ShotAttempt. */
+  storedUrl: string;
+  storedUntil: string;
+  storedExpired: boolean;
   status: "pending" | "succeeded" | "failed";
   /** Failure message when status is "failed". */
   error: string;
@@ -231,6 +235,11 @@ export interface ShotAttempt {
   /** Made by a lip-sync model: the clip carries the voice-over in sync with the mouth, so it is
    *  played with its own sound and never with the shot's separate voice-over. */
   talking: boolean;
+  /** The stored copy on the server's disk (a path to call on the API, "" = none), when it expires, and
+   *  whether it already has. Play `clipSrc(attempt)`, which prefers the copy. */
+  storedUrl: string;
+  storedUntil: string;
+  storedExpired: boolean;
 }
 
 /** One shot of a video: the editable plan plus its newest attempt. */
@@ -403,6 +412,18 @@ export interface Settings {
    *  zone, saved with it so "today" starts at the owner's midnight. */
   dailyCapUsd: string;
   dailyCapTz: string;
+  /** Folder finished clips are copied to ("" = the server's default) and days a copy is kept ("" = 30). */
+  clipStoreDir: string;
+  clipRetentionDays: string;
+}
+
+/** What the server says about the clip store (GET /settings, `clipStore`). */
+export interface ClipStoreInfo {
+  /** The folder new clips go to now. */
+  dir: string;
+  /** The folder used while the setting is empty. */
+  defaultDir: string;
+  days: number;
 }
 
 /** One video model as GET /studio/pricing describes it. */

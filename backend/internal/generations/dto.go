@@ -1,6 +1,7 @@
 package generations
 
 import (
+	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 )
@@ -25,12 +26,19 @@ type generationDTO struct {
 	Model            string `json:"model"`
 	// What fal really charged for this clip, in USD; null until fal's billing
 	// shows it (or for text-only runs and clips made before this was tracked).
-	CostUSD   *float64 `json:"costUsd"`
-	CreatedAt string   `json:"createdAt"`
+	CostUSD *float64 `json:"costUsd"`
+	// A stored copy of the clip (see clipstore): the route that serves it while it exists, when it
+	// expires, and whether it already has. Empty when never stored.
+	StoredURL     string `json:"storedUrl"`
+	StoredUntil   string `json:"storedUntil"`
+	StoredExpired bool   `json:"storedExpired"`
+	CreatedAt     string `json:"createdAt"`
 }
 
 func modelDTO(g sqlc.Generation, templateName string) generationDTO {
+	storedURL, storedUntil, storedExpired := clipstore.Info(pgconv.UUIDString(g.ID), g.StoredPath, g.StoredUntil)
 	return generationDTO{
+		StoredURL: storedURL, StoredUntil: storedUntil, StoredExpired: storedExpired,
 		ID:               pgconv.UUIDString(g.ID),
 		ProfileID:        pgconv.UUIDString(g.ProfileID),
 		PromptTemplateID: pgconv.UUIDString(g.PromptTemplateID),
@@ -70,6 +78,8 @@ func listRowDTO(r sqlc.ListGenerationsByProfileRow) generationDTO {
 		Provider:         r.Provider,
 		Model:            r.Model,
 		CostUsd:          r.CostUsd,
+		StoredPath:       r.StoredPath,
+		StoredUntil:      r.StoredUntil,
 		CreatedAt:        r.CreatedAt,
 	}, deref(r.TemplateName))
 }
@@ -92,6 +102,8 @@ func getRowDTO(r sqlc.GetGenerationRow) generationDTO {
 		Provider:         r.Provider,
 		Model:            r.Model,
 		CostUsd:          r.CostUsd,
+		StoredPath:       r.StoredPath,
+		StoredUntil:      r.StoredUntil,
 		CreatedAt:        r.CreatedAt,
 	}, deref(r.TemplateName))
 }

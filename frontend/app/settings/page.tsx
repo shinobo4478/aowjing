@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { App, Button, Form, Grid, Input, Spin, Tabs, Typography } from "antd";
-import { getSettings, updateSettings } from "@/lib/api";
-import type { Settings } from "@/lib/types";
+import { getClipStoreInfo, getSettings, updateSettings } from "@/lib/api";
+import type { ClipStoreInfo, Settings } from "@/lib/types";
 import { pageLede, pageTitle } from "@/lib/ui";
 import VoiceSamples from "./VoiceSamples";
 
@@ -29,6 +29,7 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState("keys");
+  const [clipInfo, setClipInfo] = useState<ClipStoreInfo | null>(null);
   // Vertical tabs need width: on a narrow screen they go along the top instead.
   const screens = Grid.useBreakpoint();
   const wide = screens.md ?? true;
@@ -42,6 +43,7 @@ export default function SettingsPage() {
         ),
       )
       .finally(() => setLoading(false));
+    getClipStoreInfo().then(setClipInfo).catch(() => {});
   }, [form, message]);
 
   async function onFinish(values: Settings) {
@@ -51,6 +53,7 @@ export default function SettingsPage() {
       const dailyCapTz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
       const saved = await updateSettings({ ...values, dailyCapTz });
       form.setFieldsValue(saved);
+      getClipStoreInfo().then(setClipInfo).catch(() => {});
       message.success("Settings saved.");
     } catch (err) {
       message.error(err instanceof Error ? err.message : "Failed to save.");
@@ -149,6 +152,45 @@ export default function SettingsPage() {
             extra="Stops clips and pictures from being started once today's fal.ai spend (real bills, plus the estimated price of anything still rendering or not billed yet) would pass this amount. The day starts at midnight in this browser's time zone. Leave empty for no limit."
           >
             <Input prefix="$" inputMode="decimal" autoComplete="off" placeholder="e.g. 10" />
+          </Form.Item>
+          {saveButton}
+        </div>
+      ),
+    },
+    {
+      key: "storage",
+      label: "Storage",
+      forceRender: true,
+      children: (
+        <div style={{ maxWidth: 520 }}>
+          <SectionHead title="Saved clips">
+            The server keeps a copy of every finished clip (fal's own links die after about a week) and deletes it when its time is up. The prompt, cost and history stay.
+          </SectionHead>
+          <Form.Item
+            label="Folder for clips"
+            name="clipStoreDir"
+            extra={
+              clipInfo
+                ? `In use now: . Leave empty for the default (). This is a folder on the computer that runs the server and the worker (a full path such as D:\Clips). Clips saved earlier stay where they are until they expire.`
+                : "A full path on the computer that runs the server and the worker. Leave empty for the default."
+            }
+          >
+            <Input autoComplete="off" placeholder={clipInfo?.defaultDir ?? "D:\Clips"} />
+          </Form.Item>
+          <Form.Item
+            label="Days to keep a clip"
+            name="clipRetentionDays"
+            rules={[
+              {
+                validator: (_, v: string | undefined) =>
+                  !v?.trim() || (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 365)
+                    ? Promise.resolve()
+                    : Promise.reject(new Error("Enter a whole number from 1 to 365, or leave it empty for 30.")),
+              },
+            ]}
+            extra="Applies to clips made from now on; a clip can be renewed from its card. Empty = 30."
+          >
+            <Input inputMode="numeric" autoComplete="off" placeholder="30" />
           </Form.Item>
           {saveButton}
         </div>

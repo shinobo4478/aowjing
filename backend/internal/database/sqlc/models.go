@@ -58,6 +58,8 @@ type Generation struct {
 	Beats            []byte             `json:"beats"`
 	FalRequestID     string             `json:"fal_request_id"`
 	CostUsd          *float64           `json:"cost_usd"`
+	StoredPath       string             `json:"stored_path"`
+	StoredUntil      pgtype.Timestamptz `json:"stored_until"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 }
 

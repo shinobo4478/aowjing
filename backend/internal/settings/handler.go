@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/spendcap"
 )
@@ -31,14 +33,17 @@ import (
 //   - dailyCapUsd / dailyCapTz: optional daily spending limit in USD (empty = no
 //     limit) and the owner's IANA time zone, which the screen saves with it so
 //     "today" starts at the owner's midnight (see internal/spendcap).
-var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz"}
+//   - clipStoreDir / clipRetentionDays: the folder finished clips are copied to (empty = the
+//     server's default) and how many days a copy is kept (empty = 30); see internal/clipstore.
+var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", clipstore.SettingDir, clipstore.SettingDays}
 
 type Handler struct {
-	q *sqlc.Queries
+	q     *sqlc.Queries
+	store *clipstore.DiskStore
 }
 
-func NewHandler(q *sqlc.Queries) *Handler {
-	return &Handler{q: q}
+func NewHandler(q *sqlc.Queries, store *clipstore.DiskStore) *Handler {
+	return &Handler{q: q, store: store}
 }
 
 // Routes returns the router to mount at /settings.
@@ -73,7 +78,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to load settings.")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
+	writeJSON(w, http.StatusOK, h.reply(r, settings))
 }
 
 func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
@@ -92,6 +97,18 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 	if v := strings.TrimSpace(body["dailyCapUsd"]); v != "" && spendcap.ParseCap(v) <= 0 {
 		writeError(w, http.StatusBadRequest, "The daily limit must be a number above 0 (leave it empty for no limit).")
 		return
+	}
+	if v, ok := body[clipstore.SettingDir]; ok {
+		if err := clipstore.Check(v); err != nil {
+			writeError(w, http.StatusBadRequest, "Clip folder: "+err.Error())
+			return
+		}
+	}
+	if v := strings.TrimSpace(body[clipstore.SettingDays]); v != "" {
+		if n, err := strconv.Atoi(v); err != nil || n < clipstore.MinDays || n > clipstore.MaxDays {
+			writeError(w, http.StatusBadRequest, "Days to keep a clip must be a whole number from 1 to 365 (leave it empty for 30).")
+			return
+		}
 	}
 	if tz := strings.TrimSpace(body["dailyCapTz"]); tz != "" {
 		if _, err := time.LoadLocation(tz); err != nil {
@@ -115,7 +132,7 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Saved, but failed to reload settings.")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
+	writeJSON(w, http.StatusOK, h.reply(r, settings))
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -126,4 +143,18 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func writeError(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+// reply is the settings plus what the screen needs to explain the clip store: the folder in
+// use now, the folder used when the setting is empty, and the days a clip is kept.
+func (h *Handler) reply(r *http.Request, settings map[string]string) map[string]any {
+	out := map[string]any{"settings": settings}
+	if h.store != nil {
+		out["clipStore"] = map[string]any{
+			"dir":        h.store.Dir(r.Context()),
+			"defaultDir": h.store.Fallback(),
+			"days":       h.store.Days(r.Context()),
+		}
+	}
+	return out
 }

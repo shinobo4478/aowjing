@@ -30,6 +30,7 @@ import type {
   CastMember,
   CastRole,
   Settings,
+  ClipStoreInfo,
   Shot,
   ShotAttempt,
   ShotInput,
@@ -1007,4 +1008,25 @@ export function planWorkflowScenes(id: string) {
     costUsd: number;
     model: string;
   }>(`/workflows/${id}/plan-scenes`, { method: "POST" });
+}
+
+// --- Stored copies of clips (the server keeps a copy of each finished clip, with an expiry) ---
+
+/** Where to play a clip from: the copy stored by the server while it exists (it outlives fal's
+ *  link, which dies after about a week), else the provider's link. */
+export function clipSrc(a: { output: string; storedUrl?: string }): string {
+  return a.storedUrl ? `${API_BASE}${a.storedUrl}` : a.output;
+}
+
+/** Keeps a stored clip for `days` more days (the default retention when left out). */
+export function keepClip(generationId: string, days?: number) {
+  return request<{ storedUntil: string }>(`/generations/${generationId}/keep`, {
+    method: "POST",
+    body: JSON.stringify(days ? { days } : {}),
+  });
+}
+
+/** The clip folder in use now, the default folder and the retention days. */
+export function getClipStoreInfo() {
+  return request<{ clipStore?: ClipStoreInfo }>("/settings").then((r) => r.clipStore ?? null);
 }

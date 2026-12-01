@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 	"github.com/shinobo4478/aowjing/backend/internal/products"
@@ -30,12 +31,13 @@ type Enqueuer interface {
 }
 
 type Handler struct {
-	q   *sqlc.Queries
-	enq Enqueuer
+	q     *sqlc.Queries
+	enq   Enqueuer
+	store *clipstore.DiskStore
 }
 
-func NewHandler(q *sqlc.Queries, enq Enqueuer) *Handler {
-	return &Handler{q: q, enq: enq}
+func NewHandler(q *sqlc.Queries, enq Enqueuer, store *clipstore.DiskStore) *Handler {
+	return &Handler{q: q, enq: enq, store: store}
 }
 
 // Routes returns the router to mount at /generations.
@@ -45,6 +47,8 @@ func (h *Handler) Routes() http.Handler {
 	r.Post("/", h.run)
 	r.Get("/{id}", h.get)
 	r.Delete("/{id}", h.delete)
+	r.Get("/{id}/video", h.video)
+	r.Post("/{id}/keep", h.keep)
 	return r
 }
 
@@ -308,6 +312,12 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	if n == 0 {
 		writeError(w, http.StatusNotFound, "Generation not found.")
 		return
+	}
+	// The stored copy goes with the row (a stray file is harmless, so a failure is only logged).
+	if row.StoredPath != "" {
+		if err := h.store.Delete(row.StoredPath); err != nil {
+			log.Printf("delete stored clip %s: %v", row.StoredPath, err)
+		}
 	}
 	// Drop the uploaded picture once no clip uses it. A failure here only
 	// leaves a stray image behind, so it does not fail the delete.

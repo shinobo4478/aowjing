@@ -3,6 +3,7 @@ package videos
 import (
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 	"github.com/shinobo4478/aowjing/backend/internal/studio"
@@ -52,6 +53,12 @@ type attemptDTO struct {
 	// Talking: this clip was made by a lip-sync model, so it carries the voice-over IN SYNC with the
 	// mouth and must be played with its own sound (never with the shot's separate voice-over).
 	Talking bool `json:"talking"`
+
+	// The stored copy (see clipstore): the route that serves it while it exists, when it expires, and
+	// whether it already has. The screen plays StoredURL first, else Output.
+	StoredURL     string `json:"storedUrl"`
+	StoredUntil   string `json:"storedUntil"`
+	StoredExpired bool   `json:"storedExpired"`
 }
 
 type shotDTO struct {
@@ -150,6 +157,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 			CreatedAt: pgconv.TimeString(latest.CreatedAt),
 			Talking:   studio.ValidLipsync(latest.VideoModel),
 		}
+		d.Latest.StoredURL, d.Latest.StoredUntil, d.Latest.StoredExpired = clipstore.Info(d.Latest.ID, latest.StoredPath, latest.StoredUntil)
 	}
 	if take != nil {
 		d.TakeChosen = take.Chosen
@@ -162,6 +170,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 			CreatedAt: pgconv.TimeString(take.CreatedAt),
 			Talking:   studio.ValidLipsync(take.VideoModel),
 		}
+		d.Take.StoredURL, d.Take.StoredUntil, d.Take.StoredExpired = clipstore.Info(d.Take.ID, take.StoredPath, take.StoredUntil)
 	}
 	return d
 }

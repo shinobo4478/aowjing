@@ -160,6 +160,8 @@ SELECT g.id AS id,
        g.error AS error,
        g.seconds AS seconds,
        g.video_model AS video_model,
+       g.stored_path AS stored_path,
+       g.stored_until AS stored_until,
        g.created_at AS created_at
 FROM generations g
 WHERE g.shot_id = $1
@@ -185,6 +187,8 @@ SELECT DISTINCT ON (s.id)
        g.error AS error,
        g.seconds AS seconds,
        g.video_model AS video_model,
+       g.stored_path AS stored_path,
+       g.stored_until AS stored_until,
        g.created_at AS created_at,
        COALESCE(g.id = s.chosen_generation_id, false)::boolean AS chosen
 FROM video_shots s
@@ -204,6 +208,8 @@ SELECT DISTINCT ON (g.shot_id)
        g.error AS error,
        g.seconds AS seconds,
        g.video_model AS video_model,
+       g.stored_path AS stored_path,
+       g.stored_until AS stored_until,
        g.created_at AS created_at,
        (SELECT COUNT(*) FROM generations x WHERE x.shot_id = g.shot_id)::int AS attempts
 FROM generations g

@@ -10,6 +10,7 @@ import (
 
 	"github.com/shinobo4478/aowjing/backend/internal/auth"
 	"github.com/shinobo4478/aowjing/backend/internal/channels"
+	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
 	"github.com/shinobo4478/aowjing/backend/internal/config"
 	"github.com/shinobo4478/aowjing/backend/internal/credits"
 	"github.com/shinobo4478/aowjing/backend/internal/dashboard"
@@ -40,6 +41,8 @@ type Server struct {
 // New builds the HTTP handler for the API, with middleware and routes mounted.
 func New(db *pgxpool.Pool, cfg config.Config, q *queue.Client) http.Handler {
 	queries := sqlc.New(db)
+	// Finished clips are copied here (folder and days come from Settings, else the environment).
+	clips := clipstore.NewDisk(cfg.ClipStoreDir, generations.SettingReader(queries))
 	s := &Server{db: db, q: queries}
 	authr := auth.New(queries, cfg.AdminUsername, cfg.AdminPassword, cfg.CookieSecure)
 
@@ -60,7 +63,7 @@ func New(db *pgxpool.Pool, cfg config.Config, q *queue.Client) http.Handler {
 		r.Mount("/profiles", profiles.NewHandler(queries).Routes())
 		r.Mount("/channels", channels.NewHandler(queries).Routes())
 		r.Mount("/prompt-templates", prompttemplates.NewHandler(queries).Routes())
-		r.Mount("/settings", settings.NewHandler(queries).Routes())
+		r.Mount("/settings", settings.NewHandler(queries, clips).Routes())
 		r.Get("/studio/pricing", s.handleStudioPricing)
 		r.Mount("/credits", credits.NewHandler(queries).Routes())
 		r.Mount("/dashboard", dashboard.NewHandler(queries).Routes())
@@ -76,7 +79,7 @@ func New(db *pgxpool.Pool, cfg config.Config, q *queue.Client) http.Handler {
 		r.Mount("/placements", products.NewPlacementHandler(db, queries).Routes())
 
 		// POST only enqueues; cmd/worker runs the generation.
-		r.Mount("/generations", generations.NewHandler(queries, q).Routes())
+		r.Mount("/generations", generations.NewHandler(queries, q, clips).Routes())
 
 		// OAuth connect + (later) publish for one platform: YouTube.
 		r.Mount("/youtube", youtube.NewHandler(queries, cfg).Routes())

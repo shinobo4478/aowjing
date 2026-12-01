@@ -1,9 +1,11 @@
 "use client";
 
+import StoredNote from "./StoredNote";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { App, Button, Empty, Popconfirm, Space, Table, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import {
+  clipSrc,
   deleteGeneration,
   fetchFalCosts,
   imageSrc,
@@ -353,13 +355,19 @@ export default function GenerationsSection({
                 {row.status === "succeeded" && row.outputKind === "video" ? (
                   <div style={{ marginTop: 4 }}>
                     <video
-                      src={row.output}
+                      src={clipSrc(row)}
                       controls
                       style={{ maxWidth: "100%", maxHeight: 320, display: "block" }}
                     />
-                    <a href={row.output} target="_blank" rel="noreferrer">
+                    <a href={clipSrc(row)} target="_blank" rel="noreferrer">
                       Open video ↗
                     </a>
+                    <StoredNote
+                      key={row.id}
+                      generationId={row.id}
+                      storedUntil={row.storedUntil}
+                      storedExpired={row.storedExpired}
+                    />
                   </div>
                 ) : (
                   <pre style={preStyle}>
