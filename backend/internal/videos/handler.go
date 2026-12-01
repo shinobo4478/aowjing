@@ -60,6 +60,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Put("/{id}/model", h.setModel)
 	r.Put("/{id}/aspect", h.setAspect)
 	r.Put("/{id}/camera", h.setCamera)
+	r.Put("/{id}/product", h.setProduct)
 	r.Post("/{id}/scenes", h.createScene)
 	r.Put("/{id}/scenes/{sceneId}", h.updateScene)
 	r.Delete("/{id}/scenes/{sceneId}", h.deleteScene)
@@ -137,7 +138,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		VideoAudio *bool  `json:"videoAudio"`
 		// Aspect is the frame shape of the video ("9:16"...), left out = the default.
 		Aspect string `json:"aspect"`
-		// Camera is "gentle" or "static", left out = the profile's default.
+		// Camera is "gentle", "static" or "handheld", left out = the profile's default (a review starts handheld).
 		Camera string `json:"camera"`
 	}
 	if !decode(w, r, &body) {
@@ -1068,8 +1069,20 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "camera", cameraMsg)
 		return
 	}
+	review := scriptwriter.Mode(body.Mode) == scriptwriter.ModeReview
+	if review {
+		// A review is ONE clip made by a model that speaks: Gemini Omni (the model's capability, not its name).
+		if !model.SpokenLines {
+			writeFieldError(w, "mode", "A review is made by a model whose people speak inside the clip (Gemini Omni); choose that model, or another format.")
+			return
+		}
+		body.Shots = 1
+		if strings.TrimSpace(body.Camera) == "" {
+			camera = studio.CameraHandheld
+		}
+	}
 	if !scriptwriter.ValidMode(body.Mode) {
-		writeFieldError(w, "mode", "Choose general, product, film or explainer.")
+		writeFieldError(w, "mode", "Choose general, product, film, explainer or review.")
 		return
 	}
 	if body.Seconds == 0 {
@@ -1083,6 +1096,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		ProfileName: profile.Name, Niche: profile.Niche, Description: profile.Description,
 		Mode: scriptwriter.Mode(body.Mode), VideoStyle: profile.VideoStyle,
 		SecondsOptions: model.Seconds,
+		MaxSeconds:     model.Seconds[len(model.Seconds)-1],
 		// Kling 4.0 can cut between beats inside one clip: the writer may then tell a shot as beats.
 		MultiPrompt: model.MultiPrompt,
 		// How the camera should behave: decides each shot's camera sentence.
@@ -1100,7 +1114,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 	for _, m := range chosen {
 		brief.Cast = append(brief.Cast, scriptwriter.CastNote{Role: m.Role, Name: m.Name, Note: m.Note})
 	}
-	if brief.Mode == scriptwriter.ModeProduct {
+	if brief.Mode == scriptwriter.ModeProduct || brief.Mode == scriptwriter.ModeReview {
 		product, msg, err := h.productNote(r.Context(), body.ProductID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "Failed to load the product.")
@@ -1153,6 +1167,13 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "The draft was written but the video was not saved.")
 		return
 	}
+	if brief.Product != nil {
+		if pid, perr := pgconv.ParseUUID(body.ProductID); perr == nil {
+			if updated, err := h.q.SetVideoProduct(r.Context(), sqlc.SetVideoProductParams{ID: v.ID, ProductID: pid}); err == nil {
+				v = updated
+			}
+		}
+	}
 	for _, s := range d.Shots {
 		created, err := h.q.CreateShotWithPlan(r.Context(), sqlc.CreateShotWithPlanParams{
 			VideoID: v.ID, Prompt: s.MotionPrompt, Seconds: int16(s.Seconds), PicturePrompt: s.PicturePrompt, EndPicturePrompt: s.EndPicturePrompt,
@@ -1163,7 +1184,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 			// A shot told as beats: the clip cuts between them (its prompt and seconds above are their sum).
 			bs := make([]beat, len(s.Beats))
 			for i, b := range s.Beats {
-				bs[i] = beat{Prompt: b.Prompt, PromptTh: b.PromptTh, Seconds: b.Seconds}
+				bs[i] = beat{Prompt: b.Prompt, PromptTh: b.PromptTh, Seconds: b.Seconds, Say: b.Say}
 			}
 			_, err = h.q.SetShotBeats(r.Context(), sqlc.SetShotBeatsParams{ID: created.ID, Beats: encodeBeats(bs)})
 		}
@@ -1237,7 +1258,7 @@ func (h *Handler) productNote(ctx context.Context, rawID string) (*scriptwriter.
 	for i, pic := range pics {
 		states[i] = pic.Label
 	}
-	return &scriptwriter.ProductNote{Name: p.Name, Note: p.Note, States: states}, "", nil
+	return &scriptwriter.ProductNote{Name: p.Name, Note: p.Note, PriceTHB: int(p.PriceThb), States: states}, "", nil
 }
 
 // truncateRunes cuts s to at most n characters (not bytes).

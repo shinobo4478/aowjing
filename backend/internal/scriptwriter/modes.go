@@ -24,13 +24,17 @@ const (
 	// Thai narration, one idea per shot, and the pictures illustrate it. The clip
 	// is silent; the narration is spoken by the profile's narrator voice later.
 	ModeExplainer Mode = "explainer"
+	// ModeReview is a short UGC-style product review made as ONE clip by a model that speaks (Gemini Omni): one
+	// first-frame picture, two to four timed parts with a hard cut between them, a Thai line spoken in each, the
+	// real product from its reference pictures.
+	ModeReview Mode = "review"
 )
 
 // ValidMode reports whether s names a mode. The empty string is accepted and
 // means ModeGeneral.
 func ValidMode(s string) bool {
 	switch Mode(s) {
-	case "", ModeGeneral, ModeProduct, ModeFilm, ModeExplainer:
+	case "", ModeGeneral, ModeProduct, ModeFilm, ModeExplainer, ModeReview:
 		return true
 	}
 	return false
@@ -51,6 +55,8 @@ type ProductNote struct {
 	// Note is the owner's own note on the product; the only source of claims the
 	// video may make about it.
 	Note string
+	// PriceTHB is the catalog price in whole baht (0 = not set): the only price a review may say.
+	PriceTHB int
 	// States are the labels of the product's pictures ("cap closed", "cap open"):
 	// the only states the video may show it in.
 	States []string
@@ -81,6 +87,8 @@ FORMAT: SHORT FILM WITH A JOKE. A short story with a dry, satirical twist, told 
 - Keep every action simple enough for an AI clip: plain movements, one clear beat per shot.`
 	case ModeExplainer:
 		return explainerRules
+	case ModeReview:
+		return reviewRules
 	}
 	return ""
 }
@@ -151,6 +159,9 @@ func userProductBlock(p *ProductNote) string {
 	var s strings.Builder
 	s.WriteString("\nPRODUCT:\n")
 	fmt.Fprintf(&s, "- Name (for your understanding only; never write it in the English fields): %s\n", p.Name)
+	if p.PriceTHB > 0 {
+		fmt.Fprintf(&s, "- Price in the catalog: %d baht (the only price the video may say; say it in Thai words)\n", p.PriceTHB)
+	}
 	if n := strings.TrimSpace(p.Note); n != "" {
 		fmt.Fprintf(&s, "- Owner's note (the only claims the video may make): %s\n", n)
 	} else {
@@ -196,7 +207,10 @@ func systemFor(b Brief) string {
 	if b.Camera == studio.CameraGentle {
 		s += "\n" + gentleCameraRules
 	}
-	if b.MultiPrompt && b.Mode != ModeExplainer {
+	if b.Camera == studio.CameraHandheld {
+		s += "\n" + handheldCameraRules
+	}
+	if b.MultiPrompt && b.Mode != ModeExplainer && b.Mode != ModeReview {
 		s += "\n" + multiPromptRules
 	}
 	return s
@@ -234,4 +248,23 @@ CAMERA MOVEMENT (this video asks for gentle camera movement). This REPLACES the 
 - Give a shot ONE slow, small push-in toward its subject as its camera sentence, in this form: "Very slow, slight push-in toward the [subject]; nothing else about the camera changes." Use it where attention should build: a reaction, a close or medium shot of the subject, a moment the viewer should lean into. About two shots in three get it, so the video does not feel the same shot after shot.
 - Keep "Static camera, no zoom." for: a shot that chains (it has an "endPicturePrompt": the end picture has the same camera), a wide shot where the action across the frame is the point, a shot of 3 seconds or less, and a closing shot that holds an image.
 - Only the push-in. Never a pull-back, pan, tilt, orbit or any move that shows what is outside the starting picture, and never "Static camera" together with a move in one prompt.
+`
+
+// handheldCameraRules is added when the video's camera setting is handheld: the look of footage a person shot
+// on a phone. It REPLACES the default static camera sentence for every shot.
+const handheldCameraRules = `
+CAMERA (this video asks for a handheld phone look). This REPLACES the default "Static camera, no zoom." and any push-in:
+- Every shot's camera sentence is: "Handheld phone footage, slight natural shake; nothing else about the camera changes." The framing stays what the starting picture shows (a selfie or a person filming), so nothing new is revealed by the camera.
+- Never a pull-back, pan, tilt or orbit, and never "Static camera" in the same prompt.
+`
+
+// reviewRules is the format of a UGC product review made as ONE clip by a model that speaks.
+const reviewRules = `
+FORMAT: PRODUCT REVIEW IN ONE CLIP (UGC). The video is ONE clip of a person talking to the camera about the real product under PRODUCT, like a creator's own phone video. The model that makes it speaks Thai and is given the product's real pictures, so it can show and turn the product.
+- ONE shot only. The reply has exactly one shot. Its "picturePrompt" is the FIRST FRAME: the person in the place, holding or showing the product in a listed state, looking at the camera, the moment before they start (a selfie framing, phone-camera look). "endPicturePrompt" is empty and "motionPrompt" is left out.
+- The shot has "beats": two to four timed parts that add up to the seconds asked for (each 3 to 15 seconds). Beat 1 is the hook: the person shows the product to the camera and says one short line. A middle beat shows the product doing what the owner's note says it does (turning it to show the lid or a detail, opening and closing it). The last beat is the close: the person smiles, puts the product down or keeps it in hand, and says the price line. A later beat may start "Hard cut to ..." only for a new framing of the same person and place.
+- Each beat is {"motionPrompt": string, "motionPromptTh": string, "seconds": number, "say": string}. "motionPrompt" is English, plain nouns, one continuous action, no role words and no names; it ends with the camera sentence of this video. "say" is the exact line the person speaks during that beat, in THAI, as a friend would say it to a friend: short, casual, about 3 to 4 spoken words per second of the beat at most. Every beat has a "say".
+- "say" rules: Thai letters, spaces and the product's brand name only; NO digits and no symbols: write every number in Thai words (the price in words, using exactly the catalog price under PRODUCT, never a different price or a discount you invented). Say only what the owner's note on the product supports: no invented features, numbers, health claims, rankings or comparisons, and no "best in the world". A call to act such as "รีบกดก่อนหมดนะ" is fine only in the last beat.
+- The product may be shown in the states its pictures show (listed under PRODUCT) and may be turned to show the lid, the band or the logo: the model is given its real pictures. Never describe its colour, shape or logo in words (the pictures fix them). One person, one place, plain movements.
+- Reply with exactly one shot in the same JSON shape as usual: "scene" is the place only (a real everyday place, not a studio), "sceneTh" its Thai twin.
 `

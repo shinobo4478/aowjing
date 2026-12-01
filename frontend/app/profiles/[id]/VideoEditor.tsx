@@ -26,6 +26,7 @@ import {
 } from "@/lib/api";
 import AspectField from "@/components/AspectField";
 import CameraField from "@/components/CameraField";
+import VideoProductField from "./VideoProductField";
 import VideoModelField from "@/components/VideoModelField";
 import { formatUsd } from "@/lib/format";
 import { shotClipInfo } from "@/lib/clip";
@@ -662,6 +663,19 @@ export default function VideoEditor({
             มีผลกับสิ่งที่ AI เขียนต่อจากนี้ (Draft, ให้ AI แก้ช็อตนี้, ตรวจด้วย AI) ช็อตที่เขียนไว้แล้วไม่เปลี่ยน
           </Typography.Text>
         </div>
+        {(pricingFor(pricing, video.videoModel)?.referenceImages ?? 0) > 0 && (
+          <div style={{ marginTop: 12 }}>
+            <Typography.Text>สินค้าของวิดีโอนี้ · Product</Typography.Text>
+            <div style={{ marginTop: 4 }}>
+              <VideoProductField
+                videoId={videoId}
+                productId={video.productId}
+                disabled={busy || anyPending}
+                onChanged={(id) => setVideo((cur) => (cur ? { ...cur, productId: id } : cur))}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       <SceneBox

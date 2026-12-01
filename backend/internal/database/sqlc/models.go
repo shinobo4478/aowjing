@@ -183,6 +183,7 @@ type Video struct {
 	Topic      string             `json:"topic"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	ProductID  pgtype.UUID        `json:"product_id"`
 }
 
 type VideoScene struct {

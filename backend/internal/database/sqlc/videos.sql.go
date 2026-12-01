@@ -216,7 +216,7 @@ func (q *Queries) CreateShotWithPlan(ctx context.Context, arg CreateShotWithPlan
 const createVideo = `-- name: CreateVideo :one
 INSERT INTO videos (profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at, product_id
 `
 
 type CreateVideoParams struct {
@@ -257,6 +257,7 @@ func (q *Queries) CreateVideo(ctx context.Context, arg CreateVideoParams) (Video
 		&i.Topic,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProductID,
 	)
 	return i, err
 }
@@ -357,7 +358,7 @@ func (q *Queries) GetShot(ctx context.Context, id pgtype.UUID) (VideoShot, error
 }
 
 const getVideo = `-- name: GetVideo :one
-SELECT id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at FROM videos
+SELECT id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at, product_id FROM videos
 WHERE id = $1
 `
 
@@ -377,6 +378,7 @@ func (q *Queries) GetVideo(ctx context.Context, id pgtype.UUID) (Video, error) {
 		&i.Topic,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProductID,
 	)
 	return i, err
 }
@@ -994,6 +996,41 @@ func (q *Queries) SetShotSceneID(ctx context.Context, arg SetShotSceneIDParams) 
 	return i, err
 }
 
+const setVideoProduct = `-- name: SetVideoProduct :one
+UPDATE videos
+SET product_id = $2::uuid,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at, product_id
+`
+
+type SetVideoProductParams struct {
+	ID        pgtype.UUID `json:"id"`
+	ProductID pgtype.UUID `json:"product_id"`
+}
+
+// The product a video is about (NULL = none).
+func (q *Queries) SetVideoProduct(ctx context.Context, arg SetVideoProductParams) (Video, error) {
+	row := q.db.QueryRow(ctx, setVideoProduct, arg.ID, arg.ProductID)
+	var i Video
+	err := row.Scan(
+		&i.ID,
+		&i.ProfileID,
+		&i.Title,
+		&i.Scene,
+		&i.SceneTh,
+		&i.VideoModel,
+		&i.VideoAudio,
+		&i.Aspect,
+		&i.Camera,
+		&i.Topic,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProductID,
+	)
+	return i, err
+}
+
 const updateSceneRow = `-- name: UpdateSceneRow :one
 UPDATE video_scenes
 SET name = $2,
@@ -1123,7 +1160,7 @@ UPDATE videos
 SET aspect = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at, product_id
 `
 
 type UpdateVideoAspectParams struct {
@@ -1147,6 +1184,7 @@ func (q *Queries) UpdateVideoAspect(ctx context.Context, arg UpdateVideoAspectPa
 		&i.Topic,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProductID,
 	)
 	return i, err
 }
@@ -1156,7 +1194,7 @@ UPDATE videos
 SET camera = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at, product_id
 `
 
 type UpdateVideoCameraParams struct {
@@ -1180,6 +1218,7 @@ func (q *Queries) UpdateVideoCamera(ctx context.Context, arg UpdateVideoCameraPa
 		&i.Topic,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProductID,
 	)
 	return i, err
 }
@@ -1190,7 +1229,7 @@ SET video_model = $2,
     video_audio = $3,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at, product_id
 `
 
 type UpdateVideoModelParams struct {
@@ -1215,6 +1254,7 @@ func (q *Queries) UpdateVideoModel(ctx context.Context, arg UpdateVideoModelPara
 		&i.Topic,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProductID,
 	)
 	return i, err
 }
@@ -1225,7 +1265,7 @@ SET scene = $2,
     scene_th = $3,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at, product_id
 `
 
 type UpdateVideoSceneParams struct {
@@ -1250,6 +1290,7 @@ func (q *Queries) UpdateVideoScene(ctx context.Context, arg UpdateVideoScenePara
 		&i.Topic,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProductID,
 	)
 	return i, err
 }
@@ -1259,7 +1300,7 @@ UPDATE videos
 SET title = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, created_at, updated_at, product_id
 `
 
 type UpdateVideoTitleParams struct {
@@ -1283,6 +1324,7 @@ func (q *Queries) UpdateVideoTitle(ctx context.Context, arg UpdateVideoTitlePara
 		&i.Topic,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProductID,
 	)
 	return i, err
 }

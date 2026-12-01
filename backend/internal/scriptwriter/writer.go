@@ -63,9 +63,12 @@ func (b *Brief) Validate() map[string]string {
 		errs["seconds"] = "A shot is 3 to 30 seconds long (each model takes its own lengths)."
 	}
 	if !ValidMode(string(b.Mode)) {
-		errs["mode"] = "Choose general, product, film or explainer."
+		errs["mode"] = "Choose general, product, film, explainer or review."
 	}
-	if b.Mode == ModeProduct && b.Product == nil {
+	if b.Mode == ModeReview && b.Shots != 1 {
+		errs["shots"] = "A review is one clip: one shot."
+	}
+	if (b.Mode == ModeProduct || b.Mode == ModeReview) && b.Product == nil {
 		errs["productId"] = "Choose the product this video is about."
 	}
 	return errs
@@ -124,6 +127,9 @@ func draftFrom(ctx context.Context, llm generate.LLM, model string, b Brief) (Dr
 		Temperature: 0.8,
 	}
 	opt := parseOptions{MultiPrompt: b.MultiPrompt}
+	if b.Mode == ModeReview {
+		opt = parseOptions{Review: true, MaxTotal: b.MaxSeconds}
+	}
 	if b.Mode == ModeExplainer {
 		req.MaxTokens += 300 * b.Shots // the narration of every shot, in Thai
 		opt = parseOptions{Narration: true, SecondsOptions: b.SecondsOptions}
@@ -196,6 +202,11 @@ func (fakeLLM) Complete(_ context.Context, req generate.LLMRequest) (generate.LL
 	}
 	if strings.HasPrefix(req.Prompt, "Revise this one shot.") {
 		return generate.LLMResult{Text: `{"picturePrompt":"Fake revised picture prompt: a flat character stands on a flat scale, a stomach icon drawn on its belly.","picturePromptTh":"พรอมต์ภาพที่แก้แล้วจำลอง: ตัวการ์ตูนยืนบนตาชั่ง มีไอคอนกระเพาะที่ท้อง","endPicturePrompt":"","endPicturePromptTh":"","motionPrompt":"The food icon slides out along an arrow. Static camera, no zoom.","motionPromptTh":"ไอคอนอาหารเลื่อนออกตามลูกศร กล้องนิ่ง ไม่ซูม"}`}, nil
+	}
+
+	// A review (see reviewRules): one shot told as three beats, each with a Thai line.
+	if strings.Contains(req.System, "PRODUCT REVIEW IN ONE CLIP") {
+		return generate.LLMResult{Text: `{"title":"Fake review","scene":"A riverside cafe with wooden tables, soft daylight.","sceneTh":"คาเฟ่ริมน้ำ โต๊ะไม้ แสงกลางวันนุ่มๆ","shots":[{"picturePrompt":"A woman films a selfie at a riverside cafe, holding up the product toward the camera.","picturePromptTh":"ผู้หญิงถ่ายเซลฟี่ที่คาเฟ่ริมน้ำ ชูสินค้าเข้าหากล้อง","endPicturePrompt":"","endPicturePromptTh":"","beats":[{"motionPrompt":"She holds the product up close to the camera and smiles. Handheld phone footage, slight natural shake; nothing else about the camera changes.","motionPromptTh":"เธอชูสินค้าใกล้กล้องและยิ้ม","seconds":3,"say":"ทุกคน ขวดนี้ดีมาก"},{"motionPrompt":"She turns the product to show the lid and presses it open and shut. Handheld phone footage, slight natural shake; nothing else about the camera changes.","motionPromptTh":"เธอหมุนสินค้าให้ดูฝา กดเปิดแล้วปิด","seconds":4,"say":"พกง่าย ไม่หกเลย"},{"motionPrompt":"She smiles and sets the product on the wooden table. Handheld phone footage, slight natural shake; nothing else about the camera changes.","motionPromptTh":"เธอยิ้มแล้ววางสินค้าบนโต๊ะไม้","seconds":3,"say":"ตอนนี้ลดเหลือร้อยเจ็ดสิบสี่บาท"}]}]}`}, nil
 	}
 
 	n := 3

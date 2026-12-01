@@ -2,8 +2,8 @@
 
 import { Segmented, Typography } from "antd";
 
-/** How the camera behaves in a video's clips. Mirrors studio.CameraGentle / studio.CameraStatic. */
-export type CameraMotion = "gentle" | "static";
+/** How the camera behaves in a video's clips. Mirrors studio.CameraGentle / CameraStatic / CameraHandheld. */
+export type CameraMotion = "gentle" | "static" | "handheld";
 
 export const CAMERA_OPTIONS: { value: CameraMotion; label: string; hint: string }[] = [
   {
@@ -15,6 +15,11 @@ export const CAMERA_OPTIONS: { value: CameraMotion; label: string; hint: string 
     value: "static",
     label: "นิ่ง · Static",
     hint: "ทุกช็อตกล้องนิ่ง ไม่ซูม เหมาะกับคลิปสินค้าที่ต้องแสดงสินค้าตรงตามจริงและไม่ให้โมเดลแต่งภาพเพิ่ม",
+  },
+  {
+    value: "handheld",
+    label: "ถือมือ · Handheld",
+    hint: "ดูเหมือนคลิปที่คนถือมือถือถ่ายเอง สั่นเล็กน้อยตามธรรมชาติ เหมาะกับรีวิวสไตล์ UGC / เซลฟี่ ทุกช็อตเขียนกล้องแบบเดียวกันและไม่มีการเปิดมุมใหม่",
   },
 ];
 
@@ -37,7 +42,7 @@ export default function CameraField({
     <div>
       <Segmented<CameraMotion>
         aria-label="Camera movement"
-        value={value === "static" ? "static" : "gentle"}
+        value={value === "static" || value === "handheld" ? value : "gentle"}
         disabled={disabled}
         onChange={onChange}
         options={CAMERA_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}

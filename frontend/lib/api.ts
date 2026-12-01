@@ -523,7 +523,7 @@ export function draftVideo(input: {
   /** What kind of video (the structure the AI follows): general (default),
    *  product (needs productId), film or explainer (a narrated educational clip:
    *  `seconds` is then the longest a shot may be). */
-  mode?: "general" | "product" | "film" | "explainer";
+  mode?: "general" | "product" | "film" | "explainer" | "review";
   /** The catalog product a product video is about; it must have pictures. */
   productId?: string;
   /** Material the draft must be based on (an article, notes): the only place
@@ -537,7 +537,7 @@ export function draftVideo(input: {
   castIds?: string[];
   /** The frame shape of the new video (default 9:16). */
   aspect?: string;
-  /** "gentle" or "static" camera for the new video; left out = the profile's default. */
+  /** "gentle", "static" or "handheld" camera for the new video; left out = the profile's default (a review starts handheld). */
   camera?: string;
 }) {
   return request<{ video: Video; costUsd: number; model: string; tooLongShots?: number }>("/videos/draft", {
@@ -1034,4 +1034,12 @@ export function keepClip(generationId: string, days?: number) {
 /** The clip folder in use now, the default folder and the retention days. */
 export function getClipStoreInfo() {
   return request<{ clipStore?: ClipStoreInfo }>("/settings").then((r) => r.clipStore ?? null);
+}
+
+/** Links a catalog product to a video (or, with "", removes the link): its pictures go along as references. */
+export function setVideoProduct(id: string, productId: string) {
+  return request<{ video: Video }>(`/videos/${id}/product`, {
+    method: "PUT",
+    body: JSON.stringify({ productId }),
+  });
 }
