@@ -146,7 +146,7 @@ func draftFrom(ctx context.Context, llm generate.LLM, model string, b Brief) (Dr
 		opt.MaxBeats, opt.MinBeatSeconds = b.MaxBeats, b.MinBeatSeconds
 		req.MaxTokens += 300 * b.Shots // each shot carries several beats, each with a Thai twin
 	}
-	if b.Refs {
+	if b.Refs || b.ShotCast {
 		for _, c := range storyCast(b.Cast) {
 			opt.CastNames = append(opt.CastNames, c.Name)
 		}
@@ -209,6 +209,18 @@ func (fakeLLM) Complete(_ context.Context, req generate.LLMRequest) (generate.LL
 			}
 		}
 		return generate.LLMResult{Text: `{"scenes":[{"name":"สนามแบด","scene":"A quiet indoor badminton court at dusk, a wooden bench along the left wall, cool light from high windows.","sceneTh":"สนามแบดมินตันในร่มตอนเย็นที่เงียบสงบ มีม้านั่งไม้ริมผนังซ้าย แสงเย็นจากหน้าต่างสูง"},{"name":"สวนสาธารณะ","scene":"A sunny park path in the early morning, tall trees on both sides, a green bench near a water fountain.","sceneTh":"ทางเดินในสวนสาธารณะยามเช้าที่แดดสดใส ต้นไม้สูงสองข้างทาง มีม้านั่งสีเขียวใกล้น้ำพุ"}],"assign":[` + strings.Join(assign, ",") + `]}`}, nil
+	}
+	// Who is in each shot (see castassign.go): nobody from the cast in any shot.
+	if strings.HasPrefix(req.Prompt, "Assign the cast.") {
+		n := 3
+		if m := planShotsLine.FindStringSubmatch(req.Prompt); m != nil {
+			n, _ = strconv.Atoi(m[1])
+		}
+		entries := make([]string, n)
+		for i := range entries {
+			entries[i] = `{"cast":[]}`
+		}
+		return generate.LLMResult{Text: `{"shots":[` + strings.Join(entries, ",") + `]}`}, nil
 	}
 	if strings.HasPrefix(req.Prompt, "Propose scenes.") {
 		return generate.LLMResult{Text: `{"scenes":[{"scene":"A quiet indoor badminton court at dusk, a wooden bench along the left wall, cool light from high windows.","sceneTh":"สนามแบดมินตันในร่มตอนเย็นที่เงียบสงบ มีม้านั่งไม้ริมผนังซ้าย แสงเย็นจากหน้าต่างสูง"},{"scene":"A sunny park path in the early morning, tall trees on both sides, a green bench near a water fountain.","sceneTh":"ทางเดินในสวนสาธารณะยามเช้าที่แดดสดใส ต้นไม้สูงสองข้างทาง มีม้านั่งสีเขียวใกล้น้ำพุ"},{"scene":"A small apartment kitchen at night, a white counter, one warm lamp over the sink.","sceneTh":"ครัวห้องเช่าเล็กๆ ตอนกลางคืน เคาน์เตอร์สีขาว มีโคมไฟอุ่นหนึ่งดวงเหนือซิงก์"}]}`}, nil

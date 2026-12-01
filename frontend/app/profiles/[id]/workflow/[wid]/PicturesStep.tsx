@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { App, Button, Select, Space, Tag, Typography } from "antd";
+import { Alert, App, Button, Select, Space, Tag, Typography } from "antd";
 import { ZoomableImage } from "@/components/ZoomableImage";
-import { createKeyframe, getKeyframe, imageSrc, listCast, listPickableProducts, listVideoCast, updateShot } from "@/lib/api";
+import { assignShotCast, createKeyframe, getKeyframe, imageSrc, listCast, listPickableProducts, listVideoCast, updateShot } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
 import { sceneOfShot } from "@/lib/scenes";
 import {
@@ -77,6 +77,14 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
   });
   const [infos, setInfos] = useState<Record<string, SlotInfo>>({});
   const [working, setWorking] = useState(false);
+  // Whether the film has anyone in its cast (so "who is in each shot" means something).
+  const [hasFilmCast, setHasFilmCast] = useState(false);
+  const videoIdForCast = ctx.video.id;
+  useEffect(() => {
+    listVideoCast(videoIdForCast)
+      .then((r) => setHasFilmCast(r.cast.some((m) => m.role !== "style")))
+      .catch(() => setHasFilmCast(false));
+  }, [videoIdForCast, ctx.shots.length]);
   const busy = useRef(false);
 
   const planShots = ctx.shots.map(planShot);
@@ -86,6 +94,33 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
 
   function setModel(model: string) {
     patch((s) => ({ ...s, pictureModel: model }));
+  }
+
+  // Shots nobody has said who is in: the picture would be made from a guess at the prompt's words.
+  const unassigned = ctx.shots.filter((s) => s.castIds === null).length;
+  const [assigning, setAssigning] = useState(false);
+  async function assignCast(then?: () => void) {
+    setAssigning(true);
+    try {
+      const r = await assignShotCast(ctx.video.id);
+      await ctx.reloadVideo();
+      refreshCredits();
+      message.success(`AI จัดตัวละครเข้าช็อตแล้ว (${r.model}) ราคา ${formatUsd(r.costUsd)}`);
+      then?.();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "จัดตัวละครเข้าช็อตไม่สำเร็จ");
+    } finally {
+      setAssigning(false);
+    }
+  }
+  function confirmAssign() {
+    modal.confirm({
+      title: "ให้ AI จัดว่าใครอยู่ในช็อตไหน?",
+      content: `AI อ่านคำอธิบายภาพ การเคลื่อนไหว และบทของแต่ละช็อต แล้วเลือกตัวละครจาก Cast ที่ต้องอยู่ในรูปเริ่มต้น (ค่าใช้จ่ายเป็นค่า token ไม่กี่เซ็นต์ที่สุด) ช็อตที่คุณตั้งไว้เองแล้วไม่ถูกแก้ ตรวจและแก้ได้ที่ "ใครอยู่ในช็อต" ของแต่ละช็อตในหน้าวิดีโอ`,
+      okText: "จัดให้ (ไม่กี่เซ็นต์ที่สุด)",
+      cancelText: "ยกเลิก",
+      onOk: () => assignCast(),
+    });
   }
 
   function confirmStart() {
@@ -223,9 +258,13 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
           count: 1,
           // Only who THIS shot's picture names (plus the lead and the style frame), so a character of a
           // later shot is not drawn into this one.
-          castIds: isCloseOnLead(shot.picturePrompt)
-            ? leadOnlyIds
-            : castForShot(castIds, shotMembers, shot.picturePrompt, shot.picturePromptTh),
+          // The shot's own list ("ใครอยู่ในช็อต") when it has one; else a guess from the prompt.
+          castIds:
+            shot.castIds !== null
+              ? castIds.filter((id) => shotMembers.find((m) => m.id === id)?.role === "style" || shot.castIds?.includes(id))
+              : isCloseOnLead(shot.picturePrompt)
+                ? leadOnlyIds
+                : castForShot(castIds, shotMembers, shot.picturePrompt, shot.picturePromptTh),
           productPictureIds: productPictureIds.length > 0 ? productPictureIds : undefined,
           sceneImageIds: sceneImage ? [sceneImage] : [],
           context: slotKey(shot.id, "start"),
@@ -336,6 +375,19 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
         ))}
       </div>
 
+      {hasFilmCast && unassigned > 0 && !approved && !allDone && (
+        <Alert
+          style={{ marginTop: 12 }}
+          type="warning"
+          showIcon
+          title={`${unassigned} ช็อตยังไม่ได้ระบุว่าใครอยู่ในรูป ระบบจะเดาจากถ้อยคำใน prompt ซึ่งอาจพลาด (เช่นยานที่ prompt เรียกว่า spacecraft)`}
+          action={
+            <Button size="small" loading={assigning} onClick={confirmAssign}>
+              ให้ AI จัดให้
+            </Button>
+          }
+        />
+      )}
       <Space wrap style={{ marginTop: 16 }}>
         {!approved && !allDone && (
           <Button type="primary" disabled={status === "todo" || toMake === 0} onClick={confirmStart}>

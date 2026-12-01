@@ -26,6 +26,7 @@ export default function PictureModal({
   profileId,
   videoId,
   videoProductId,
+  shotCastIds,
   scenePictures,
   end = false,
   initialPrompt = { english: "", thai: "" },
@@ -41,6 +42,8 @@ export default function PictureModal({
   videoId?: string;
   /** The catalog product this video is about ("" = none): only its pictures are offered by default. */
   videoProductId?: string;
+  /** Who the shot says is in its picture (null = not set): those are ticked by default. */
+  shotCastIds?: string[] | null;
   /** The video's frame shape: pictures made or uploaded here are cut to exactly it. */
   aspect?: string;
   /** The video's scene (English): put in front of the picture prompt of a STARTING
@@ -78,6 +81,7 @@ export default function PictureModal({
           profileId={profileId}
           videoId={videoId}
           videoProductId={videoProductId}
+          shotCastIds={shotCastIds}
           scenePictures={scenePictures}
           end={end}
           initialPrompt={initialPrompt}
@@ -95,6 +99,7 @@ function Chooser({
   profileId,
   videoId,
   videoProductId,
+  shotCastIds,
   scenePictures,
   end,
   initialPrompt,
@@ -106,6 +111,7 @@ function Chooser({
   profileId: string;
   videoId?: string;
   videoProductId?: string;
+  shotCastIds?: string[] | null;
   aspect?: string;
   context?: string;
   end: boolean;
@@ -196,6 +202,7 @@ function Chooser({
           profileId={profileId}
           videoId={videoId}
           videoProductId={videoProductId}
+          shotCastIds={shotCastIds}
           value={madeId}
           onChange={setMadeId}
           scenePictures={scenePictures}

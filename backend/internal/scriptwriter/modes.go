@@ -147,6 +147,11 @@ CAST: the channel has these recurring subjects. Reference pictures fix how each 
 const castShotRules = `
 WHO IS IN EACH SHOT: this video model is given the reference pictures of the characters who are in a shot, so every shot also has "cast": a list of the cast members' names, spelled EXACTLY as in the CAST list, of the characters and props that appear in that shot at any moment (an empty list when none does). Leave out everyone who is not in the shot: a reference picture of someone absent makes the model draw them. A character who has reference pictures may ENTER the clip later: the starting picture does not have to show them, but they must be in this list.`
 
+// castShotPictureRules is the same for a model that is not given reference pictures: the cast list of a
+// shot decides whose pictures go into that shot's STARTING picture.
+const castShotPictureRules = `
+WHO IS IN EACH SHOT: every shot also has "cast": a list of the cast members' names, spelled EXACTLY as in the CAST list, of the characters and props that must be drawn in that shot's starting picture (an empty list when none must). A member is in the list when the shot's picture prompt shows it, or its narration is about it; leave out everyone the shot does not show, because a reference picture of someone absent makes the picture model draw them. The picture prompt of a listed member refers to it by the plain role word, as the CAST rules say.`
+
 // userCastBlock lists the cast for the user prompt.
 func userCastBlock(cast []CastNote) string {
 	cast = storyCast(cast)
@@ -218,8 +223,12 @@ func systemFor(b Brief) string {
 	if len(storyCast(b.Cast)) > 0 {
 		s += "\n" + castRules
 	}
-	if b.Refs && len(storyCast(b.Cast)) > 0 {
-		s += "\n" + castShotRules
+	if len(storyCast(b.Cast)) > 0 {
+		if b.Refs {
+			s += "\n" + castShotRules
+		} else if b.ShotCast {
+			s += "\n" + castShotPictureRules
+		}
 	}
 	if b.Camera == studio.CameraGentle {
 		s += "\n" + gentleCameraRules

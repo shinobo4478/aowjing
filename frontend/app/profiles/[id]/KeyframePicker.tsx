@@ -46,6 +46,7 @@ export default function KeyframePicker({
   profileId,
   videoId,
   videoProductId,
+  shotCastIds,
   value,
   onChange,
   scenePictures = [],
@@ -63,6 +64,9 @@ export default function KeyframePicker({
   /** The catalog product the video is about ("" = none). For a picture in a video only this product is listed
    *  at first: the other products of the catalog stay behind a "add another product" link. */
   videoProductId?: string;
+  /** Who the SHOT says is in its picture (ids of the video's cast; null/undefined = not set). When set, exactly
+   *  those members (and the style frame) are ticked by default, instead of guessing from the prompt. */
+  shotCastIds?: string[] | null;
   /** The video's frame shape; the pictures are made in it and cut to exactly it. */
   aspect?: string;
   value: string;
@@ -240,7 +244,10 @@ export default function KeyframePicker({
   const isTicked = (m: CastMember) =>
     m.imageIds.length > 0 &&
     (ticks[m.id] ??
-      (m.role === "hero" || m.role === "style" || (m.role !== "place" && memberNamedIn(m, pair.en, pair.th))));
+      (m.role === "style" ||
+        (shotCastIds != null
+          ? shotCastIds.includes(m.id)
+          : m.role === "hero" || (m.role !== "place" && memberNamedIn(m, pair.en, pair.th)))));
   const tickedCast = cast.filter(isTicked);
   const castPictures = tickedCast.reduce((n, m) => n + m.imageIds.length, 0);
   // The ticked product pictures, in the list's order (the order they are sent).

@@ -958,6 +958,15 @@ export function setShotCast(videoId: string, shotId: string, castIds: string[] |
   }).then((r) => r.shot);
 }
 
+/** Asks the AI who of the video's cast is in each shot and SAVES it (shots the owner already set are left alone
+ *  unless `all`). Costs a few cents of AI writing; the real cost comes back. */
+export function assignShotCast(videoId: string, all = false) {
+  return request<{ shots: { shotId: string; castIds: string[] | null; saved: boolean }[]; costUsd: number; model: string }>(
+    `/videos/${videoId}/assign-cast`,
+    { method: "POST", body: JSON.stringify({ all }) },
+  );
+}
+
 export function setShotLipsync(videoId: string, shotId: string, lipsyncModel: string) {
   return request<{ shot: Shot }>(`/videos/${videoId}/shots/${shotId}/lipsync`, {
     method: "PUT",

@@ -9,6 +9,7 @@ import {
   ApiError,
   deleteShot,
   deleteShotVoice,
+  assignShotCast,
   deleteVideo,
   generateShot,
   generateShots,
@@ -540,6 +541,32 @@ export default function VideoEditor({
     }, "Failed to change the frame shape.");
   }
 
+  const [assigningCast, setAssigningCast] = useState(false);
+  /** Asks the AI who of the cast is in each shot; shots the owner set by hand stay as they are. */
+  function confirmAssignCast() {
+    modal.confirm({
+      title: "ให้ AI จัดว่าใครอยู่ในช็อตไหน?",
+      content:
+        "AI อ่านคำอธิบายภาพ การเคลื่อนไหว และบทของแต่ละช็อต แล้วเลือกตัวละครจาก Cast ที่ต้องอยู่ในรูปเริ่มต้น (ค่าใช้จ่ายเป็นค่า token ไม่กี่เซ็นต์ที่สุด) ช็อตที่คุณตั้งไว้เองแล้วไม่ถูกแก้ ตรวจและแก้ได้ที่ \"ใครอยู่ในช็อต\" เหนือแต่ละช็อต",
+      okText: "จัดให้ (ไม่กี่เซ็นต์ที่สุด)",
+      cancelText: "ยกเลิก",
+      onOk: async () => {
+        setAssigningCast(true);
+        try {
+          const r = await assignShotCast(videoId);
+          const byId = new Map(r.shots.map((s) => [s.shotId, s.castIds]));
+          setShots((cur) => cur.map((s) => (byId.has(s.id) ? { ...s, castIds: byId.get(s.id) ?? null } : s)));
+          refreshCredits();
+          message.success(`AI จัดตัวละครเข้าช็อตแล้ว (${r.model}) ราคา ${formatUsd(r.costUsd)}`);
+        } catch (err) {
+          message.error(err instanceof Error ? err.message : "จัดตัวละครเข้าช็อตไม่สำเร็จ");
+        } finally {
+          setAssigningCast(false);
+        }
+      },
+    });
+  }
+
   async function changeCamera(next: string) {
     await run(async () => {
       const v = await setVideoCamera(videoId, next);
@@ -696,7 +723,18 @@ export default function VideoEditor({
         onShots={(changed) => setShots((cur) => cur.map((s) => changed.find((c) => c.id === s.id) ?? s))}
       />
 
-      <Card size="small" style={{ marginBottom: 16 }} title="นักแสดงในเรื่องนี้ · Cast of this video">
+      <Card
+        size="small"
+        style={{ marginBottom: 16 }}
+        title="นักแสดงในเรื่องนี้ · Cast of this video"
+        extra={
+          videoCast.some((m) => m.role !== "style") && shots.length > 0 ? (
+            <Button size="small" loading={assigningCast} disabled={busy || anyPending} onClick={confirmAssignCast}>
+              ✨ ให้ AI จัดว่าใครอยู่ในช็อตไหน
+            </Button>
+          ) : undefined
+        }
+      >
         <CastSection profileId={profileId} provider="fal" videoId={videoId} onLoaded={setVideoCast} />
       </Card>
 
@@ -726,7 +764,7 @@ export default function VideoEditor({
             disabled={busy}
             onChanged={(changed) => setShots((cur) => cur.map((s) => changed.find((c) => c.id === s.id) ?? s))}
           />
-          {(pricingFor(pricing, video.videoModel)?.referenceImages ?? 0) > 0 && (
+          {videoCast.length > 0 && (
             <ShotCastPicker
               videoId={videoId}
               shot={shot}
@@ -808,6 +846,7 @@ export default function VideoEditor({
         profileId={profileId}
         videoId={videoId}
         videoProductId={video.productId}
+        shotCastIds={choosing?.shot.castIds ?? null}
         end={choosing?.end ?? false}
         scenePrefix={choosing ? sceneOfShot(choosing.shot, video, scenes).text : video.scene}
         aspect={video.aspect}
