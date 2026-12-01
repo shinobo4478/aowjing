@@ -9,18 +9,21 @@ import Stripe from "@/components/Stripe";
 import AspectField from "@/components/AspectField";
 import CameraField from "@/components/CameraField";
 import VideoModelField from "@/components/VideoModelField";
-import { ApiError, createVideo, deleteVideo, getStudioPricing, imageSrc, listVideos, listWorkflows } from "@/lib/api";
+import { ApiError, createVideo, getStudioPricing, getVideo, imageSrc, listVideos, listWorkflows } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { tapeColor } from "@/lib/tape";
-import { makesVideo, type ProviderKey, type StudioPricing, type Video, type Workflow } from "@/lib/types";
+import { makesVideo, type ProviderKey, type Shot, type StudioPricing, type Video, type Workflow } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
 import DraftModal from "./DraftModal";
+import { PlayAllModal } from "./PlayAll";
 import VideoEditor from "./VideoEditor";
 import WorkflowModal from "./WorkflowModal";
 
 // The layout is remembered in this browser (like the Profiles page); Cards by default.
 const VIEW_KEY = "acmp.videos.view";
+const SIZE_KEY = "acmp.videos.size";
 type View = "list" | "cards";
+type Size = "default" | "small";
 
 /**
  * A profile's videos: each an ordered list of shots with its own prompts,
@@ -48,6 +51,8 @@ export default function VideosSection({
   narratorVoice: string;
 }) {
   const { message } = App.useApp();
+  const [playing, setPlaying] = useState<{ videoId: string; shots: Shot[] } | null>(null);
+  const [playLoading, setPlayLoading] = useState<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -71,15 +76,27 @@ export default function VideosSection({
   const [pricing, setPricing] = useState<StudioPricing | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setViewState] = useState<View>("cards");
+  // Size is its own choice, apart from the layout. Default = small.
+  const [size, setSizeState] = useState<Size>("small");
   // Read the remembered layout after mount (the first render must match the server's).
   useEffect(() => {
     try {
       const v = window.localStorage.getItem(VIEW_KEY);
       if (v === "list" || v === "cards") setViewState(v);
+      const z = window.localStorage.getItem(SIZE_KEY);
+      if (z === "default") setSizeState("default");
     } catch {
       /* no storage: keep the default */
     }
   }, []);
+  const setSize = (v: Size) => {
+    setSizeState(v);
+    try {
+      window.localStorage.setItem(SIZE_KEY, v);
+    } catch {
+      /* the choice just is not remembered */
+    }
+  };
   const setView = (v: View) => {
     setViewState(v);
     try {
@@ -137,16 +154,6 @@ export default function VideosSection({
     }
   }
 
-  async function remove(id: string) {
-    try {
-      await deleteVideo(id);
-      setVideos((all) => all.filter((v) => v.id !== id));
-      message.success("Video deleted.");
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : "Failed to delete.");
-    }
-  }
-
   if (openId) {
     return (
       <VideoEditor
@@ -157,6 +164,23 @@ export default function VideosSection({
         onBack={backToList}
       />
     );
+  }
+
+  // "▶ เล่นวิดีโอ" on a card: load the video's shots, then open the same player as inside the video.
+  async function play(videoId: string) {
+    setPlayLoading(videoId);
+    try {
+      const r = await getVideo(videoId);
+      if (!r.shots.some((s) => s.take?.output)) {
+        message.info("ยังไม่มีคลิปที่สร้างเสร็จให้เล่น");
+        return;
+      }
+      setPlaying({ videoId, shots: r.shots });
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "Failed to load the video.");
+    } finally {
+      setPlayLoading(null);
+    }
   }
 
   const columns: TableColumnsType<Video> = [
@@ -217,26 +241,21 @@ export default function VideosSection({
       key: "actions",
       width: 260,
       render: (_, row) => (
-        <Space>
-          <Button size="small" onClick={() => open(row.id)}>
-            Open
+        <Space onClick={(e) => e.stopPropagation()}>
+          <Button
+            size="small"
+            type="primary"
+            loading={playLoading === row.id}
+            disabled={row.shotCount === 0}
+            onClick={() => void play(row.id)}
+          >
+            ▶ เล่นวิดีโอ
           </Button>
           {workflows[row.id] && (
             <Button size="small" type="primary" ghost onClick={() => openWorkflow(workflows[row.id].id)}>
               Workflow
             </Button>
           )}
-          <Popconfirm
-            title="Delete this video?"
-            description="Its shots are deleted. Clips already made stay in the Generations tab."
-            okText="Delete"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => remove(row.id)}
-          >
-            <Button size="small" danger>
-              Delete
-            </Button>
-          </Popconfirm>
         </Space>
       ),
     },
@@ -254,19 +273,34 @@ export default function VideosSection({
       )}
 
       <Flex justify="space-between" align="center" gap={8} wrap>
-        <Segmented<View>
-          aria-label="Layout"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "list", label: "List" },
-            { value: "cards", label: "Cards" },
-          ]}
-        />
+        <Flex gap={12} wrap>
+          <Segmented<View>
+            aria-label="Layout"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "list", label: "List" },
+              { value: "cards", label: "Cards" },
+            ]}
+          />
+          <Segmented<Size>
+            aria-label="Size"
+            value={size}
+            onChange={setSize}
+            options={[
+              { value: "default", label: "Default" },
+              { value: "small", label: "Small" },
+            ]}
+          />
+        </Flex>
         <Flex gap={8}>
         {makesVideo(provider) && (
-          <Button type="primary" onClick={() => setFlowing(true)}>
-            New workflow
+          <Button
+            type="primary"
+            onClick={() => setFlowing(true)}
+            style={{ background: "linear-gradient(135deg, #7c3aed 0%, #2563eb 100%)", border: "none", color: "#fff" }}
+          >
+            ✨ New workflow
           </Button>
         )}
         <Button disabled={!makesVideo(provider)} onClick={() => setDrafting(true)}>
@@ -290,11 +324,13 @@ export default function VideosSection({
         <Table<Video>
           rowKey="id"
           columns={columns}
+          size={size === "small" ? "small" : "middle"}
           dataSource={videos}
           loading={loading}
           pagination={false}
           style={{ marginTop: 12 }}
           scroll={{ x: "max-content" }}
+          onRow={(row) => ({ onClick: () => open(row.id), style: { cursor: "pointer" } })}
           locale={{
             emptyText: (
               <Empty
@@ -307,45 +343,56 @@ export default function VideosSection({
       ) : (
         <Row gutter={[16, 16]} style={{ marginTop: 12 }}>
           {videos.map((v) => (
-            <Col key={v.id} xs={24} sm={12} lg={8} xl={6}>
+            <Col key={v.id} {...(size === "small" ? { xs: 12, sm: 8, md: 6, lg: 4, xl: 4 } : { xs: 24, sm: 12, lg: 8, xl: 6 })}>
               <Card
                 hoverable
                 onClick={() => open(v.id)}
                 cover={<PortraitCover id={profileId} imageId={v.thumbImageId} />}
-                styles={{ body: { padding: 16 } }}
+                styles={{ body: { padding: size === "small" ? 10 : 16 } }}
                 style={{ height: "100%", overflow: "hidden" }}
               >
-                <Typography.Text strong style={{ fontSize: 17, display: "block", overflowWrap: "anywhere" }}>
+                <Typography.Text strong style={{ fontSize: size === "small" ? 14 : 17, display: "block", overflowWrap: "anywhere" }}>
                   {v.title}
                 </Typography.Text>
-                <Typography.Text type="secondary" style={{ display: "block", fontSize: 13, marginTop: 4 }}>
+                <Typography.Text type="secondary" style={{ display: "block", fontSize: size === "small" ? 12 : 13, marginTop: 4 }}>
                   {v.shotCount} shot{v.shotCount === 1 ? "" : "s"} · {v.totalSeconds} s · {formatDateTime(v.createdAt)}
                 </Typography.Text>
-                <Space style={{ marginTop: 12 }} onClick={(e) => e.stopPropagation()}>
-                  <Button size="small" onClick={() => open(v.id)}>
-                    Open
+                <Space
+                  wrap
+                  size={size === "small" ? 4 : 8}
+                  style={{ marginTop: size === "small" ? 8 : 12 }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Button
+                    size="small"
+                    type="primary"
+                    title="เล่นวิดีโอ"
+                    loading={playLoading === v.id}
+                    disabled={v.shotCount === 0}
+                    onClick={() => void play(v.id)}
+                  >
+                    {size === "small" ? "▶" : "▶ เล่นวิดีโอ"}
                   </Button>
                   {workflows[v.id] && (
-                    <Button size="small" type="primary" ghost onClick={() => openWorkflow(workflows[v.id].id)}>
-                      Workflow
+                    <Button
+                      size="small"
+                      type="primary"
+                      ghost
+                      title="Workflow"
+                      onClick={() => openWorkflow(workflows[v.id].id)}
+                    >
+                      {size === "small" ? "Flow" : "Workflow"}
                     </Button>
                   )}
-                  <Popconfirm
-                    title="Delete this video?"
-                    description="Its shots are deleted. Clips already made stay in the Generations tab."
-                    okText="Delete"
-                    okButtonProps={{ danger: true }}
-                    onConfirm={() => remove(v.id)}
-                  >
-                    <Button size="small" danger>
-                      Delete
-                    </Button>
-                  </Popconfirm>
                 </Space>
               </Card>
             </Col>
           ))}
         </Row>
+      )}
+
+      {playing && (
+        <PlayAllModal videoId={playing.videoId} shots={playing.shots} open onClose={() => setPlaying(null)} />
       )}
 
       <WorkflowModal

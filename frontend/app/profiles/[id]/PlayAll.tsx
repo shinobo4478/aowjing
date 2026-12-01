@@ -20,18 +20,28 @@ export default function PlayAll({ videoId, shots }: { videoId: string; shots: Sh
       <Button size="small" disabled={playable.length === 0} onClick={() => setOpen(true)}>
         ▶ เล่นทั้งวิดีโอ
       </Button>
-      <Modal
-        title="เล่นทั้งวิดีโอ"
-        open={open}
-        onCancel={() => setOpen(false)}
-        footer={null}
-        width={420}
-        destroyOnHidden
-        {...mobileModal}
-      >
-        {open && <Player videoId={videoId} shots={playable} skipped={shots.length - playable.length} />}
-      </Modal>
+      <PlayAllModal videoId={videoId} shots={shots} open={open} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+/** The dialog alone, opened by whoever holds `open` (a video card loads the shots first). */
+export function PlayAllModal({
+  videoId,
+  shots,
+  open,
+  onClose,
+}: {
+  videoId: string;
+  shots: Shot[];
+  open: boolean;
+  onClose: () => void;
+}) {
+  const playable = shots.filter((s) => s.take?.output);
+  return (
+    <Modal title="เล่นทั้งวิดีโอ" open={open} onCancel={onClose} footer={null} width={420} destroyOnHidden {...mobileModal}>
+      {open && <Player videoId={videoId} shots={playable} skipped={shots.length - playable.length} />}
+    </Modal>
   );
 }
 

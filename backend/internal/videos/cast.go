@@ -193,13 +193,17 @@ func (h *Handler) importCast(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to load the library member.")
 		return
 	}
-	n, err := h.q.CountVideoCastMembers(r.Context(), v.ID)
+	own, err := h.q.ListVideoCastMembers(r.Context(), v.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
 		return
 	}
-	if n >= studio.MaxCastMembers {
+	if len(own) >= studio.MaxCastMembers {
 		writeJSON(w, http.StatusUnprocessableEntity, castFullBody())
+		return
+	}
+	if hasSameMember(own, src.Role, src.Name) {
+		writeError(w, http.StatusConflict, "This video's cast already has that library member.")
 		return
 	}
 	// One transaction: a member without its pictures would be a half copy.
@@ -221,6 +225,74 @@ func (h *Handler) importCast(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
+		return
+	}
+	h.castFull(w, r, v, http.StatusCreated)
+}
+
+// hasSameMember: a member with the same role and name (ignoring case and spaces at the ends) is
+// already in the list. The same person is never added twice between a library and a video.
+func hasSameMember(list []sqlc.CastMember, role, name string) bool {
+	for _, m := range list {
+		if m.Role == role && strings.EqualFold(strings.TrimSpace(m.Name), strings.TrimSpace(name)) {
+			return true
+		}
+	}
+	return false
+}
+
+// toLibrary copies a member made in this video into the profile's library (same role, name,
+// note and the SAME stored pictures, linked) so other films can import it. A member the library
+// already has (same role and name) is refused with 409, never duplicated.
+func (h *Handler) toLibrary(w http.ResponseWriter, r *http.Request) {
+	v, ok := h.loadVideo(w, r)
+	if !ok {
+		return
+	}
+	castID, ok := h.castFromPath(w, r, v)
+	if !ok {
+		return
+	}
+	src, err := h.q.GetVideoCastMember(r.Context(), sqlc.GetVideoCastMemberParams{ID: castID, VideoID: v.ID})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to load the cast member.")
+		return
+	}
+	if src.Role == string(studio.RoleStyle) {
+		writeError(w, http.StatusUnprocessableEntity, "The style frame is not saved to the library this way.")
+		return
+	}
+	lib, err := h.q.ListCastMembers(r.Context(), v.ProfileID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to load the library.")
+		return
+	}
+	if hasSameMember(lib, src.Role, src.Name) {
+		writeError(w, http.StatusConflict, "The library already has that member.")
+		return
+	}
+	if len(lib) >= studio.MaxCastMembers {
+		writeJSON(w, http.StatusUnprocessableEntity, castFullBody())
+		return
+	}
+	tx, err := h.db.Begin(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to save to the library.")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	qtx := h.q.WithTx(tx)
+	m, err := qtx.CreateCastMember(r.Context(), sqlc.CreateCastMemberParams{
+		ProfileID: v.ProfileID, Role: src.Role, Name: src.Name, Note: src.Note,
+	})
+	if err == nil {
+		err = qtx.CopyCastImages(r.Context(), sqlc.CopyCastImagesParams{CastID: src.ID, Column2: m.ID})
+	}
+	if err == nil {
+		err = tx.Commit(r.Context())
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to save to the library.")
 		return
 	}
 	h.castFull(w, r, v, http.StatusCreated)

@@ -99,7 +99,7 @@ export default function BeatsEditor({
                   value={b.seconds}
                   disabled={disabled}
                   onChange={(v) => set(i, { seconds: typeof v === "number" ? Math.round(v) : rules.minSeconds })}
-                  addonAfter="วินาที"
+                  suffix="วินาที"
                   aria-label={`Seconds of beat ${i + 1}`}
                 />
                 {beats.length > rules.min && (
@@ -168,15 +168,15 @@ export default function BeatsEditor({
                 <div style={{ marginTop: 6 }}>
                   <Input
                     aria-label={`Beat ${i + 1}, spoken line`}
-                    addonBefore="🗣 พูด"
+                    prefix="🗣 พูด"
                     placeholder="บทพูดภาษาไทยในจังหวะนี้ (เว้นว่าง = ไม่พูด) เขียนตัวเลขเป็นคำไทย"
                     value={b.say ?? ""}
                     maxLength={200}
                     disabled={disabled}
-                    status={/d/.test(b.say ?? "") ? "error" : undefined}
+                    status={/[0-9]/.test(b.say ?? "") ? "error" : undefined}
                     onChange={(e) => set(i, { say: e.target.value })}
                   />
-                  {/d/.test(b.say ?? "") && (
+                  {/[0-9]/.test(b.say ?? "") && (
                     <Typography.Text type="danger" style={{ fontSize: 12 }}>
                       มีตัวเลขในบทพูด เขียนเป็นคำไทย เช่น ร้อยเจ็ดสิบสี่บาท เพื่อให้เสียงอ่านถูก
                     </Typography.Text>

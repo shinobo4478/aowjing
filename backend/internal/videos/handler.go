@@ -69,6 +69,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Get("/{id}/cast", h.listCast)
 	r.Post("/{id}/cast", h.createCast)
 	r.Post("/{id}/cast/import", h.importCast)
+	r.Post("/{id}/cast/{castId}/to-library", h.toLibrary)
 	r.Patch("/{id}/cast/{castId}", h.updateCast)
 	r.Delete("/{id}/cast/{castId}", h.deleteCast)
 	r.Delete("/{id}", h.delete)
