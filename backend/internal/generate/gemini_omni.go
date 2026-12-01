@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"log"
 	"strings"
 	"time"
 )
@@ -340,9 +341,23 @@ func (g *GeminiOmniGenerator) poll(ctx context.Context, id string) (done bool, d
 		if m := errMessage(a.Error); m != "" {
 			msg = m
 		}
+		// Google often answers just "failed" with no reason: keep what it did send (without any video data).
+		if msg == "" || msg == "null" {
+			msg = shortBody(raw)
+		}
+		log.Printf("omni: interaction %s ended %s: %s", id, a.Status, shortBody(raw))
 		return false, nil, nil, fmt.Errorf("Gemini could not make the clip (%s)%s", a.Status, suffix(msg))
 	}
 	return false, nil, nil, nil // in_progress / requires_action / queued: keep waiting
+}
+
+// shortBody is a reply body cut to a size fit for a log line or an error message.
+func shortBody(raw []byte) string {
+	s := strings.Join(strings.Fields(string(raw)), " ")
+	if len(s) > 700 {
+		s = s[:700] + "…"
+	}
+	return s
 }
 
 func suffix(s string) string {
