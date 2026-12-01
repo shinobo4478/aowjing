@@ -60,6 +60,10 @@ func NewGeminiOmniGenerator(apiKey string, spec OmniSpec) *GeminiOmniGenerator {
 	return &GeminiOmniGenerator{apiKey: strings.TrimSpace(apiKey), spec: spec, base: spec.BaseURL, http: &http.Client{Timeout: 3 * time.Minute}, every: omniPollEach}
 }
 
+// omniMaxSecondsWithReferences is the longest clip sent together with reference pictures: a 14 s clip with one
+// reference was refused, the same clip without it was made (see Generate).
+const omniMaxSecondsWithReferences = 10
+
 func (g *GeminiOmniGenerator) Name() string { return "gemini" }
 
 func (g *GeminiOmniGenerator) host() string {
@@ -75,13 +79,20 @@ func (g *GeminiOmniGenerator) Generate(ctx context.Context, req Request) (Result
 	if g.apiKey == "" {
 		return Result{}, errNoGeminiKey
 	}
-	first, err := g.firstFrame(ctx, req.ImageURL)
-	if err != nil {
-		return Result{}, err
-	}
 	seconds := req.Seconds
 	if seconds <= 0 {
 		seconds = 10
+	}
+	// Seen on the owner's Voyager clip (2026-12-02): the same 14 s shot was refused with INVALID_ARGUMENT when one
+	// reference picture went along with the first frame, and was made with the first frame alone. Google's docs say
+	// two pictures over 10 s are refused as a first/last-frame pair and that the model guesses each picture's role
+	// from the prompt, so a longer clip is not sent with references: say so before asking.
+	if len(req.References) > 0 && seconds > omniMaxSecondsWithReferences {
+		return Result{}, fmt.Errorf("Gemini Omni refuses a clip over %d s when the shot also has reference pictures (a cast member or the product): it answered INVALID_ARGUMENT. Shorten the shot to %d s, or set who is in the shot (ใครอยู่ในช็อต) to nobody", omniMaxSecondsWithReferences, omniMaxSecondsWithReferences)
+	}
+	first, err := g.firstFrame(ctx, req.ImageURL)
+	if err != nil {
+		return Result{}, err
 	}
 	body := omniRequestBody(g.spec, req, first, seconds)
 
