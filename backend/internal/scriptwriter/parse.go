@@ -248,6 +248,12 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 			motion = joinBeats(beats, false)
 			end = "" // a clip that cuts has no end picture
 		}
+		// A narrated explainer shot is one idea with its own diagram: no end picture, so the
+		// next shot never starts from this one's end picture instead of its own (a Voyager draft
+		// chained a gravity-swing shot onto the previous shot's picture and lost its planet).
+		if opt.Narration {
+			end = ""
+		}
 		if pic == "" || motion == "" {
 			return Draft{}, fmt.Errorf("shot %d of the draft is missing a prompt", i+1)
 		}

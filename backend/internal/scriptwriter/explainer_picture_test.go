@@ -27,3 +27,18 @@ func TestExplainerPictureCompositionRules(t *testing.T) {
 		t.Error("flat scene rule lost the ban on framing words")
 	}
 }
+
+// An explainer shot never chains: an end picture would make the next shot start
+// from it instead of from its own picture prompt.
+func TestExplainerDropsEndPictures(t *testing.T) {
+	reply := `{"title":"t","scene":"A plain room.","shots":[` +
+		`{"picturePrompt":"p1","endPicturePrompt":"Only the craft moves.","motionPrompt":"m. Static camera, no zoom.","narrationTh":"การนอนหลับช่วยให้ร่างกายฟื้นตัว"},` +
+		`{"picturePrompt":"p2","motionPrompt":"m. Static camera, no zoom.","narrationTh":"การนอนหลับช่วยให้ร่างกายฟื้นตัว"}]}`
+	d, err := parseWith(reply, 2, 8, parseOptions{Narration: true, SecondsOptions: []int{4, 6, 8}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Shots[0].EndPicturePrompt != "" {
+		t.Errorf("an explainer shot kept its end picture prompt: %q", d.Shots[0].EndPicturePrompt)
+	}
+}
