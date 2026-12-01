@@ -48,7 +48,7 @@ Design:
 - **Not covered:** a backup of the folder, a quota for the whole folder (show its size in Settings later), and the production disk (a Docker volume in
   `docker-compose.prod.yml` when go-live comes).
 
-## P2: PoC of Gemini Omni 1.2 Flash (a script, not the app). Effort: small. Cost: about $2-3 on the owner's Google billing. Ask first: YES (spends money).
+## P2: PoC of Gemini Omni 1.2 Flash (a script, not the app). **DONE 2026-12-01: tests 1 and 2 passed (about $1.26); 3 and 4 skipped (the owner heard the sound and will run his own Thai PoC). Results: `CLAUDE.md`, section "PoC of Gemini Omni 1.2 Flash".** Effort: small. Cost: about $2-3 on the owner's Google billing. Ask first: YES (spends money).
 
 Needs the owner's key in an environment variable (`GEMINI_API_KEY`), set in the shell that runs the script; the script never prints it and nothing is written to the repo.
 Put the script and outputs in the scratchpad, not the repo. Start by re-reading `https://aistudio.google.com/docs/omni` (the exact `response_format` shape was

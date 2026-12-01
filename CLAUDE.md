@@ -51,7 +51,7 @@ ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new datab
   profile should normally have it off (profile form).
 - *Deadline:* ElevenLabs "Default" voices (Rachel, Sarah, Roger, Chris) expire **2026-12-31**; test an Infinity/library voice through the
   custom voice field and keep the narrator a setting.
-- **Next session (2026-12-01), plan written 2026-11-30 in `docs/plan-clip-storage-and-gemini-omni.md`:** P1 store clips with a 30-day expiry on local disk (if the effort is small enough),
+- **Gemini Omni PoC DONE 2026-12-01** (results in its own section below: the cat test and the timecode-cut test passed, about $1.26); next is P3 (Omni as a model) after the owner's own Thai-speech PoC. **Plan (written 2026-11-30) in `docs/plan-clip-storage-and-gemini-omni.md`:** P1 store clips with a 30-day expiry on local disk (if the effort is small enough),
   P2 PoC of Gemini Omni 1.2 Flash with the owner's own Google API key (a script, about $2-3, ask first; the key is never sent to the assistant, it is read from the
   `GEMINI_API_KEY` environment variable), P3 Omni as a video model (reference pictures of the characters in the shot, 9:16, no audio switch, about $0.07/s), P4 Draft/Workflow
   use the references. Decisions made: local disk, 30 days; the owner is creating the Google account and key.
@@ -1510,6 +1510,23 @@ Owner: show the Topic typed in "Draft with AI", read-only. Before, Draft used it
 - `videos.topic` (text, '' = made by hand or before this): `POST /videos/draft` stores the trimmed topic with the video (the Workflow's draft too: it sends its idea as the topic); `GET /videos/{id}` returns `topic`; the video page shows it above the model box in a read-only, scrollable box (hidden when empty). Not editable on purpose: changing it would not change the shots.
 - Existing DBs need `ALTER TABLE videos ADD COLUMN IF NOT EXISTS topic text NOT NULL DEFAULT '';` BEFORE the api is restarted, then restart api AND worker. Optional, once: videos made by a Workflow can take their idea as the topic: `UPDATE videos v SET topic = w.idea FROM workflows w WHERE w.video_id = v.id AND v.topic = '';` (older plain drafts have no stored topic and stay empty).
 - **Verified:** `TestDraftKeepsTheTopicAgainstPostgres` (stub drafter, throwaway DB: the trimmed topic comes back on the draft reply and on GET, a video made by hand has none), the whole suite with `TEST_DATABASE_URL`, `tsc`. **Not verified:** the box on screen.
+
+## PoC of Gemini Omni 1.2 Flash (2026-12-01; scripts, not the app; owner's own Google key, read from the User environment variable `GEMINI_API_KEY`, never printed)
+
+Plan and what is next: `docs/plan-clip-storage-and-gemini-omni.md`. Two paid runs, about **$1.26** in all (cost counted from the `usage` tokens the API returns: video output tokens x $12 per million
+plus input tokens at $1.50 per million; the real Google bill was NOT looked up). Tests 3 (audio) and 4 (Thai speech) were not run: the owner heard the sound of test 1 and will do a "realistic person speaking Thai" PoC himself.
+- **The call works as the docs say:** `POST https://generativelanguage.googleapis.com/v1beta/interactions`, header `x-goog-api-key`, body `{model: "gemini-omni-1.2-flash", background: true, input: [image parts then a text part],
+  response_format: {type: "video", aspect_ratio: "9:16", duration: "10s", resolution: "720p"}}`; images are `{type: "image", data: <base64>, mime_type}` with NO role field (the text says "image 1 is the first frame; images 2-4 are Soju");
+  the answer is `{id, status: "in_progress"}`, poll `GET /v1beta/interactions/{id}` until `completed`; the video is base64 in `steps[].content[]` (item `type: "video"`, `data`); `usage` has `output_tokens_by_modality` (video tokens: **5,792 per second at 720p**, as the docs said) so the app can record its own cost without a billing lookup.
+  **Render time 41-43 s** for 8-10 s clips (Kling 4.0 took 200-280 s). A 10 s 720p clip is about 2.9 MB.
+- **Test 1, a character that enters mid-clip (Soju shot 2):** start picture = the under-the-table view with NO cat + 3 pictures of Soju as references, 10 s, 9:16. **Owner's verdict: the cat is right (same cat as the references), it jumps down as asked.** The
+  light CHANGED when the clip cut to the front door, although the prompt said one continuous shot (the model made its own cut). Audio: sound of the environment, no music (even though the prompt said "No music" only: the sound itself cannot be switched off).
+  $0.70 (57,920 video tokens). This is the problem that Kling cannot solve (it has only the start picture): Omni's reference pictures solve it.
+- **Test 2, a cut inside one clip written as timecodes** (`[0-4s] ... [4-8s] Hard cut to a low camera inside the sink ...`, the bear start picture): **owner's verdict: the cut is real, the bear is the same bear, the timing is right.** Cutting is about as good as Kling 4.0
+  `multi_prompt` (2026-11-29), but **Omni shows emotion in the face better**. 8 s, $0.56 (46,336 tokens).
+- **Size of the output, bill, SynthID:** the real pixel size was not measured (9:16 was asked); the SynthID mark is stated by the docs for every clip; the Google bill was not read.
+- **Decision input:** Omni is worth building as a model (P3 in the plan): cheaper than Kling 4.0 ($0.07/s against $0.157/s), much faster, takes reference pictures of the characters, cuts inside one clip with timecodes, better faces/emotion.
+  **Still unknown:** Thai speech (the owner's own PoC), whether the unwanted cut/lighting change of test 1 can be prevented by the prompt ("same lighting, same room, no cuts"), how often it holds the character over several clips, the real bill, rate limits.
 
 ## Explicitly OUT of scope (still not built)
 
