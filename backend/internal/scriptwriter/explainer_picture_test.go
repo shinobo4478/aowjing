@@ -16,3 +16,14 @@ func TestExplainerPicturesFollowTheNarration(t *testing.T) {
 		t.Error("flat rules lost the limit on the balance symbol")
 	}
 }
+
+func TestExplainerPictureCompositionRules(t *testing.T) {
+	for _, want := range []string{"DRAW ONLY WHAT THIS SHOT'S NARRATION NAMES", "COMPOSITION FOR A TALL FRAME"} {
+		if !strings.Contains(explainerRules, want) {
+			t.Errorf("explainer rules lost %q", want)
+		}
+	}
+	if !strings.Contains(flatRules, `no framing word either ("wide shot"`) {
+		t.Error("flat scene rule lost the ban on framing words")
+	}
+}
