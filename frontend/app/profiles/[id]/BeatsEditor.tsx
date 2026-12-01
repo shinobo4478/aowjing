@@ -1,10 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { App, Button, Input, InputNumber, Typography } from "antd";
+import { useEffect, useState } from "react";
+import { App, Button, Collapse, Input, InputNumber, Typography } from "antd";
 import { translatePrompt } from "@/lib/api";
 import { hasThaiLetters } from "@/lib/promptPair";
 import { BEAT_LIMITS, beatsTotal, type Beat } from "@/lib/beats";
+
+const shorten = (s: string, n: number) => {
+  const flat = s.replace(/\s+/g, " ").trim();
+  return flat.length > n ? `${flat.slice(0, n - 1)}…` : flat;
+};
 
 /**
  * The motion of a shot told as BEATS: an ordered list of (prompt, seconds) that ONE clip cuts between
@@ -18,6 +23,7 @@ export default function BeatsEditor({
   onBackToOrdinary,
   disabled,
   spokenLines,
+  showEnglish,
 }: {
   beats: Beat[];
   onChange: (next: Beat[]) => void;
@@ -26,9 +32,19 @@ export default function BeatsEditor({
   disabled?: boolean;
   /** The model speaks lines (Gemini Omni): each beat gets a box for what the person says. */
   spokenLines?: boolean;
+  /** The "ดูการแปล" switch of the Prompts panel: opens (true) or folds (false) every English box. */
+  showEnglish?: boolean;
 }) {
   const { message } = App.useApp();
   const [translating, setTranslating] = useState<number | null>(null);
+  // Which beats have their English open. Folded by default; the panel switch sets all of them.
+  const [open, setOpen] = useState<Record<number, boolean>>({});
+  useEffect(() => {
+    if (showEnglish === undefined) return;
+    setOpen(Object.fromEntries(beats.map((_, i) => [i, showEnglish])));
+    // Only when the switch is flipped, not on every keystroke in a beat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showEnglish]);
   const total = beatsTotal(beats);
 
   const set = (i: number, patch: Partial<Beat>) => onChange(beats.map((b, j) => (j === i ? { ...b, ...patch } : b)));
@@ -46,6 +62,15 @@ export default function BeatsEditor({
       setTranslating(null);
     }
   }
+
+  // The translate button: under the Thai box while the panel switch "ดูการแปล" is on, otherwise inside the fold.
+  const translateRow = (i: number, th: string) => (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0" }}>
+      <Button size="small" loading={translating === i} disabled={disabled || th.trim() === ""} onClick={() => void translate(i)}>
+        แปลเป็นอังกฤษ
+      </Button>
+    </div>
+  );
 
   return (
     <div style={{ marginTop: 12 }}>
@@ -88,26 +113,53 @@ export default function BeatsEditor({
                 autoSize={{ minRows: 1, maxRows: 5 }}
                 onChange={(e) => set(i, { promptTh: e.target.value })}
               />
-              <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0 4px" }}>
-                <Button size="small" loading={translating === i} disabled={disabled || b.promptTh.trim() === ""} onClick={() => void translate(i)}>
-                  แปลเป็นอังกฤษ
-                </Button>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  English (ที่โมเดลได้รับ)
-                </Typography.Text>
-              </div>
-              <Input.TextArea
-                aria-label={`Beat ${i + 1}, English`}
-                value={b.prompt}
-                disabled={disabled}
-                status={englishThai ? "error" : undefined}
-                autoSize={{ minRows: 1, maxRows: 6 }}
-                onChange={(e) => set(i, { prompt: e.target.value })}
+              {showEnglish && translateRow(i, b.promptTh)}
+              {/* The English the model receives is folded under the Thai, like a picture prompt's; the
+                  fold's title keeps a preview and flags a problem, so nothing sent is hidden. */}
+              {showEnglish !== false && (
+              <Collapse
+                size="small"
+                ghost
+                activeKey={open[i] ? ["en"] : []}
+                onChange={(keys) => setOpen((o) => ({ ...o, [i]: keys.length > 0 }))}
+                items={[
+                  {
+                    key: "en",
+                    label: (
+                      <span style={{ fontSize: 12 }}>
+                        การแปลเป็นอังกฤษ · English sent to the AI ·{" "}
+                        <Typography.Text type={englishThai ? "danger" : "secondary"} style={{ fontSize: 12 }}>
+                          {b.prompt.trim() === "" ? "(none yet)" : shorten(b.prompt, 80)}
+                        </Typography.Text>
+                        {englishThai && (
+                          <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                            {" "}
+                            · ต้องแปลก่อน
+                          </Typography.Text>
+                        )}
+                      </span>
+                    ),
+                    children: (
+                      <>
+                        {!showEnglish && translateRow(i, b.promptTh)}
+                        <Input.TextArea
+                          aria-label={`Beat ${i + 1}, English`}
+                          value={b.prompt}
+                          disabled={disabled}
+                          status={englishThai ? "error" : undefined}
+                          autoSize={{ minRows: 1, maxRows: 6 }}
+                          onChange={(e) => set(i, { prompt: e.target.value })}
+                        />
+                        {englishThai && (
+                          <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                            ช่อง English มีตัวอักษรไทย กด “แปลเป็นอังกฤษ” หรือพิมพ์เป็นอังกฤษ
+                          </Typography.Text>
+                        )}
+                      </>
+                    ),
+                  },
+                ]}
               />
-              {englishThai && (
-                <Typography.Text type="danger" style={{ fontSize: 12 }}>
-                  ช่อง English มีตัวอักษรไทย กด “แปลเป็นอังกฤษ” หรือพิมพ์เป็นอังกฤษ
-                </Typography.Text>
               )}
               {spokenLines && (
                 <div style={{ marginTop: 6 }}>
