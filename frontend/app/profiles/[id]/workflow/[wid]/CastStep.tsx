@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { App, Button, Checkbox, Input, Select, Space, Tag, Typography } from "antd";
+import { App, Button, Checkbox, Input, Modal, Space, Tag, Typography } from "antd";
 import { ZoomLink } from "@/components/ZoomableImage";
 import {
   attachCastImage,
   createVideoCastMember,
   createKeyframe,
   deleteKeyframe,
+  deleteVideoCastMember,
   getLatestKeyframe,
   imageSrc,
   importVideoCast,
@@ -44,22 +45,39 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
   const { state, patch, profile, workflow } = ctx;
   const addedCount = cast0Count(state);
   // Who this film already has: the AI does not propose them again, and its lead goes into every shot picture.
-  const [own, setOwn] = useState<{ name: string; role: string }[]>([]);
+  const [own, setOwn] = useState<{ id: string; name: string; role: string; imageId?: string }[]>([]);
   // The profile's library (offered for import) and a counter that re-reads the film's cast after an import.
-  const [library, setLibrary] = useState<{ id: string; name: string; role: string }[]>([]);
+  const [library, setLibrary] = useState<{ id: string; name: string; role: string; imageId?: string }[]>([]);
   const [castVersion, setCastVersion] = useState(0);
+  const [pickOpen, setPickOpen] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [importing, setImporting] = useState(false);
+  async function importPicked() {
+    setImporting(true);
+    try {
+      for (const id of picked) await importVideoCast(ctx.video.id, id);
+      setPicked([]);
+      setPickOpen(false);
+      setCastVersion((v) => v + 1);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "Could not import.");
+      setCastVersion((v) => v + 1);
+    } finally {
+      setImporting(false);
+    }
+  }
   useEffect(() => {
     let cancelled = false;
     listVideoCast(ctx.video.id)
       .then((r) => {
-        if (!cancelled) setOwn(r.cast.map((m) => ({ name: m.name, role: m.role })));
+        if (!cancelled) setOwn(r.cast.map((m) => ({ id: m.id, name: m.name, role: m.role, imageId: m.imageIds[0] })));
       })
       .catch(() => {
         /* the line is only a hint */
       });
     listCast(profile.id)
       .then((r) => {
-        if (!cancelled) setLibrary(r.cast.filter((m) => m.role !== "style").map((m) => ({ id: m.id, name: m.name, role: m.role })));
+        if (!cancelled) setLibrary(r.cast.filter((m) => m.role !== "style").map((m) => ({ id: m.id, name: m.name, role: m.role, imageId: m.imageIds[0] })));
       })
       .catch(() => {
         /* nothing to import */
@@ -233,52 +251,122 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
       title={review ? "คนรีวิว · Reviewer" : "ตัวละคร · Caster"}
       subtitle={
         review
-          ? "AI เสนอคนรีวิวหนึ่งคน สร้างรูปให้เลือก แล้วเพิ่มเข้า Cast ของเรื่องนี้ (หรือดึงจากคลังของช่อง หรือข้ามถ้าไม่ต้องการหน้าคนที่คงที่) สินค้าไม่ต้องสร้าง ใช้รูปจริงของสินค้าที่เลือกไว้"
+          ? "AI เสนอคนรีวิวหนึ่งคน สร้างรูปให้เลือก แล้วเพิ่มเข้า Cast ของเรื่องนี้ (หรือดึงจากคลังของช่อง หรือกด “ไม่ต้องสร้างเพิ่ม” ถ้าใช้คนที่มีอยู่แล้ว) สินค้าไม่ต้องสร้าง ใช้รูปจริงของสินค้าที่เลือกไว้"
           : "AI เสนอตัวละครและของที่เรื่องต้องใช้ สร้างรูปให้เลือก แล้วเพิ่มเข้า Cast ของเรื่องนี้ (ดึงจากคลังของช่องได้)"
       }
       status={status}
     >
       {own.length > 0 && (
-        <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginBottom: 8 }}>
-          Cast ของเรื่องนี้ตอนนี้ (ไม่ต้องเสนอซ้ำ): {own.map((m) => `${m.name} (${ROLE_TH[m.role] ?? m.role})`).join(", ")} — ตัวเอกของเรื่องถูกใส่ในรูปทุกช็อตเสมอ
-        </Typography.Text>
+        <div style={{ marginBottom: 12 }}>
+          <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginBottom: 6 }}>
+            Cast ของเรื่องนี้ตอนนี้ (ไม่ต้องเสนอซ้ำ) — ตัวเอกของเรื่องถูกใส่ในรูปทุกช็อตเสมอ กด ✕ เพื่อเอาออก (คลังของช่องไม่ถูกลบ):
+          </Typography.Text>
+          <Space size={[4, 6]} wrap>
+            {own.map((m) => (
+              <Tag
+                key={m.id}
+                closable
+                onClose={(e) => {
+                  e.preventDefault();
+                  modal.confirm({
+                    title: `เอา "${m.name}" ออกจาก Cast ของเรื่องนี้?`,
+                    content: "คลังตัวละครของช่องไม่ถูกลบ รูปที่สร้างไปแล้วไม่เปลี่ยน",
+                    okText: "เอาออก",
+                    cancelText: "ยกเลิก",
+                    onOk: async () => {
+                      try {
+                        await deleteVideoCastMember(ctx.video.id, m.id);
+                        setCastVersion((v) => v + 1);
+                      } catch (err) {
+                        message.error(err instanceof Error ? err.message : "Could not remove.");
+                      }
+                    },
+                  });
+                }}
+              >
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, verticalAlign: "middle" }}>
+                  <Thumb id={m.imageId} size={28} />
+                  {m.name} ({ROLE_TH[m.role] ?? m.role})
+                </span>
+              </Tag>
+            ))}
+          </Space>
+        </div>
       )}
 
       {library.length > 0 && (
-        <Select
-          style={{ minWidth: 260, marginBottom: 8 }}
-          placeholder="ดึงตัวละครจากคลังของช่องเข้าเรื่องนี้…"
-          value={null}
-          disabled={status === "todo"}
-          options={library.map((m) => ({ value: m.id, label: `${m.name} (${ROLE_TH[m.role] ?? m.role})` }))}
-          onChange={async (castId: string) => {
-            try {
-              await importVideoCast(ctx.video.id, castId);
-              setCastVersion((v) => v + 1);
-            } catch (err) {
-              message.error(err instanceof Error ? err.message : "Could not import.");
-            }
-          }}
-        />
+        <div style={{ marginBottom: 20 }}>
+          <Button disabled={status === "todo"} onClick={() => setPickOpen(true)}>
+            ＋ ดึงจากคลังของช่อง
+          </Button>
+          <Modal
+            open={pickOpen}
+            title="ดึงตัวละครจากคลังของช่องเข้าเรื่องนี้"
+            okText={picked.length > 0 ? `ดึง ${picked.length} รายการ` : "ดึง"}
+            cancelText="ยกเลิก"
+            okButtonProps={{ disabled: picked.length === 0, loading: importing }}
+            onCancel={() => setPickOpen(false)}
+            onOk={() => void importPicked()}
+            width={640}
+          >
+            <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))" }}>
+              {library.map((m) => {
+                const already = own.some((o) => o.name === m.name && o.role === m.role);
+                const on = picked.includes(m.id);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={already}
+                    aria-pressed={on}
+                    onClick={() => setPicked((p) => (on ? p.filter((x) => x !== m.id) : [...p, m.id]))}
+                    style={{
+                      padding: 8,
+                      textAlign: "center",
+                      cursor: already ? "not-allowed" : "pointer",
+                      opacity: already ? 0.45 : 1,
+                      background: "var(--acmp-inset)",
+                      color: "inherit",
+                      borderRadius: 12,
+                      border: on ? "2px solid var(--acmp-tungsten)" : "2px solid var(--acmp-rule)",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "center" }}>
+                      <Thumb id={m.imageId} size={96} />
+                    </div>
+                    <div style={{ marginTop: 6, fontWeight: 600 }}>{m.name}</div>
+                    <div style={{ fontSize: 12, opacity: 0.7 }}>{already ? "อยู่ใน Cast แล้ว" : (ROLE_TH[m.role] ?? m.role)}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </Modal>
+        </div>
       )}
 
       {cast.skipped && (
         <Space>
-          <Tag>ข้ามขั้นตอนนี้</Tag>
-          <Typography.Text type="secondary">ใช้ Cast ที่เรื่องนี้มีอยู่แล้ว</Typography.Text>
+          <Tag>ใช้ Cast ที่มีอยู่</Tag>
+          <Typography.Text type="secondary">ไม่สร้างตัวละครใหม่ ใช้ตัวที่ดึงมาหรือเพิ่มเองแล้ว</Typography.Text>
           <Button size="small" type="link" onClick={() => patch((s) => ({ ...s, cast: undefined }))}>
-            กลับมาทำขั้นตอนนี้
+            กลับไปให้ AI เสนอ
           </Button>
         </Space>
       )}
 
       {!cast.skipped && cast.proposals.length === 0 && (
         <Space wrap>
-          <Button type="primary" loading={busy} onClick={confirmPropose} disabled={status === "todo"}>
-            ให้ AI เสนอตัวละคร
+          <Button
+            type="primary"
+            loading={busy}
+            onClick={confirmPropose}
+            disabled={status === "todo"}
+            style={status === "todo" ? undefined : { background: "linear-gradient(135deg, #7c3aed 0%, #2563eb 100%)", border: "none", color: "#fff" }}
+          >
+            ✨ ให้ AI เสนอตัวละคร
           </Button>
           <Button onClick={skip} disabled={status === "todo"}>
-            ข้าม (ใช้ Cast ที่เรื่องนี้มี)
+            ไม่ต้องสร้างเพิ่ม ใช้ Cast ที่มีอยู่
           </Button>
         </Space>
       )}
@@ -311,10 +399,10 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
                 เพิ่ม {included.length} รายการเข้า Cast
               </Button>
               <Button onClick={confirmPropose} disabled={busy}>
-                ให้ AI เสนอใหม่
+                ✨ ให้ AI เสนอใหม่
               </Button>
               <Button type="text" onClick={skip}>
-                ข้าม
+                ไม่ต้องสร้างเพิ่ม
               </Button>
               {!allChosen && included.length > 0 && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -538,4 +626,11 @@ function MemberCard({
       )}
     </div>
   );
+}
+
+/** One small picture of a cast member (the first one), or an empty box when it has none. */
+function Thumb({ id, size }: { id?: string; size: number }) {
+  if (!id) return <span style={{ width: size, height: size, borderRadius: 6, border: "1px dashed var(--acmp-rule)", display: "inline-block" }} />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={imageSrc(id)} alt="" style={{ width: size, height: size, objectFit: "cover", borderRadius: 6, display: "block" }} />;
 }
