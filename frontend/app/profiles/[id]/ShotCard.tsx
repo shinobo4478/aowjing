@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { App, Button, Card, Input, Modal, Popconfirm, Segmented, Select, Space, Typography } from "antd";
+import { App, Button, Card, Input, Modal, Popconfirm, Segmented, Select, Space, Switch, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
 import Tally from "@/components/Tally";
 import { clipSrc, imageSrc, reviseShot, shotVoiceSrc } from "@/lib/api";
@@ -126,6 +126,8 @@ export default function ShotCard({
   // change outside this card (a dialog saves what was typed there), which the
   // hook handles: what was typed here only counts while the saved value is
   // still the one it was typed over.
+  // "ดูการแปล": opens or folds the English of every prompt in the Prompts panel.
+  const [showEnglish, setShowEnglish] = useState(false);
   const motion = usePromptPair("motion", shot.promptTh, shot.prompt);
   const picture = usePromptPair("picture", shot.picturePromptTh, shot.picturePrompt);
   const endPic = usePromptPair("endPicture", shot.endPicturePromptTh, shot.endPicturePrompt);
@@ -482,6 +484,12 @@ export default function ShotCard({
             n={2}
             title="พรอมต์ · Prompts"
             subtitle="พิมพ์ไทย ระบบแปลเป็นอังกฤษให้โมเดลก่อนสร้าง"
+            extra={
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 12 }}>
+                <Switch size="small" checked={showEnglish} onChange={setShowEnglish} aria-label="ดูการแปล" />
+                ดูการแปล
+              </label>
+            }
             style={{ flex: "1 1 360px", minWidth: 0 }}
           >
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -512,6 +520,7 @@ export default function ShotCard({
                   beats={beats}
                   onChange={setBeats}
                   spokenLines={spokenLines}
+                  showEnglish={showEnglish}
                   disabled={busy || pending}
                   onBackToOrdinary={() => {
                     motion.setBoth(beatsText(beats, true), beatsText(beats, false));
@@ -538,6 +547,7 @@ export default function ShotCard({
             ) : (
             <PromptPairField
               pair={motion}
+              showEnglish={showEnglish}
               kind="motion"
               title="การเคลื่อนไหวของคลิป · Motion"
               hint="บอกว่าอะไรขยับ กล้องทำอะไร และจบอย่างไร (ไม่ต้องบรรยายหน้าตา ภาพกำหนดไว้แล้ว)"
@@ -562,6 +572,7 @@ export default function ShotCard({
             )}
             <PromptPairField
               pair={picture}
+              showEnglish={showEnglish}
               kind="picture"
               title="ภาพเริ่มต้น · Picture"
               hint="ใครอยู่ในภาพ ทำอะไร มุมกล้อง บรรยากาศ (หน้าต่าง Make with AI เริ่มจากข้อความนี้)"
@@ -570,6 +581,7 @@ export default function ShotCard({
             {(hasPicture || endPic.th.trim() !== "" || endPic.en.trim() !== "") && (
               <PromptPairField
                 pair={endPic}
+                showEnglish={showEnglish}
                 kind="endPicture"
                 title="ภาพจบ · End picture"
                 hint="เฉพาะสิ่งที่เปลี่ยนเมื่อจบช็อต (ท่าหรือตำแหน่ง) กล้องและห้องเหมือนเดิม เว้นว่างถ้าช็อตนี้ไม่มีภาพจบ"
@@ -865,12 +877,15 @@ function Section({
   title,
   subtitle,
   style,
+  extra,
   children,
 }: {
   n: number;
   title: string;
   subtitle: string;
   style?: CSSProperties;
+  /** Shown at the right end of the header (a switch for the whole panel). */
+  extra?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -919,6 +934,7 @@ function Section({
             {subtitle}
           </Typography.Text>
         </div>
+        {extra && <div style={{ marginLeft: "auto", flex: "0 0 auto" }}>{extra}</div>}
       </div>
       {children}
     </section>

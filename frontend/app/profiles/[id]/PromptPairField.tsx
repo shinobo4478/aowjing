@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { App, Button, Collapse, Input, Popconfirm, Typography } from "antd";
 import { formatUsd } from "@/lib/format";
 import { lintPrompt, type LintKind } from "@/lib/promptLint";
@@ -27,6 +28,7 @@ export default function PromptPairField({
   placeholder,
   minRows = 2,
   maxRows = 8,
+  showEnglish,
 }: {
   pair: PromptPair;
   /** What the prompt is for: the English is checked against that kind's rules
@@ -39,8 +41,14 @@ export default function PromptPairField({
   placeholder: string;
   minRows?: number;
   maxRows?: number;
+  /** The "ดูการแปล" switch of the Prompts panel: opens (true) or folds (false) the English. */
+  showEnglish?: boolean;
 }) {
   const { message } = App.useApp();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (showEnglish !== undefined) setOpen(showEnglish);
+  }, [showEnglish]);
 
   async function run(fn: () => Promise<unknown>, fallback: string) {
     try {
@@ -54,6 +62,53 @@ export default function PromptPairField({
   // Warnings on the English. Skipped while the Thai is ahead of it (the English is
   // about to be translated again, so what it says now does not matter).
   const issues = kind && !pair.stale ? lintPrompt(kind, pair.en) : [];
+
+  // The translate buttons: under the Thai box while the panel switch "ดูการแปล" is on, otherwise inside the fold.
+  const actions = (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "6px 0 0" }}>
+          <Button
+            size="small"
+            loading={pair.busy}
+            disabled={pair.busy || pair.th.trim() === ""}
+            onClick={() => void run(pair.toEnglish, "The translation failed.")}
+          >
+            แปลเป็นอังกฤษ
+          </Button>
+          {pair.en.trim() !== "" &&
+            (pair.th.trim() === "" ? (
+              <Button
+                size="small"
+                type="text"
+                disabled={pair.busy}
+                onClick={() => void run(pair.toThai, "The translation failed.")}
+              >
+                ดูความหมายเป็นไทย
+              </Button>
+            ) : (
+              <Popconfirm
+                title="แทนที่ข้อความไทยด้วยคำแปลจากอังกฤษ?"
+                description="ข้อความไทยที่คุณพิมพ์จะถูกเขียนทับ"
+                okText="แทนที่"
+                cancelText="ยกเลิก"
+                onConfirm={() => void run(pair.toThai, "The translation failed.")}
+              >
+                <Button size="small" type="text" disabled={pair.busy}>
+                  ดูความหมายเป็นไทย
+                </Button>
+              </Popconfirm>
+            ))}
+          {pair.stale && (
+            <Typography.Text type="warning" style={{ fontSize: 12 }}>
+              ยังไม่ได้แปลหลังแก้ไข (จะแปลให้อัตโนมัติเมื่อบันทึกหรือสร้าง)
+            </Typography.Text>
+          )}
+          {!pair.stale && pair.lastCostUsd !== null && (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              แปลแล้ว ≈ {formatUsd(pair.lastCostUsd)}
+            </Typography.Text>
+          )}
+        </div>
+  );
 
   return (
     <div style={{ marginTop: 12 }}>
@@ -73,10 +128,15 @@ export default function PromptPairField({
         placeholder={placeholder}
         style={{ marginTop: 4 }}
       />
+      {showEnglish && actions}
 
+      {/* With the panel switch "ดูการแปล" off the English is hidden altogether (it is still translated and sent as before). */}
+      {showEnglish !== false && (
       <Collapse
         size="small"
         ghost
+        activeKey={open ? ["en"] : []}
+        onChange={(keys) => setOpen(keys.length > 0)}
         items={[
           {
             key: "en",
@@ -108,49 +168,7 @@ export default function PromptPairField({
             ),
             children: (
               <>
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
-                  <Button
-                    size="small"
-                    loading={pair.busy}
-                    disabled={pair.busy || pair.th.trim() === ""}
-                    onClick={() => void run(pair.toEnglish, "The translation failed.")}
-                  >
-                    แปลเป็นอังกฤษ
-                  </Button>
-                  {pair.en.trim() !== "" &&
-                    (pair.th.trim() === "" ? (
-                      <Button
-                        size="small"
-                        type="text"
-                        disabled={pair.busy}
-                        onClick={() => void run(pair.toThai, "The translation failed.")}
-                      >
-                        ดูความหมายเป็นไทย
-                      </Button>
-                    ) : (
-                      <Popconfirm
-                        title="แทนที่ข้อความไทยด้วยคำแปลจากอังกฤษ?"
-                        description="ข้อความไทยที่คุณพิมพ์จะถูกเขียนทับ"
-                        okText="แทนที่"
-                        cancelText="ยกเลิก"
-                        onConfirm={() => void run(pair.toThai, "The translation failed.")}
-                      >
-                        <Button size="small" type="text" disabled={pair.busy}>
-                          ดูความหมายเป็นไทย
-                        </Button>
-                      </Popconfirm>
-                    ))}
-                  {pair.stale && (
-                    <Typography.Text type="warning" style={{ fontSize: 12 }}>
-                      ยังไม่ได้แปลหลังแก้ไข (จะแปลให้อัตโนมัติเมื่อบันทึกหรือสร้าง)
-                    </Typography.Text>
-                  )}
-                  {!pair.stale && pair.lastCostUsd !== null && (
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      แปลแล้ว ≈ {formatUsd(pair.lastCostUsd)}
-                    </Typography.Text>
-                  )}
-                </div>
+                {!showEnglish && actions}
 
                 {issues.map((issue) => (
                   <div key={issue.id} style={{ fontSize: 12, margin: "0 0 4px" }}>
@@ -188,6 +206,7 @@ export default function PromptPairField({
           },
         ]}
       />
+      )}
     </div>
   );
 }
