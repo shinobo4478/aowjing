@@ -29,7 +29,7 @@ func TestCastInputValidate(t *testing.T) {
 		{"product is not a cast role", castInput{Role: "product", Name: "X"}, "role"},
 		{"empty name", castInput{Role: "hero", Name: "  "}, "name"},
 		{"long name", castInput{Role: "hero", Name: strings.Repeat("ก", 61)}, "name"},
-		{"long note", castInput{Role: "hero", Name: "X", Note: strings.Repeat("a", 121)}, "note"},
+		{"long note", castInput{Role: "hero", Name: "X", Note: strings.Repeat("a", maxCastNoteRunes+1)}, "note"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

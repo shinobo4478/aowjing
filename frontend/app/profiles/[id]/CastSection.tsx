@@ -366,7 +366,7 @@ export default function CastSection({
             name="note"
             extra="สภาพหรือรายละเอียดที่รูปแสดง เขียนเป็นภาษาอังกฤษ เช่น “red jersey”, “cap open” เพราะโน้ตถูกส่งให้โมเดลภาพตามที่พิมพ์ (ชื่อเป็นภาษาไทยได้)"
           >
-            <Input maxLength={120} autoComplete="off" placeholder="e.g. cap open" />
+            <Input maxLength={150} autoComplete="off" placeholder="e.g. cap open" />
           </Form.Item>
         </Form>
       </Modal>
