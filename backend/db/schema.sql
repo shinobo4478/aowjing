@@ -446,6 +446,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS products_shopee_ids_idx
 -- label says what state the picture shows ("cap open"): an edit model copies the
 -- state of its reference, so a shot that needs an open cap needs a picture with
 -- one. At most 4 (position 1-4). Removed with the product.
+-- The catalog product a video is about (a product or review video): its pictures go to a model that takes
+-- reference pictures (Gemini Omni). Added here, after products, because videos comes first.
+ALTER TABLE videos
+    ADD COLUMN IF NOT EXISTS product_id uuid REFERENCES products (id) ON DELETE SET NULL;
+
 CREATE TABLE IF NOT EXISTS product_images (
     product_id uuid     NOT NULL REFERENCES products (id) ON DELETE CASCADE,
     image_id   uuid     NOT NULL REFERENCES images (id) ON DELETE CASCADE,

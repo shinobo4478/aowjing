@@ -51,6 +51,8 @@ type Brief struct {
 	// explainer mode each shot's length is worked out from its narration and
 	// rounded up to one of these; Seconds is then the LONGEST a shot may be.
 	SecondsOptions []int
+	// MaxSeconds is the longest clip the video model makes (a review is one clip of up to this long).
+	MaxSeconds int
 }
 
 // parseOptions are the parts of a Brief that decide how a reply is read.
@@ -62,6 +64,10 @@ type parseOptions struct {
 	// MultiPrompt: the video model can cut between beats inside one clip, so a shot may come back as
 	// "beats". Ignored in a narrated (explainer) draft: there the narration sets the length.
 	MultiPrompt bool
+	// Review: a UGC review in one clip: exactly one shot told as two to four beats, each with the Thai line the
+	// person says. MaxTotal is the longest the clip may be (the video model's longest length).
+	Review   bool
+	MaxTotal int
 }
 
 // Beat is one beat of a shot that cuts between views inside one clip (Kling 4.0 multi_prompt).
@@ -69,6 +75,8 @@ type Beat struct {
 	Prompt   string
 	PromptTh string
 	Seconds  int
+	// Say is the Thai line the person speaks in this beat (a review draft), "" for none.
+	Say string
 }
 
 const (
@@ -119,6 +127,14 @@ type Draft struct {
 	Model   string
 }
 
+// replyBeat is one beat as the model writes it.
+type replyBeat struct {
+	MotionPrompt   string `json:"motionPrompt"`
+	MotionPromptTh string `json:"motionPromptTh"`
+	Seconds        int    `json:"seconds"`
+	Say            string `json:"say"`
+}
+
 // reply is the JSON shape the model was asked for.
 type reply struct {
 	Title   string `json:"title"`
@@ -132,11 +148,7 @@ type reply struct {
 		MotionPrompt       string `json:"motionPrompt"`
 		MotionPromptTh     string `json:"motionPromptTh"`
 		NarrationTh        string `json:"narrationTh"`
-		Beats              []struct {
-			MotionPrompt   string `json:"motionPrompt"`
-			MotionPromptTh string `json:"motionPromptTh"`
-			Seconds        int    `json:"seconds"`
-		} `json:"beats"`
+		Beats              []replyBeat `json:"beats"`
 	} `json:"shots"`
 }
 
@@ -180,9 +192,12 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 		// A shot told as beats (only when the model can cut inside a clip): the beats replace the
 		// single motion prompt and set the length.
 		var beats []Beat
-		if opt.MultiPrompt && !opt.Narration && len(r.Shots[i].Beats) > 0 {
+		if opt.Review && len(r.Shots[i].Beats) == 0 {
+			return Draft{}, fmt.Errorf("shot %d has no beats: a review is one shot told as two to four beats, each with a say", i+1)
+		}
+		if (opt.MultiPrompt || opt.Review) && !opt.Narration && len(r.Shots[i].Beats) > 0 {
 			var berr error
-			if beats, berr = readBeats(i+1, r.Shots[i].Beats); berr != nil {
+			if beats, berr = readBeats(i+1, r.Shots[i].Beats, opt.Review, opt.MaxTotal); berr != nil {
 				return Draft{}, berr
 			}
 			motion = joinBeats(beats, false)
@@ -250,11 +265,7 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 
 // readBeats checks the beats of one shot: two to four, an English prompt each (no Thai letters), a
 // whole number of seconds each, and a total a shot can be. A Thai twin that is missing is left empty.
-func readBeats(shot int, raw []struct {
-	MotionPrompt   string `json:"motionPrompt"`
-	MotionPromptTh string `json:"motionPromptTh"`
-	Seconds        int    `json:"seconds"`
-}) ([]Beat, error) {
+func readBeats(shot int, raw []replyBeat, review bool, maxTotal int) ([]Beat, error) {
 	if len(raw) < 2 || len(raw) > maxDraftBeats {
 		return nil, fmt.Errorf("shot %d has %d beats; a shot with beats has two to %d (otherwise leave \"beats\" out)", shot, len(raw), maxDraftBeats)
 	}
@@ -276,8 +287,17 @@ func readBeats(shot int, raw []struct {
 		if utf8.RuneCountInString(th) > maxPromptRunes {
 			th = ""
 		}
-		out = append(out, Beat{Prompt: p, PromptTh: th, Seconds: b.Seconds})
+		say := strings.TrimSpace(b.Say)
+		if review {
+			if perr := sayProblem(say); perr != nil {
+				return nil, fmt.Errorf("the line (say) of beat %d of shot %d %w", j+1, shot, perr)
+			}
+		}
+		out = append(out, Beat{Prompt: p, PromptTh: th, Seconds: b.Seconds, Say: say})
 		total += b.Seconds
+	}
+	if review && maxTotal > 0 && total > maxTotal {
+		return nil, fmt.Errorf("the beats of shot %d add up to %d seconds; this model makes at most %d", shot, total, maxTotal)
 	}
 	if total > maxDraftShotSeconds {
 		return nil, fmt.Errorf("the beats of shot %d add up to %d seconds; a shot is at most %d", shot, total, maxDraftShotSeconds)
@@ -307,3 +327,22 @@ func joinBeats(bs []Beat, th bool) string {
 	}
 	return strings.Join(parts, " ")
 }
+
+// sayProblem says why a spoken line cannot be used (nil = fine): it must be Thai, short, and free of digits and
+// symbols (the voice would read digits wrongly). The brand name in Latin letters is allowed.
+func sayProblem(say string) error {
+	switch {
+	case say == "":
+		return errors.New("is empty")
+	case utf8.RuneCountInString(say) > maxSayRunes:
+		return fmt.Errorf("is longer than %d characters", maxSayRunes)
+	case !hasThai(say):
+		return errors.New("has no Thai letters")
+	case strings.ContainsAny(say, "0123456789%+=#@*"):
+		return errors.New("has digits or symbols; write numbers out in Thai words")
+	}
+	return nil
+}
+
+// maxSayRunes mirrors the spoken line a beat accepts (videos.maxSayRunes).
+const maxSayRunes = 200

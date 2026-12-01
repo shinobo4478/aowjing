@@ -50,6 +50,17 @@ func TestOmniClipAgainstPostgres(t *testing.T) {
 	startImg := one(`INSERT INTO images (content_type, size_bytes, data) VALUES ('image/jpeg', 5, 'START') RETURNING id::text`)
 	botImg := one(`INSERT INTO images (content_type, size_bytes, data) VALUES ('image/png', 6, 'BOTTLE') RETURNING id::text`)
 	defer pool.Exec(ctx, `DELETE FROM images WHERE id IN ($1, $2)`, startImg, botImg)
+	// The video's catalog product, with one real picture: it goes along BEFORE the props of the cast.
+	prodImg := one(`INSERT INTO images (content_type, size_bytes, data) VALUES ('image/png', 7, 'PRODUCT') RETURNING id::text`)
+	defer pool.Exec(ctx, `DELETE FROM images WHERE id = $1`, prodImg)
+	product := one(`INSERT INTO products (name, shopee_url) VALUES ('TMP TYESO', 'https://example.test/p') RETURNING id::text`)
+	defer pool.Exec(ctx, `DELETE FROM products WHERE id = $1`, product)
+	if _, err := pool.Exec(ctx, `INSERT INTO product_images (product_id, image_id, position, label) VALUES ($1, $2, 1, 'cap closed')`, product, prodImg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE videos SET product_id = $2 WHERE id = $1`, video, product); err != nil {
+		t.Fatal(err)
+	}
 	shot := one(`INSERT INTO video_shots (video_id, position, prompt, seconds, image_id) VALUES ($1, 1, 'p', 7, $2) RETURNING id::text`, video, startImg)
 	cast := one(`INSERT INTO cast_members (profile_id, video_id, role, name, note, position) VALUES ($1, $2, 'prop', 'ขวด TYESO', 'purple', 1) RETURNING id::text`, profile, video)
 	if _, err := pool.Exec(ctx, `INSERT INTO cast_member_images (cast_id, image_id, position) VALUES ($1, $2, 1)`, cast, botImg); err != nil {
@@ -91,17 +102,20 @@ func TestOmniClipAgainstPostgres(t *testing.T) {
 
 	// What went out: first frame, the bottle picture, then the text with timecodes and the Thai line.
 	in := sent["input"].([]any)
-	if len(in) != 3 {
+	if len(in) != 4 {
 		t.Fatalf("input parts: %d", len(in))
 	}
 	if d, _ := base64.StdEncoding.DecodeString(in[0].(map[string]any)["data"].(string)); string(d) != "START" {
 		t.Fatalf("first part is not the first frame: %q", d)
 	}
-	if d, _ := base64.StdEncoding.DecodeString(in[1].(map[string]any)["data"].(string)); string(d) != "BOTTLE" {
-		t.Fatalf("second part is not the cast picture: %q", d)
+	if d, _ := base64.StdEncoding.DecodeString(in[1].(map[string]any)["data"].(string)); string(d) != "PRODUCT" {
+		t.Fatalf("second part is not the video's product picture: %q", d)
 	}
-	text := in[2].(map[string]any)["text"].(string)
-	for _, want := range []string{"Image 2 shows", "an object", "[0-3s] She shows the bottle.", `says in Thai: "ขวดนี้ดีมาก"`, "[3-7s] She smiles."} {
+	if d, _ := base64.StdEncoding.DecodeString(in[2].(map[string]any)["data"].(string)); string(d) != "BOTTLE" {
+		t.Fatalf("third part is not the cast picture: %q", d)
+	}
+	text := in[3].(map[string]any)["text"].(string)
+	for _, want := range []string{"Image 2 shows", "the product", "Image 3 shows", "an object", "[0-3s] She shows the bottle.", `says in Thai: "ขวดนี้ดีมาก"`, "[3-7s] She smiles."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, text)
 		}

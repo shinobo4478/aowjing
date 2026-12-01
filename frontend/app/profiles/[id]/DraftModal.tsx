@@ -8,12 +8,12 @@ import CameraField from "@/components/CameraField";
 import VideoModelField from "@/components/VideoModelField";
 import { ApiError, draftVideo, getStudioPricing, listCast, listPickableProducts } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
-import { CAST_ROLES, pricingFor, type CastMember, type PickableProduct, type StudioPricing, type Video } from "@/lib/types";
+import { CAST_ROLES, modelSpeaks, pricingFor, type CastMember, type PickableProduct, type StudioPricing, type Video } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
 import { refreshCredits } from "../../CreditsBadge";
 
 /** The kinds of video the AI can draft. Mirrors scriptwriter.Mode. */
-type DraftMode = "general" | "product" | "film" | "explainer";
+type DraftMode = "general" | "product" | "film" | "explainer" | "review";
 
 const MODE_OPTIONS: { value: DraftMode; label: string; hint: string }[] = [
   {
@@ -35,6 +35,11 @@ const MODE_OPTIONS: { value: DraftMode; label: string; hint: string }[] = [
     value: "explainer",
     label: "ให้ความรู้ · Explainer",
     hint: "คลิปให้ความรู้ที่มีคนพากย์: AI เขียนบทพากย์ภาษาไทยให้ทุกช็อต (ช็อตละหนึ่งแนวคิด: คำถามเปิด → ประเด็น → สรุป → ข้อควรระวัง) แล้วคำนวณความยาวช็อตจากบท ภาพเป็นไดอะแกรมง่ายๆ ไม่มีตัวหนังสือในภาพ ตรวจข้อเท็จจริงในบทก่อนใช้เสมอ",
+  },
+  {
+    value: "review",
+    label: "รีวิว · Review (UGC)",
+    hint: "รีวิวสินค้าจริงในคลิปเดียว: คนพูดภาษาไทยต่อกล้องเหมือนถ่ายเองด้วยมือถือ 2–4 จังหวะตัดต่อกัน แต่ละจังหวะมีบทพูด ใช้รูปจริงของสินค้า ราคาที่พูดมาจากแคตตาล็อก และพูดได้เฉพาะสิ่งที่โน้ตสินค้าของคุณรองรับ ใช้ได้กับโมเดลที่คนพูดในคลิป (Gemini Omni) ตรวจราคา ตัวเลข และโลโก้ก่อนโพสต์เสมอ",
   },
 ];
 
@@ -103,7 +108,7 @@ function DraftForm({
   const [aspect, setAspect] = useState("9:16");
   // How the camera behaves in the clips: starts on the profile's default. A product video starts on static (the
   // product must look exactly as it is) unless the owner has chosen by hand.
-  const [camera, setCamera] = useState(defaultCamera === "static" ? "static" : "gentle");
+  const [camera, setCamera] = useState(defaultFormat === "review" && modelSpeaks(defaultModel) ? "handheld" : defaultCamera === "static" || defaultCamera === "handheld" ? defaultCamera : "gentle");
   const [cameraTouched, setCameraTouched] = useState(false);
   const [videoAudio, setVideoAudio] = useState(defaultAudio);
   const [topic, setTopic] = useState("");
@@ -114,7 +119,11 @@ function DraftForm({
   const [title, setTitle] = useState("");
   // What kind of video: the structure the AI is told to follow. Product needs a
   // catalog product that has pictures (so its real look can be kept).
-  const [mode, setMode] = useState<DraftMode>(MODE_OPTIONS.some((m) => m.value === defaultFormat) ? (defaultFormat as DraftMode) : "general");
+  const [mode, setMode] = useState<DraftMode>(
+    MODE_OPTIONS.some((m) => m.value === defaultFormat && (m.value !== "review" || modelSpeaks(defaultModel)))
+      ? (defaultFormat as DraftMode)
+      : "general",
+  );
   const [productId, setProductId] = useState("");
   const [products, setProducts] = useState<PickableProduct[] | null>(null);
   // The profile's library, and who of it appears in THIS film (nobody by default: each film has its own cast).
@@ -123,7 +132,7 @@ function DraftForm({
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const totalSeconds = shots * seconds;
+  const totalSeconds = (mode === "review" ? 1 : shots) * seconds;
 
   // The lengths the profile's video model takes (Kling: 3 to 15; Veo: 4, 6 or 8).
   const [pricing, setPricing] = useState<StudioPricing | null>(null);
@@ -140,6 +149,8 @@ function DraftForm({
   function changeModel(model: string, audio: boolean) {
     setVideoModel(model);
     setVideoAudio(audio);
+    // A review needs a model whose people speak (Gemini Omni): another model goes back to the product format.
+    if (mode === "review" && !modelSpeaks(model)) setMode("product");
     const options = pricingFor(pricing, model)?.seconds;
     if (options && options.length > 0 && !options.includes(seconds)) {
       setSeconds(options.reduce((best, s) => (Math.abs(s - seconds) < Math.abs(best - seconds) ? s : best), options[0]));
@@ -173,7 +184,10 @@ function DraftForm({
   const storyCast = cast.filter((m) => m.role !== "style");
   const chosenProduct = products?.find((p) => p.id === productId);
   const modeHint = MODE_OPTIONS.find((m) => m.value === mode)?.hint ?? "";
-  const needsProduct = mode === "product" && !chosenProduct;
+  const needsProduct = (mode === "product" || mode === "review") && !chosenProduct;
+  const review = mode === "review";
+  // A review is ONE clip: its length is the seconds below, and the shots box is hidden.
+  const effShots = review ? 1 : shots;
   const explainer = mode === "explainer";
 
   // A narrated shot is as long as its narration needs, up to the length chosen
@@ -181,7 +195,7 @@ function DraftForm({
   // switching to Explainer starts from about 8 seconds (the nearest the model takes).
   function changeMode(next: DraftMode) {
     setMode(next);
-    if (!cameraTouched) setCamera(next === "product" ? "static" : defaultCamera === "static" ? "static" : "gentle");
+    if (!cameraTouched) setCamera(next === "review" ? "handheld" : next === "product" ? "static" : defaultCamera === "static" ? "static" : "gentle");
     if (next === "explainer" && seconds < 6) {
       const eight = secondsOptions.filter((s) => s <= 8);
       setSeconds(eight.length ? Math.max(...eight) : seconds);
@@ -195,7 +209,9 @@ function DraftForm({
       content: (
         <>
           <p style={{ margin: "0 0 8px" }}>
-            {explainer
+            {review
+              ? `The AI writes ONE clip of ${seconds} s as 2 to 4 timed parts, with the Thai line the person says in each. `
+              : explainer
               ? `The AI writes the shot list and the Thai narration for ${shots} shot${shots === 1 ? "" : "s"} of up to ${seconds} s each (each shot's length follows its narration). `
               : `The AI writes the shot list for ${shots} shot${shots === 1 ? "" : "s"} of ${seconds} s (${totalSeconds} s in all). `}
             It costs a few cents at most,
@@ -221,11 +237,11 @@ function DraftForm({
         profileId,
         topic,
         source: source.trim() || undefined,
-        shots,
+        shots: effShots,
         seconds,
         title: title.trim() || undefined,
         mode,
-        productId: mode === "product" ? productId : undefined,
+        productId: mode === "product" || mode === "review" ? productId : undefined,
         videoModel,
         videoAudio,
         aspect,
@@ -265,14 +281,14 @@ function DraftForm({
         <Segmented<DraftMode>
           value={mode}
           onChange={changeMode}
-          options={MODE_OPTIONS.map((m) => ({ value: m.value, label: m.label }))}
+          options={MODE_OPTIONS.filter((m) => m.value !== "review" || modelSpeaks(videoModel)).map((m) => ({ value: m.value, label: m.label }))}
         />
       </div>
       <Typography.Paragraph type="secondary" style={{ margin: "6px 0 16px", fontSize: 13 }}>
         {modeHint}
       </Typography.Paragraph>
 
-      {mode === "product" && (
+      {(mode === "product" || mode === "review") && (
         <div style={{ marginBottom: 16 }}>
           <Typography.Text>สินค้า · Product</Typography.Text>
           {products !== null && products.length === 0 ? (
@@ -408,6 +424,7 @@ function DraftForm({
       </div>
 
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 20 }}>
+        {!review && (
         <div>
           <Typography.Text>Shots</Typography.Text>
           <div>
@@ -415,8 +432,9 @@ function DraftForm({
           </div>
           {errors.shots && <Typography.Text type="danger">{errors.shots}</Typography.Text>}
         </div>
+        )}
         <div>
-          <Typography.Text>{explainer ? "Longest shot (seconds)" : "Seconds per shot"}</Typography.Text>
+          <Typography.Text>{review ? "ความยาวคลิป · Clip length (seconds)" : explainer ? "Longest shot (seconds)" : "Seconds per shot"}</Typography.Text>
           <div>
             <SecondsField options={secondsOptions} value={seconds} onChange={setSeconds} />
           </div>
@@ -424,7 +442,7 @@ function DraftForm({
         </div>
         <div style={{ alignSelf: "end" }}>
           <Typography.Text type="secondary">
-            {explainer ? `up to ${totalSeconds} seconds in all` : `${totalSeconds} seconds in all`}
+            {review ? "one clip" : explainer ? `up to ${totalSeconds} seconds in all` : `${totalSeconds} seconds in all`}
           </Typography.Text>
         </div>
       </div>

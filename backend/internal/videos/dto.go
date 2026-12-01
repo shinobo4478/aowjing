@@ -35,6 +35,9 @@ type videoDTO struct {
 	// Topic is what the owner typed when the AI drafted the video ("" for a video made by hand): shown
 	// on the video page, read-only.
 	Topic string `json:"topic"`
+	// ProductID is the catalog product the video is about ("" = none): its pictures go along as references to a
+	// model that takes them (Gemini Omni), and a review draft is written about it.
+	ProductID string `json:"productId"`
 	// ThumbImageID is the starting picture of shot 1 (GET /images/{id}), "" when it has none
 	// (or only a pasted link). Filled in the list only.
 	ThumbImageID string `json:"thumbImageId"`
@@ -117,6 +120,7 @@ func toVideoDTO(v sqlc.Video, shotCount, totalSeconds int) videoDTO {
 		Aspect:       v.Aspect,
 		Camera:       v.Camera,
 		Topic:        v.Topic,
+		ProductID:    optUUIDString(v.ProductID),
 		ShotCount:    shotCount,
 		TotalSeconds: totalSeconds,
 		CreatedAt:    pgconv.TimeString(v.CreatedAt),
@@ -195,4 +199,12 @@ func beatsOrEmpty(raw []byte) []beat {
 // speaks lines itself such as Gemini Omni), so it is played with its own sound and never with a separate voice-over.
 func playsOwnSound(videoModel string) bool {
 	return studio.ValidLipsync(videoModel) || studio.ModelFor(videoModel).SpokenLines
+}
+
+// optUUIDString is a UUID as text, "" when it is NULL.
+func optUUIDString(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return pgconv.UUIDString(id)
 }

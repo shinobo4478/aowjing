@@ -18,6 +18,9 @@ import (
 // omniPerMember is how many pictures of one cast member go along (fal's and Google's docs: up to 3 per character).
 const omniPerMember = 3
 
+// omniProductPictures is how many pictures of the video's product go along (the first ones, in their order).
+const omniProductPictures = 2
+
 // omniReferences collects the pictures that go with an Omni clip besides its first frame: the pictures of the
 // video's cast (the lead first, then the others, then props) up to the model's limit. The style frame is for
 // pictures, not clips, so it is left out. Which members are IN this shot is not stored yet (the plan's cast_ids),
@@ -27,6 +30,10 @@ func (rn *Runner) omniReferences(ctx context.Context, row sqlc.GetGenerationRow,
 		return nil, nil
 	}
 	shot, err := rn.q.GetShot(ctx, row.ShotID)
+	if err != nil {
+		return nil, err
+	}
+	video, err := rn.q.GetVideo(ctx, shot.VideoID)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +61,38 @@ func (rn *Runner) omniReferences(ctx context.Context, row sqlc.GetGenerationRow,
 		return 3
 	}
 	var refs []generate.Reference
+	// The video's product (its real pictures) goes right after the lead character: it is what the clip is about.
+	addProduct := func() error {
+		if !video.ProductID.Valid {
+			return nil
+		}
+		prod, err := rn.q.GetProduct(ctx, video.ProductID)
+		if err != nil {
+			return nil // a product deleted since: nothing to add
+		}
+		pics, err := rn.q.ListProductPictures(ctx, video.ProductID)
+		if err != nil {
+			return err
+		}
+		label := fmt.Sprintf("%q, %s", strings.TrimSpace(prod.Name), studio.RolePhrase(studio.RoleProduct))
+		for i, p := range pics {
+			if i >= omniProductPictures || len(refs) >= limit {
+				break
+			}
+			img, err := rn.q.GetImage(ctx, p.ImageID)
+			if err != nil {
+				return err
+			}
+			refs = append(refs, generate.Reference{Data: img.Data, Mime: img.ContentType, Label: label})
+		}
+		return nil
+	}
 	for want := 0; want <= 2; want++ {
+		if want == 1 {
+			if err := addProduct(); err != nil {
+				return nil, err
+			}
+		}
 		for _, m := range members {
 			if rank(m.Role) != want {
 				continue

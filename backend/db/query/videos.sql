@@ -302,3 +302,11 @@ SET approved = CASE WHEN beats = sqlc.arg('beats')::jsonb THEN approved ELSE fal
     updated_at = now()
 WHERE id = $1
 RETURNING *;
+
+-- The product a video is about (NULL = none).
+-- name: SetVideoProduct :one
+UPDATE videos
+SET product_id = sqlc.narg('product_id')::uuid,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;

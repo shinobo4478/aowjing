@@ -20,7 +20,7 @@ func resolveCamera(requested, profileDefault string) (camera, msg string) {
 		camera = studio.DefaultCamera
 	}
 	if !studio.ValidCamera(camera) {
-		return "", "Choose gentle or static camera."
+		return "", "Choose gentle, static or handheld camera."
 	}
 	return camera, ""
 }

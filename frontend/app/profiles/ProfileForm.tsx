@@ -215,6 +215,7 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
                   { value: "film", label: "หนังสั้น · Film (ตลกเสียดสี เล่าด้วยภาพ)" },
                   { value: "product", label: "สินค้า · Product (เช่น Shopee Affiliate)" },
                   { value: "explainer", label: "ให้ความรู้ · Explainer (มีคนพากย์)" },
+                  { value: "review", label: "รีวิว · Review (คนพูดในคลิปเดียว, Gemini Omni)" },
                 ]}
               />
             </Form.Item>
