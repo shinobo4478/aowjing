@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
+	"github.com/shinobo4478/aowjing/backend/internal/generate"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 	"github.com/shinobo4478/aowjing/backend/internal/scriptwriter"
 	"github.com/shinobo4478/aowjing/backend/internal/studio"
@@ -179,7 +180,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to load profile.")
 		return
 	}
-	if profile.Provider != "fal" || !hasWorkflow(profile.VideoStyle) {
+	if !generate.MakesVideo(profile.Provider) || !hasWorkflow(profile.VideoStyle) {
 		writeFieldError(w, "profileId", "Workflows are built for fal.ai video profiles.")
 		return
 	}

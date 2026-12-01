@@ -5,7 +5,7 @@
 -- name: SpendClipsSince :many
 SELECT g.cost_usd, g.seconds, g.status, g.video_model, g.video_audio
 FROM generations g
-WHERE g.provider = 'fal' AND g.created_at >= sqlc.arg(since)::timestamptz;
+WHERE g.provider IN ('fal', 'google') AND g.created_at >= sqlc.arg(since)::timestamptz;
 
 -- Picture requests have no stored bill; they count at the model's list price.
 -- A failed request is left out (nothing was made).

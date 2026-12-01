@@ -2,7 +2,7 @@
 
 import { Select, Switch, Typography } from "antd";
 import { formatUsd } from "@/lib/format";
-import { modelTakesAspect, perSecondUsd, pricingFor, VIDEO_MODEL_OPTIONS, type StudioPricing } from "@/lib/types";
+import { modelTakesAspect, perSecondUsd, pricingFor, providerOfModel, videoModelsFor, type StudioPricing } from "@/lib/types";
 
 /**
  * Picks the video model and whether clips have sound, for ONE video. The profile's own
@@ -38,7 +38,7 @@ export default function VideoModelField({
           aria-label="Video model"
           style={{ minWidth: 220 }}
           value={model}
-          options={VIDEO_MODEL_OPTIONS.map((o) => ({
+          options={videoModelsFor(providerOfModel(model)).map((o) => ({
             ...o,
             disabled: aspect !== undefined && !modelTakesAspect(pricingFor(pricing ?? null, o.value), aspect),
           }))}

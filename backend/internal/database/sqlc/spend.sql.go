@@ -15,7 +15,7 @@ const spendClipsSince = `-- name: SpendClipsSince :many
 
 SELECT g.cost_usd, g.seconds, g.status, g.video_model, g.video_audio
 FROM generations g
-WHERE g.provider = 'fal' AND g.created_at >= $1::timestamptz
+WHERE g.provider IN ('fal', 'google') AND g.created_at >= $1::timestamptz
 `
 
 type SpendClipsSinceRow struct {

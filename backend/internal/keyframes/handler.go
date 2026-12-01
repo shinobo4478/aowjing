@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
+	"github.com/shinobo4478/aowjing/backend/internal/generate"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 	"github.com/shinobo4478/aowjing/backend/internal/spendcap"
 	"github.com/shinobo4478/aowjing/backend/internal/studio"
@@ -135,7 +136,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to load profile.")
 		return
 	}
-	if profile.Provider != "fal" {
+	if !generate.MakesVideo(profile.Provider) {
 		writeFieldError(w, "profileId", "Keyframe pictures are for fal.ai video profiles; this profile uses "+profile.Provider+".")
 		return
 	}
