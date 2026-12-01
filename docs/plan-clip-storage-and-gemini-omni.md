@@ -15,6 +15,8 @@ So the decision rule below ("if test 1 is good, continue with P3") is met: **Omn
    One PR. Needs the `ALTER` on the dev DB and api + worker restarted.
 2. **Ask the owner before P3 (two things, both cheap):** (a) the exact text of his Thai product-review prompt (the timecoded shape with a spoken line per shot), so the generator copies a prompt that is known to work;
    (b) his yes to store the Google key in Settings (`geminiApiKey`, like the fal key; never sent to the assistant, entered in the app).
+2b. **2026-12-01: the owner chose to trust his own prompt and skip a second PoC; the key box, P3a and the spoken line of P3b are BUILT (see CLAUDE.md "Gemini Omni 1.2 Flash as a video model", with the audit of Draft/Workflow). Next: the gaps listed there (a Draft "Review/UGC" format first).**
+
 3. **P3a, Omni as a plain video model (PR 1):** key in Settings, registry entry, `generate/gemini_omni.go` (inline result via `Result.Data`), reference pictures of the cast and the product (max 6), 9:16 / 16:9 only,
    cost from `usage` tokens into `generations.cost_usd`, tests with a fake HTTP server only. Then ONE real clip through the app with the owner's yes (about $0.70) to compare with the script's bill.
 4. **P3b, spoken line per beat (PR 2):** beats get an optional Thai `say`, written into the timecoded prompt; a one-shot "whole review in one clip" path for product videos (reopens the product work shelved on 2026-11-30: **ask the owner first**).

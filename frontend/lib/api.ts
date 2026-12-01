@@ -10,6 +10,7 @@ import type {
   Dashboard,
   FalCosts,
   FalCredits,
+  GeminiCredits,
   Generation,
   Keyframe,
   KeyframeModels,
@@ -652,6 +653,10 @@ export function getStudioPricing() {
 
 /** The fal.ai balance. `refresh` asks again right after spending (the backend
  *  still keeps a few seconds' pause between asks of fal). */
+export function getGeminiCredits() {
+  return request<GeminiCredits>("/credits/gemini");
+}
+
 export function getFalCredits(refresh = false) {
   return request<FalCredits>(`/credits/fal${refresh ? "?refresh=1" : ""}`);
 }

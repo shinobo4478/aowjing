@@ -21,6 +21,7 @@ import (
 // provider needs a credential.
 //
 //   - falApiKey: the key used to make clips and pictures (needs the API preset).
+//   - geminiApiKey: the Google (Gemini) API key, used for Gemini Omni clips; entered in the app, never returned elsewhere.
 //   - falBillingKey: optional, a separate key on fal's BILLING preset, used only
 //     to read the credit balance for the menu bar. Kept apart so the key that
 //     makes clips does not need billing access.
@@ -35,7 +36,7 @@ import (
 //     "today" starts at the owner's midnight (see internal/spendcap).
 //   - clipStoreDir / clipRetentionDays: the folder finished clips are copied to (empty = the
 //     server's default) and how many days a copy is kept (empty = 30); see internal/clipstore.
-var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", clipstore.SettingDir, clipstore.SettingDays}
+var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", "geminiApiKey", "geminiBalanceUsd", "geminiBalanceAt", clipstore.SettingDir, clipstore.SettingDays}
 
 type Handler struct {
 	q     *sqlc.Queries
@@ -117,6 +118,18 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	delete(body, "geminiBalanceAt") // only the server stamps it
+	// A new Gemini balance is stamped with the moment it was typed: the badge subtracts what is spent after it.
+	if v, ok := body["geminiBalanceUsd"]; ok {
+		old, _ := h.q.GetSetting(r.Context(), "geminiBalanceUsd")
+		if strings.TrimSpace(v) != strings.TrimSpace(old) {
+			body["geminiBalanceAt"] = time.Now().UTC().Format(time.RFC3339)
+		}
+	}
+	if v := strings.TrimSpace(body["geminiBalanceUsd"]); v != "" && spendcap.ParseCap(v) <= 0 {
+		writeError(w, http.StatusBadRequest, "The Google balance must be a number above 0 (leave it empty if you do not track it).")
+		return
+	}
 	for key, value := range body {
 		if err := h.q.UpsertSetting(r.Context(), sqlc.UpsertSettingParams{
 			Key:   key,

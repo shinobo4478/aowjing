@@ -24,6 +24,8 @@ type Runner struct {
 	q       *sqlc.Queries
 	fakeFal bool
 	store   *clipstore.DiskStore // nil = clips are not kept
+	// omniBase points the Omni generator at another host; only tests set it.
+	omniBase string
 }
 
 func NewRunner(q *sqlc.Queries, fakeFal bool, store *clipstore.DiskStore) *Runner {
@@ -38,6 +40,16 @@ func (rn *Runner) generatorFor(ctx context.Context, provider, videoModel string,
 	if provider == "fal" {
 		if rn.fakeFal {
 			return generate.FakeFalGenerator{}, nil
+		}
+		// Gemini Omni is on Google's own API, with its own key.
+		if _, talking := studio.LipsyncFor(videoModel); !talking {
+			if m := studio.ModelFor(videoModel); m.Wire == studio.WireOmni {
+				key, err := rn.q.GetSetting(ctx, "geminiApiKey")
+				if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+					return nil, err
+				}
+				return generate.NewGeminiOmniGenerator(key, generate.OmniSpec{Model: m.ImageModel, AspectRatio: m.AspectFor(aspect), Resolution: m.Resolution, BaseURL: rn.omniBase}), nil
+			}
 		}
 		key, err := rn.q.GetSetting(ctx, "falApiKey")
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -130,6 +142,23 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 		}
 	}
 
+	// Gemini Omni takes the characters' pictures along with the first frame, and its people speak the lines.
+	om := studio.ModelFor(row.VideoModel)
+	isOmni := om.Wire == studio.WireOmni
+	if _, talkingModel := studio.LipsyncFor(row.VideoModel); talkingModel {
+		isOmni = false
+	}
+	if isOmni {
+		refs, err := rn.omniReferences(ctx, row, om.ReferenceImages)
+		if err != nil {
+			return err
+		}
+		req.References = refs
+		if len(req.Beats) == 0 {
+			req.Say = rn.shotLine(ctx, row)
+		}
+	}
+
 	// A talking clip also carries the shot's voice-over, read now (the row was queued with
 	// the shot's audio in place; if it is gone, say so rather than ask the model without it).
 	var res generate.Result
@@ -151,7 +180,9 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 	}
 	// Keep fal's request id even when the clip failed after it was submitted:
 	// the bill can still exist, and the id is how to find it.
-	finish.FalRequestID = res.RequestID
+	if !isOmni {
+		finish.FalRequestID = res.RequestID // Google's request id is no key for fal's billing lookup
+	}
 	if genErr != nil {
 		finish.Status = "failed"
 		finish.Error = genErr.Error()
@@ -160,10 +191,21 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 		finish.Output = res.Output
 		finish.OutputKind = res.Kind
 		finish.Provider = res.Provider
+		if isOmni {
+			// Keep the app's "video provider" bucket: the daily limit and the dashboard count provider = fal.
+			finish.Provider = row.Provider
+		}
 		finish.Model = res.Model
+	}
+	var after func(context.Context)
+	if genErr == nil && len(res.Data) > 0 {
+		after = rn.finishInline(ctx, id, res, &finish)
 	}
 	if err := rn.q.FinishGeneration(ctx, finish); err != nil {
 		return err
+	}
+	if after != nil {
+		after(ctx)
 	}
 	if genErr == nil && finish.OutputKind == "video" {
 		rn.storeClip(ctx, id, finish.Output)

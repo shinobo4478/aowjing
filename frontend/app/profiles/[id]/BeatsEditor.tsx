@@ -17,12 +17,15 @@ export default function BeatsEditor({
   onChange,
   onBackToOrdinary,
   disabled,
+  spokenLines,
 }: {
   beats: Beat[];
   onChange: (next: Beat[]) => void;
   /** Turns the shot back into an ordinary one (its beats become the single motion prompt). */
   onBackToOrdinary: () => void;
   disabled?: boolean;
+  /** The model speaks lines (Gemini Omni): each beat gets a box for what the person says. */
+  spokenLines?: boolean;
 }) {
   const { message } = App.useApp();
   const [translating, setTranslating] = useState<number | null>(null);
@@ -105,6 +108,25 @@ export default function BeatsEditor({
                 <Typography.Text type="danger" style={{ fontSize: 12 }}>
                   ช่อง English มีตัวอักษรไทย กด “แปลเป็นอังกฤษ” หรือพิมพ์เป็นอังกฤษ
                 </Typography.Text>
+              )}
+              {spokenLines && (
+                <div style={{ marginTop: 6 }}>
+                  <Input
+                    aria-label={`Beat ${i + 1}, spoken line`}
+                    addonBefore="🗣 พูด"
+                    placeholder="บทพูดภาษาไทยในจังหวะนี้ (เว้นว่าง = ไม่พูด) เขียนตัวเลขเป็นคำไทย"
+                    value={b.say ?? ""}
+                    maxLength={200}
+                    disabled={disabled}
+                    status={/d/.test(b.say ?? "") ? "error" : undefined}
+                    onChange={(e) => set(i, { say: e.target.value })}
+                  />
+                  {/d/.test(b.say ?? "") && (
+                    <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                      มีตัวเลขในบทพูด เขียนเป็นคำไทย เช่น ร้อยเจ็ดสิบสี่บาท เพื่อให้เสียงอ่านถูก
+                    </Typography.Text>
+                  )}
+                </div>
               )}
             </div>
           );

@@ -52,6 +52,12 @@ type pricingModel struct {
 	// AspectRatios: the frame shapes the model can be told to make (best first); empty: it follows the
 	// starting picture's shape.
 	AspectRatios []string `json:"aspectRatios"`
+	// Google: made on Google's API (needs the Google key in Settings). ReferenceImages: pictures of the
+	// characters and product it can be given besides the first frame. SpokenLines: a beat may carry a line the
+	// person says.
+	Google          bool `json:"google"`
+	ReferenceImages int  `json:"referenceImages"`
+	SpokenLines     bool `json:"spokenLines"`
 }
 
 func known(v float64) *float64 {
@@ -79,6 +85,9 @@ const (
 
 // modelEndpoints lists every fal endpoint a model uses.
 func modelEndpoints(m studio.VideoModel) []string {
+	if m.Google {
+		return nil // not a fal endpoint: nothing to ask fal's pricing API
+	}
 	var out []string
 	for _, id := range []string{m.TextModel, m.ImageModel, m.FirstLastModel} {
 		if id != "" {
@@ -153,6 +162,7 @@ func (s *Server) handleStudioPricing(w http.ResponseWriter, r *http.Request) {
 			LiveUSDPerSecond: known(lv), PriceChanged: changed(m, lv),
 			SupportsText: m.SupportsText(), EndPicture: m.EndPicture,
 			Resolution: m.Resolution, SoundFixedOn: m.SoundFixedOn, MultiPrompt: m.MultiPrompt, AspectRatios: nonNil(m.AspectRatios),
+			Google: m.Google, ReferenceImages: m.ReferenceImages, SpokenLines: m.SpokenLines,
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")

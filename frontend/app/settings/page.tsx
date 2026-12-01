@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { App, Button, Form, Grid, Input, Spin, Tabs, Typography } from "antd";
+import { App, Button, Divider, Form, Grid, Input, Spin, Tabs, Typography } from "antd";
 import { getClipStoreInfo, getSettings, updateSettings } from "@/lib/api";
 import type { ClipStoreInfo, Settings } from "@/lib/types";
 import { pageLede, pageTitle } from "@/lib/ui";
@@ -77,12 +77,12 @@ export default function SettingsPage() {
   const items = [
     {
       key: "keys",
-      label: "Keys",
+      label: "API Key",
       forceRender: true,
       children: (
         <div style={{ maxWidth: 520 }}>
-          <SectionHead title="fal.ai keys">
-            Credentials are stored once and shared by every profile.
+          <SectionHead title="fal.ai">
+            Makes the pictures, the Kling, Veo and Seedance clips, the voices and the AI writing. Keys are stored once and shared by every profile.
           </SectionHead>
           <Form.Item
             label="fal.ai API key"
@@ -98,6 +98,32 @@ export default function SettingsPage() {
             extra="Only used to show your remaining credit in the menu bar. Create a separate key with the BILLING preset in your fal.ai dashboard; the key above does not need billing access. Leave empty to hide the balance."
           >
             <Input.Password autoComplete="off" placeholder="fal-…" />
+          </Form.Item>
+          <Divider style={{ margin: "28px 0" }} />
+          <SectionHead title="Google (Gemini)">
+            Makes the Gemini Omni clips (people who speak, cuts inside one clip). Billed by Google on its own, prepaid, apart from fal.ai.
+          </SectionHead>
+          <Form.Item
+            label="Google (Gemini) API key"
+            name="geminiApiKey"
+            extra="Create a key in Google AI Studio and enter it here; it is stored on this server. Leave empty if you do not use Omni."
+          >
+            <Input.Password autoComplete="off" placeholder="AIza…" />
+          </Form.Item>
+          <Form.Item
+            label="Google balance (optional)"
+            name="geminiBalanceUsd"
+            rules={[
+              {
+                validator: (_, v: string | undefined) =>
+                  !v?.trim() || Number(v) > 0
+                    ? Promise.resolve()
+                    : Promise.reject(new Error("Enter an amount above 0, or leave it empty.")),
+              },
+            ]}
+            extra="Google has no way to read the prepaid balance, so type what AI Studio shows now. The menu bar then shows this minus what the app records spending on Gemini clips after you saved it (an estimate; update it when you top up or check)."
+          >
+            <Input prefix="$" inputMode="decimal" autoComplete="off" placeholder="e.g. 20" />
           </Form.Item>
           {saveButton}
         </div>
@@ -149,7 +175,7 @@ export default function SettingsPage() {
                     : Promise.reject(new Error("Enter an amount above 0, or leave it empty.")),
               },
             ]}
-            extra="Stops clips and pictures from being started once today's fal.ai spend (real bills, plus the estimated price of anything still rendering or not billed yet) would pass this amount. The day starts at midnight in this browser's time zone. Leave empty for no limit."
+            extra="Stops clips and pictures from being started once today's fal.ai and Gemini spend (real bills, plus the estimated price of anything still rendering or not billed yet) would pass this amount. The day starts at midnight in this browser's time zone. Leave empty for no limit."
           >
             <Input prefix="$" inputMode="decimal" autoComplete="off" placeholder="e.g. 10" />
           </Form.Item>

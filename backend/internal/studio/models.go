@@ -23,6 +23,8 @@ const (
 	ModelSeedance2 ModelKey = "seedance-2"
 	// ModelSeedance2Fast is the cheaper, faster Seedance 2.0 at 720p.
 	ModelSeedance2Fast ModelKey = "seedance-2-fast"
+	// ModelGeminiOmni is Google's Gemini Omni 1.2 Flash at 720p, called on Google's own API (not fal).
+	ModelGeminiOmni ModelKey = "gemini-omni-1.2"
 
 	// DefaultModel is what a profile gets when none is given.
 	DefaultModel = ModelKlingV3
@@ -42,6 +44,9 @@ const (
 	// WireSeedance is Seedance 2.0 (and Fast): image_url, the length as a string "4".."15", a
 	// resolution, an aspect_ratio and generate_audio (default ON on fal).
 	WireSeedance Wire = "seedance"
+	// WireOmni is Gemini Omni on Google's Interactions API: reference pictures, beats written as timecodes,
+	// spoken lines inside the prompt, the clip comes back as inline bytes.
+	WireOmni Wire = "omni"
 )
 
 // VideoModel is everything the app needs to know about one video model.
@@ -96,6 +101,14 @@ type VideoModel struct {
 	// cuts between them (Kling 4.0 multi_prompt, tried 2026-11-29: a hard cut to a view that is not in the
 	// start picture). The others are one prompt per clip.
 	MultiPrompt bool
+	// Google marks a model that is NOT on fal: it needs the Google key (settings geminiApiKey), has no fal
+	// price check and no fal request id.
+	Google bool
+	// ReferenceImages is how many pictures a clip may be given BESIDES its first frame (the characters and the
+	// product in it). 0 = the model takes none.
+	ReferenceImages int
+	// SpokenLines: a beat (or the shot) may carry a line the person says; the model speaks it in the clip.
+	SpokenLines bool
 }
 
 func seq(from, to int) []int {
@@ -236,6 +249,32 @@ var models = []VideoModel{
 		Resolution:    "720p",
 		AspectRatios:  []string{"9:16", "16:9", "1:1", "3:4", "4:3", "21:9"},
 		NoLiveCompare: true,
+	},
+	{
+		// Gemini Omni 1.2 Flash (Google Interactions API, tried 2026-12-01 by script and by the owner in AI Studio):
+		// one start picture + up to 5 reference pictures, 9:16 or 16:9, 720p, cuts inside one clip written as
+		// timecodes, spoken lines (Thai worked in the owner's PoC), sound that cannot be switched off. Billed by
+		// output tokens: 5,792 per second at 720p x $12 per million = $0.0695/s (estimate from the usage, the
+		// Google bill was not read), so 0.07 is kept. Lengths 3-15 s are the plan's guess (10 s and 8 s worked).
+		Key:   ModelGeminiOmni,
+		Label: "Gemini Omni 1.2 Flash (720p)",
+		Wire:  WireOmni,
+
+		ImageModel: "gemini-omni-1.2-flash",
+
+		Seconds:        seq(MinClipSeconds, KlingV3MaxSeconds),
+		DefaultSeconds: 10,
+
+		USDPerSecond: 0.07, USDPerSecondAudio: 0.07,
+
+		Resolution:      "720p",
+		AspectRatios:    []string{"9:16", "16:9"},
+		SoundFixedOn:    true,
+		NoLiveCompare:   true,
+		MultiPrompt:     true,
+		Google:          true,
+		ReferenceImages: 5,
+		SpokenLines:     true,
 	},
 }
 

@@ -24,6 +24,11 @@ type Result struct {
 	// is submitted, so it is also returned alongside an error that happens
 	// later — fal may still bill a job that then timed out.
 	RequestID string
+	// Data, when set, is the finished clip as bytes (Gemini Omni sends it inline, with no link to fetch later);
+	// Output is then empty and the runner keeps the bytes in the clip store.
+	Data []byte
+	// CostUSD is what the provider says the call cost, worked out from its usage (0 = not reported).
+	CostUSD float64
 }
 
 // Request is what a generator is asked to make. It is a struct, not loose
@@ -53,12 +58,27 @@ type Request struct {
 	// Beats, when set, are the clip told as ordered beats the model cuts between (Kling 4.0
 	// multi_prompt); Seconds is then their sum and Prompt is not sent.
 	Beats []Beat
+	// References are pictures that go along with the first frame (the characters and the product in the
+	// clip), for models that take them (Gemini Omni). Each says what it shows, in the prompt.
+	References []Reference
+	// Say is the line the person speaks in a clip that is not told as beats (a beat carries its own).
+	Say string
+}
+
+// Reference is one reference picture: its bytes and a short English label saying who or what it shows
+// ("the lead character", "the product").
+type Reference struct {
+	Data  []byte
+	Mime  string
+	Label string
 }
 
 // Beat is one prompt of a multi-prompt clip and how many seconds it gets.
 type Beat struct {
 	Prompt  string `json:"prompt"`
 	Seconds int    `json:"seconds"`
+	// Say is the line spoken during this beat (Gemini Omni), "" for none.
+	Say string `json:"say,omitempty"`
 }
 
 // Generator turns a request into a generation.

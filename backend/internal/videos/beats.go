@@ -20,6 +20,8 @@ const (
 	MinBeatSeconds  = 3
 	MaxBeatSeconds  = 15
 	maxBeatsSeconds = studio.MaxClipSeconds
+	// maxSayRunes bounds a spoken line: about 12 characters a second, so 200 is far more than a beat holds.
+	maxSayRunes = 200
 )
 
 // beat is one beat as the screen sends it and the shot stores it.
@@ -28,6 +30,8 @@ type beat struct {
 	Prompt   string `json:"prompt"`
 	PromptTh string `json:"promptTh"`
 	Seconds  int    `json:"seconds"`
+	// Say is the line the person speaks in this beat (Thai), for a model that speaks (Gemini Omni); "" = silence.
+	Say string `json:"say"`
 }
 
 // parseBeats reads the stored JSON; anything unreadable is "no beats" (an ordinary shot).
@@ -67,11 +71,16 @@ func normalizeBeats(bs []beat) (string, bool) {
 	for i := range bs {
 		bs[i].Prompt = strings.TrimSpace(bs[i].Prompt)
 		bs[i].PromptTh = strings.TrimSpace(bs[i].PromptTh)
+		bs[i].Say = strings.TrimSpace(bs[i].Say)
 		switch {
 		case bs[i].Prompt == "":
 			return "Beat " + itoa(i+1) + " needs a prompt.", false
 		case utf8.RuneCountInString(bs[i].Prompt) > maxPromptRunes || utf8.RuneCountInString(bs[i].PromptTh) > maxPromptRunes:
 			return "Beat " + itoa(i+1) + " is too long (2000 characters at most).", false
+		case utf8.RuneCountInString(bs[i].Say) > maxSayRunes:
+			return "The line of beat " + itoa(i+1) + " is too long (" + itoa(maxSayRunes) + " characters at most).", false
+		case strings.ContainsAny(bs[i].Say, "0123456789"):
+			return "The line of beat " + itoa(i+1) + " has digits: write numbers out in Thai words so the voice reads them right (e.g. ร้อยเจ็ดสิบสี่บาท).", false
 		case bs[i].Seconds < MinBeatSeconds || bs[i].Seconds > MaxBeatSeconds:
 			return "Beat " + itoa(i+1) + " is " + itoa(bs[i].Seconds) + " s; a beat is " + itoa(MinBeatSeconds) + " to " + itoa(MaxBeatSeconds) + " seconds.", false
 		}
