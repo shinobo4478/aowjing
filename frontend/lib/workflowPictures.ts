@@ -195,11 +195,32 @@ export function isNamedIn(name: string, ...prompts: string[]): boolean {
   return nameVariants(name).some((v) => text.includes(v));
 }
 
+/**
+ * The noun a member's English note is about: the last long word before "with / that / wearing / in /
+ * on / has / of" or a comma, e.g. "Small spacecraft with a round body" gives "spacecraft". The writer
+ * refers to a prop or a co-star by such a plain noun (never by its Thai name), so the name alone
+ * never matches.
+ */
+export function noteHeadNoun(note: string): string {
+  const head = note.toLowerCase().split(/\b(?:with|that|who|wearing|in|on|holding|has|of)\b|[,.;(]/)[0] ?? "";
+  const words = head.match(/[a-z]{4,}/g) ?? [];
+  return words.length > 0 ? words[words.length - 1] : "";
+}
+
+/** True when a prompt names the member: by its name, or by the plain noun its note is about. */
+export function memberNamedIn(m: { name: string; note?: string }, ...prompts: string[]): boolean {
+  if (isNamedIn(m.name, ...prompts)) return true;
+  const noun = noteHeadNoun(m.note ?? "");
+  return noun !== "" && new RegExp("\\b" + noun + "s?\\b", "i").test(prompts.join("\n"));
+}
+
 /** A cast member as far as "is it in THIS shot's picture" is concerned. */
 export interface ShotCastMember {
   id: string;
   role: string;
   name: string;
+  /** The member's English note (optional): its noun counts as naming it. */
+  note?: string;
 }
 
 /**
@@ -218,13 +239,13 @@ export function castForShot(ids: string[], members: ShotCastMember[], ...prompts
   // The members other than the lead that this shot names.
   const present = ids.filter((id) => {
     const m = byId.get(id);
-    return m !== undefined && m.role !== "style" && m.role !== "hero" && isNamedIn(m.name, text);
+    return m !== undefined && m.role !== "style" && m.role !== "hero" && memberNamedIn(m, text);
   });
   return ids.filter((id) => {
     const m = byId.get(id);
     if (!m) return false;
     if (m.role === "style") return true;
-    if (m.role === "hero") return /\blead character\b/i.test(text) || isNamedIn(m.name, text) || present.length === 0;
+    if (m.role === "hero") return /\blead character\b/i.test(text) || memberNamedIn(m, text) || present.length === 0;
     return present.includes(id);
   });
 }
