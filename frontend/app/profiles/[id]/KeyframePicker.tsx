@@ -15,6 +15,7 @@ import {
   listPickableProducts,
 } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
+import { memberNamedIn } from "@/lib/workflowPictures";
 import { hasThaiLetters, usePromptPair, type PromptPair, type PromptTexts } from "@/lib/promptPair";
 import { CAST_ROLES, type CastMember, type Keyframe, type KeyframeModels, type PickableProduct } from "@/lib/types";
 import { refreshCredits } from "../../CreditsBadge";
@@ -237,7 +238,9 @@ export default function KeyframePicker({
   const chosenModel = info?.models.find((m) => m.key === model);
   // Who appears: the hero by default (if it has a picture), or what was ticked.
   const isTicked = (m: CastMember) =>
-    m.imageIds.length > 0 && (ticks[m.id] ?? (m.role === "hero" || m.role === "style"));
+    m.imageIds.length > 0 &&
+    (ticks[m.id] ??
+      (m.role === "hero" || m.role === "style" || (m.role !== "place" && memberNamedIn(m, pair.en, pair.th))));
   const tickedCast = cast.filter(isTicked);
   const castPictures = tickedCast.reduce((n, m) => n + m.imageIds.length, 0);
   // The ticked product pictures, in the list's order (the order they are sent).

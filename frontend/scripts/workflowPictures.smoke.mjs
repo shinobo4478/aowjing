@@ -2,7 +2,7 @@
 // of a video's shots. No test framework is installed, so it runs on plain node:
 //   node --experimental-strip-types scripts/workflowPictures.smoke.mjs
 // Exit code 1 when a case fails.
-import { castForShot, countPictures, isChained, isCloseOnLead, nameVariants, needsEnd, pickCastIds, planPictures, slotKey } from "../lib/workflowPictures.ts";
+import { castForShot, noteHeadNoun, countPictures, isChained, isCloseOnLead, nameVariants, needsEnd, pickCastIds, planPictures, slotKey } from "../lib/workflowPictures.ts";
 
 const shot = (id, over = {}) => ({
   id, picturePrompt: `picture of ${id}`, endPicturePrompt: "", imageId: "", endImageId: "", hasImageUrl: false, ...over,
@@ -173,4 +173,18 @@ console.log("all cases passed");
   check("the lead named by its role word", castForShot(ids, members, "", "The lead character brushes slowly."), ["style", "bear"]);
   check("the lead named by its role word beside the co-star", castForShot(ids, members, "เชื้อโรคมองขึ้น", "The germ looks up at the lead character."), ["style", "bear", "germ"]);
   check("nobody named: the lead stays", castForShot(ids, members, "ห้องน้ำตอนกลางคืน", "A bathroom at night."), ["style", "bear"]);
+}
+
+// A prop the writer calls by a plain noun ("spacecraft") still counts as named, through its note.
+{
+  const members = [
+    { id: "style", role: "style", name: "Style" },
+    { id: "craft", role: "prop", name: "ยานวอยเอเจอร์จำลอง", note: "Small spacecraft with a round body, two flat side panels, one dish antenna" },
+    { id: "bottle", role: "prop", name: "กระติก", note: "Green water bottle with the cap open" },
+  ];
+  const ids = ["style", "craft", "bottle"];
+  check("the note's noun names the prop", castForShot(ids, members, "A small spacecraft with two side panels sits beside Earth.", ""), ["style", "craft"]);
+  check("another prop's noun stays out", castForShot(ids, members, "A big blue circle representing Earth.", ""), ["style"]);
+  check("a word inside another word does not count", castForShot(ids, members, "A spacecraftsman waves.", ""), ["style"]);
+  check("the head noun of the note", noteHeadNoun("Small spacecraft with a round body"), "spacecraft");
 }
