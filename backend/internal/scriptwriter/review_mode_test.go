@@ -88,3 +88,24 @@ func TestReviewDraftThroughTheFakeModel(t *testing.T) {
 		t.Fatalf("fake review: %+v", d.Shots)
 	}
 }
+
+func TestReviewCastPromptAsksForExactlyOneReviewer(t *testing.T) {
+	p := castPrompt(CastRequest{Idea: "รีวิวขวดน้ำ", Max: 3, Review: true})
+	for _, want := range []string{"EXACTLY ONE member", "Propose exactly 1 member", "Do NOT propose the product"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("review cast prompt lacks %q:\n%s", want, p)
+		}
+	}
+	if strings.Contains(p, "at most 3 member") {
+		t.Error("a review asks for exactly one, not 'at most'")
+	}
+	// An ordinary workflow is unchanged.
+	if q := castPrompt(CastRequest{Idea: "x", Max: 3}); !strings.Contains(q, "Propose at most 3 member(s).") || strings.Contains(q, "ONE-CLIP PRODUCT REVIEW") {
+		t.Errorf("the ordinary cast prompt changed:\n%s", q)
+	}
+	// Only one member survives even if the model returns two.
+	members, err := parseCast(`{"members":[{"role":"hero","name":"มะลิ","note":"a Thai woman","picturePrompt":"A Thai woman standing.","picturePromptTh":"ผู้หญิงไทยยืน"},{"role":"prop","name":"ขวด","note":"bottle","picturePrompt":"A bottle.","picturePromptTh":"ขวด"}]}`, 1)
+	if err != nil || len(members) != 1 || members[0].Role != "hero" {
+		t.Fatalf("parseCast with max 1: %+v %v", members, err)
+	}
+}

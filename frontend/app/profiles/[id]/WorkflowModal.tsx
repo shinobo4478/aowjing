@@ -1,18 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Typography } from "antd";
+import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Select, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
 import AspectField from "@/components/AspectField";
 import CameraField from "@/components/CameraField";
 import VideoModelField from "@/components/VideoModelField";
-import { ApiError, createWorkflow, draftVideo, getStudioPricing } from "@/lib/api";
+import { ApiError, createWorkflow, draftVideo, getStudioPricing, listPickableProducts, saveWorkflowState } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
-import { pricingFor, type StudioPricing, type Workflow } from "@/lib/types";
+import { modelSpeaks, pricingFor, type PickableProduct, type StudioPricing, type Workflow } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
 import { refreshCredits } from "../../CreditsBadge";
 
-type Mode = "general" | "film";
+type Mode = "general" | "film" | "review";
 
 const MODES: { value: Mode; label: string; hint: string }[] = [
   { value: "general", label: "ทั่วไป · General", hint: "เรื่องสั้นจากไอเดียที่ให้" },
@@ -20,6 +20,11 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
     value: "film",
     label: "หนังสั้น · Film",
     hint: "เรื่องสั้นตลกเสียดสี เล่าด้วยภาพ ไม่มีบทพูด: ตั้งเรื่อง → ตึงขึ้น → ตบมุก → ปิดท้าย",
+  },
+  {
+    value: "review",
+    label: "รีวิวสินค้า · Review (UGC)",
+    hint: "รีวิวสินค้าจริงในคลิปเดียว คนพูดไทยต่อกล้อง 2–4 จังหวะ ขั้นตอน: คนรีวิว → รูปเฟรมแรก (ใช้รูปจริงของสินค้า) → กดสร้างคลิป ไม่มีขั้นฉาก ใช้ได้กับโมเดลที่คนพูดในคลิป (Gemini Omni) เท่านั้น",
   },
 ];
 
@@ -42,9 +47,9 @@ export default function WorkflowModal({
   profileId: string;
   videoModel: string;
   videoAudio: boolean;
-  /** The profile's camera default ("gentle" or "static"). */
+  /** The profile's camera default ("gentle", "static" or "handheld"). */
   defaultCamera: string;
-  /** The kind of film the profile mostly makes; a workflow knows general and film, so anything else starts as general. */
+  /** The kind of film the profile mostly makes; a workflow knows general, film and review (review only on a model whose people speak), so anything else starts as general. */
   defaultFormat: string;
   onClose: () => void;
   onCreated: (workflow: Workflow) => void;
@@ -83,12 +88,25 @@ function WorkflowForm({
   const { message, modal } = App.useApp();
   const [videoModel, setVideoModel] = useState(defaultModel);
   const [aspect, setAspect] = useState("9:16");
-  const [camera, setCamera] = useState(defaultCamera === "static" ? "static" : "gentle");
+  const [camera, setCamera] = useState(defaultCamera === "static" || defaultCamera === "handheld" ? defaultCamera : "gentle");
+  const [cameraTouched, setCameraTouched] = useState(false);
   const [videoAudio, setVideoAudio] = useState(defaultAudio);
   const [idea, setIdea] = useState("");
   const [shots, setShots] = useState(5);
   const [seconds, setSeconds] = useState(5);
-  const [mode, setMode] = useState<Mode>(defaultFormat === "film" ? "film" : "general");
+  const [mode, setMode] = useState<Mode>(defaultFormat === "film" ? "film" : defaultFormat === "review" && modelSpeaks(defaultModel) ? "review" : "general");
+  const [productId, setProductId] = useState("");
+  const [products, setProducts] = useState<PickableProduct[] | null>(null);
+  const review = mode === "review";
+  useEffect(() => {
+    listPickableProducts()
+      .then(setProducts)
+      .catch(() => setProducts([]));
+  }, []);
+  function changeMode(next: Mode) {
+    setMode(next);
+    if (!cameraTouched && next === "review") setCamera("handheld");
+  }
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -106,6 +124,7 @@ function WorkflowForm({
   function changeModel(model: string, audio: boolean) {
     setVideoModel(model);
     setVideoAudio(audio);
+    if (mode === "review" && !modelSpeaks(model)) setMode("general"); // a review needs a model whose people speak
     const options = pricingFor(pricing, model)?.seconds;
     if (options && options.length > 0 && !options.includes(seconds)) {
       setSeconds(options.reduce((best, s) => (Math.abs(s - seconds) < Math.abs(best - seconds) ? s : best), options[0]));
@@ -118,7 +137,7 @@ function WorkflowForm({
       content: (
         <>
           <p style={{ margin: "0 0 8px" }}>
-            AI เขียนร่าง {shots} ช็อต (ฉาก พรอมต์ภาพ พรอมต์การเคลื่อนไหว) ค่าใช้จ่ายเป็นค่า token ของ AI เขียนข้อความ{" "}
+            {review ? `AI เขียนรีวิวคลิปเดียว ${seconds} วินาที (จังหวะ บทพูดภาษาไทย พรอมต์ภาพเฟรมแรก)` : `AI เขียนร่าง ${shots} ช็อต (ฉาก พรอมต์ภาพ พรอมต์การเคลื่อนไหว)`} ค่าใช้จ่ายเป็นค่า token ของ AI เขียนข้อความ{" "}
             <strong>ประมาณไม่กี่เซ็นต์ที่สุด</strong> ราคาจริงแสดงหลังเสร็จ
           </p>
           <p style={{ margin: 0, fontSize: 13 }}>
@@ -137,11 +156,32 @@ function WorkflowForm({
     setErrors({});
     let drafted: { id: string } | null = null;
     try {
-      const r = await draftVideo({ profileId, topic: idea, shots, seconds, mode, videoModel, videoAudio, aspect, camera });
+      const r = await draftVideo({
+        profileId,
+        topic: idea,
+        shots: review ? 1 : shots,
+        seconds,
+        mode,
+        productId: review ? productId : undefined,
+        videoModel,
+        videoAudio,
+        aspect,
+        camera,
+      });
       drafted = r.video;
       refreshCredits();
       message.success(`AI เขียนร่างแล้ว (${r.model}) ราคา ${formatUsd(r.costUsd)}`);
-      onCreated(await createWorkflow({ profileId, videoId: r.video.id, idea }));
+      const created = await createWorkflow({ profileId, videoId: r.video.id, idea });
+      if (review) {
+        // The workflow knows it is a review (one reviewer, the product's real pictures, no scene step).
+        try {
+          await saveWorkflowState(created.id, { v: 1, format: "review" });
+          created.state = { ...created.state, v: 1, format: "review" };
+        } catch {
+          message.warning("เริ่ม workflow แล้ว แต่ตั้งเป็นแบบรีวิวไม่สำเร็จ ลบ workflow แล้วเริ่มใหม่", 8);
+        }
+      }
+      onCreated(created);
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors) {
         setErrors(err.fieldErrors as Record<string, string>);
@@ -183,12 +223,39 @@ function WorkflowForm({
       <div style={{ marginTop: 20 }}>
         <Typography.Text>รูปแบบ · Format</Typography.Text>
         <div style={{ marginTop: 4 }}>
-          <Segmented<Mode> value={mode} onChange={setMode} options={MODES.map((m) => ({ value: m.value, label: m.label }))} />
+          <Segmented<Mode>
+            value={mode}
+            onChange={changeMode}
+            options={MODES.filter((m) => m.value !== "review" || modelSpeaks(videoModel)).map((m) => ({ value: m.value, label: m.label }))}
+          />
         </div>
         <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
           {MODES.find((m) => m.value === mode)?.hint}
         </Typography.Text>
       </div>
+
+      {review && (
+        <div style={{ marginTop: 20 }}>
+          <Typography.Text>สินค้า · Product</Typography.Text>
+          {products !== null && products.length === 0 ? (
+            <Alert type="warning" showIcon style={{ marginTop: 4 }} title="ยังไม่มีสินค้าที่มีรูป เพิ่มรูปสินค้าที่หน้า Products ก่อน" />
+          ) : (
+            <Select
+              value={productId || undefined}
+              onChange={setProductId}
+              loading={products === null}
+              placeholder="เลือกสินค้า"
+              style={{ width: "100%", marginTop: 4 }}
+              options={(products ?? []).map((p) => ({ value: p.id, label: `${p.name} (${p.pictures.length} รูป)` }))}
+            />
+          )}
+          {errors.productId && (
+            <Typography.Text type="danger" style={{ display: "block", marginTop: 4 }}>
+              {errors.productId}
+            </Typography.Text>
+          )}
+        </div>
+      )}
 
       <div style={{ marginTop: 20 }}>
         <Typography.Text>โมเดลวิดีโอ · Video model</Typography.Text>
@@ -204,7 +271,13 @@ function WorkflowForm({
         <div style={{ marginTop: 12 }}>
           <Typography.Text>กล้อง · Camera</Typography.Text>
           <div style={{ marginTop: 4 }}>
-            <CameraField value={camera} onChange={setCamera} />
+            <CameraField
+              value={camera}
+              onChange={(c) => {
+                setCamera(c);
+                setCameraTouched(true);
+              }}
+            />
           </div>
         </div>
         {errors.videoModel && (
@@ -215,6 +288,7 @@ function WorkflowForm({
       </div>
 
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 20 }}>
+        {!review && (
         <div>
           <Typography.Text>Shots</Typography.Text>
           <div>
@@ -222,8 +296,9 @@ function WorkflowForm({
           </div>
           {errors.shots && <Typography.Text type="danger">{errors.shots}</Typography.Text>}
         </div>
+        )}
         <div>
-          <Typography.Text>Seconds per shot</Typography.Text>
+          <Typography.Text>{review ? "ความยาวคลิป · Clip length (seconds)" : "Seconds per shot"}</Typography.Text>
           <div>
             <SecondsField options={secondsOptions} value={seconds} onChange={setSeconds} />
           </div>
@@ -237,7 +312,7 @@ function WorkflowForm({
         type="primary"
         style={{ marginTop: 24 }}
         loading={busy}
-        disabled={idea.trim().length < 3}
+        disabled={idea.trim().length < 3 || (review && !productId)}
         onClick={confirm}
       >
         เริ่ม workflow

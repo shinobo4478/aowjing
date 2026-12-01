@@ -857,6 +857,8 @@ export interface WorkflowState {
   v: 1;
   /** The picture model used for the cast, scene and shot pictures (a key from /keyframes/models). */
   pictureModel?: string;
+  /** "review": a one-clip product review (Gemini Omni): one reviewer, the product's real pictures, no scene step. */
+  format?: "review";
   cast?: {
     proposals: WorkflowCastProposal[];
     /** The chosen members were added to the profile's cast. */

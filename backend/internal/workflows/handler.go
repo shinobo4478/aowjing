@@ -340,10 +340,15 @@ func (h *Handler) proposeCast(w http.ResponseWriter, r *http.Request) {
 	if room > maxProposedCast {
 		room = maxProposedCast
 	}
+	// A one-clip product review has ONE person (?format=review): the product comes from its own pictures.
+	review := r.URL.Query().Get("format") == "review"
+	if review {
+		room = 1
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), proposeTimeout)
 	defer cancel()
 	res, err := h.proposer.ProposeCast(ctx, scriptwriter.CastRequest{
-		Brief: pc.brief(), Idea: row.Idea, Scene: pc.video.Scene, Shots: pc.shots, Existing: pc.cast, Max: room,
+		Brief: pc.brief(), Idea: row.Idea, Scene: pc.video.Scene, Shots: pc.shots, Existing: pc.cast, Max: room, Review: review,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "The cast could not be proposed: "+err.Error())

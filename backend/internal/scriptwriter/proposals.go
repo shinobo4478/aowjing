@@ -46,6 +46,9 @@ type CastRequest struct {
 	Shots    []string // the shots' picture prompts (English)
 	Existing []CastNote
 	Max      int // at most this many members (the profile's cast has room for it)
+	// Review: the video is a one-clip product review (see reviewRules): propose exactly ONE member, the
+	// person who reviews. The product is real and comes from its own pictures, so it is never proposed.
+	Review bool
 }
 
 // CastProposals is the proposal and what it cost.
@@ -147,6 +150,11 @@ func castPrompt(r CastRequest) string {
 		for _, c := range r.Existing {
 			fmt.Fprintf(&s, "- %s: %q\n", c.Role, c.Name)
 		}
+	}
+	if r.Review {
+		s.WriteString("\nThis video is a ONE-CLIP PRODUCT REVIEW by a person talking to the camera like a creator filming on a phone. Propose EXACTLY ONE member: role \"hero\", the person who reviews the product (a believable everyday person who fits the channel: age, build, hair and clothes described concretely, looking relaxed and friendly). Do NOT propose the product or any prop: the real product comes from its own pictures. Do not propose a second person.\n")
+		fmt.Fprintf(&s, "\nPropose exactly 1 member.\nReply with the JSON only.")
+		return s.String()
 	}
 	fmt.Fprintf(&s, "\nPropose at most %d member(s).\nReply with the JSON only.", r.Max)
 	return s.String()

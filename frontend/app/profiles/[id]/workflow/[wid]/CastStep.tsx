@@ -69,6 +69,7 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
     };
   }, [profile.id, ctx.video.id, addedCount, castVersion]);
   const cast = state.cast ?? { proposals: [], done: false, skipped: false, castIds: [] };
+  const review = state.format === "review";
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0); // asks every member card to look for its new request
 
@@ -93,7 +94,7 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
   async function propose() {
     setBusy(true);
     try {
-      const r = await proposeWorkflowCast(workflow.id);
+      const r = await proposeWorkflowCast(workflow.id, review);
       refreshCredits();
       patch((s) => ({
         ...s,
@@ -229,8 +230,12 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
   return (
     <FlowStep
       n={2}
-      title="ตัวละคร · Caster"
-      subtitle="AI เสนอตัวละครและของที่เรื่องต้องใช้ สร้างรูปให้เลือก แล้วเพิ่มเข้า Cast ของเรื่องนี้ (ดึงจากคลังของช่องได้)"
+      title={review ? "คนรีวิว · Reviewer" : "ตัวละคร · Caster"}
+      subtitle={
+        review
+          ? "AI เสนอคนรีวิวหนึ่งคน สร้างรูปให้เลือก แล้วเพิ่มเข้า Cast ของเรื่องนี้ (หรือดึงจากคลังของช่อง หรือข้ามถ้าไม่ต้องการหน้าคนที่คงที่) สินค้าไม่ต้องสร้าง ใช้รูปจริงของสินค้าที่เลือกไว้"
+          : "AI เสนอตัวละครและของที่เรื่องต้องใช้ สร้างรูปให้เลือก แล้วเพิ่มเข้า Cast ของเรื่องนี้ (ดึงจากคลังของช่องได้)"
+      }
       status={status}
     >
       {own.length > 0 && (
