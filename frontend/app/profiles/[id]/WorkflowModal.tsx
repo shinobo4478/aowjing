@@ -12,7 +12,7 @@ import { modelSpeaks, pricingFor, type PickableProduct, type StudioPricing, type
 import { mobileModal } from "@/lib/ui";
 import { refreshCredits } from "../../CreditsBadge";
 
-type Mode = "general" | "film" | "review" | "singletake";
+type Mode = "general" | "film" | "explainer" | "review" | "singletake";
 
 const MODES: { value: Mode; label: string; hint: string }[] = [
   { value: "general", label: "ทั่วไป · General", hint: "เรื่องสั้นจากไอเดียที่ให้" },
@@ -20,6 +20,11 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
     value: "film",
     label: "หนังสั้น · Film",
     hint: "เรื่องสั้นตลกเสียดสี เล่าด้วยภาพ ไม่มีบทพูด: ตั้งเรื่อง → ตึงขึ้น → ตบมุก → ปิดท้าย",
+  },
+  {
+    value: "explainer",
+    label: "ให้ความรู้ · Explainer",
+    hint: "คลิปให้ความรู้ที่มีคนพากย์: AI เขียนบทพากย์ภาษาไทยให้ทุกช็อต (คำถามเปิด → ประเด็น → สรุป → ข้อควรระวัง) แล้วคำนวณความยาวช็อตจากบท ช่อง Seconds คือความยาวช็อตสูงสุด ตรวจข้อเท็จจริงในบทก่อนใช้เสมอ (บนโมเดลที่คนพูดในคลิป เช่น Gemini Omni บทนี้ถูกอ่านเป็นเสียงผู้เล่าเรื่องนอกจอในคลิปเอง ไม่ต้องสร้างเสียงแยก)",
   },
   {
     value: "singletake",
@@ -54,7 +59,7 @@ export default function WorkflowModal({
   videoAudio: boolean;
   /** The profile's camera default ("gentle", "static" or "handheld"). */
   defaultCamera: string;
-  /** The kind of film the profile mostly makes; a workflow knows general, film and review (review only on a model whose people speak), so anything else starts as general. */
+  /** The kind of film the profile mostly makes; a workflow knows general, film, explainer and review (review only on a model whose people speak), so anything else starts as general. */
   defaultFormat: string;
   onClose: () => void;
   onCreated: (workflow: Workflow) => void;
@@ -100,11 +105,12 @@ function WorkflowForm({
   const [idea, setIdea] = useState("");
   const [shots, setShots] = useState(5);
   const [seconds, setSeconds] = useState(5);
-  const [mode, setMode] = useState<Mode>(defaultFormat === "film" ? "film" : defaultFormat === "review" && modelSpeaks(defaultModel) ? "review" : "general");
+  const [mode, setMode] = useState<Mode>(defaultFormat === "film" ? "film" : defaultFormat === "explainer" ? "explainer" : defaultFormat === "review" && modelSpeaks(defaultModel) ? "review" : "general");
   const [productId, setProductId] = useState("");
   const [products, setProducts] = useState<PickableProduct[] | null>(null);
   const review = mode === "review";
   const singleTake = mode === "singletake";
+  const explainer = mode === "explainer";
   const oneClip = review || singleTake;
   useEffect(() => {
     listPickableProducts()
@@ -116,6 +122,11 @@ function WorkflowForm({
     if (!cameraTouched && next === "review") setCamera("handheld");
     // A single take is ONE clip: start it at the longest the model makes.
     if (next === "singletake") setSeconds(secondsOptions[secondsOptions.length - 1] ?? seconds);
+    // A narrated shot is as long as its narration needs, up to this: 4 s holds under 40 Thai characters, so start near 8 s.
+    if (next === "explainer" && seconds < 6) {
+      const eight = secondsOptions.filter((s) => s <= 8);
+      setSeconds(eight.length ? Math.max(...eight) : seconds);
+    }
   }
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -150,7 +161,7 @@ function WorkflowForm({
       content: (
         <>
           <p style={{ margin: "0 0 8px" }}>
-            {review ? `AI เขียนรีวิวคลิปเดียว ${seconds} วินาที (จังหวะ บทพูดภาษาไทย พรอมต์ภาพเฟรมแรก)` : singleTake ? `AI เขียนคลิปเดียว ${seconds} วินาที เป็นจังหวะเรียงเวลา (พรอมต์ภาพเฟรมแรก จังหวะ ตัดภาพ)` : `AI เขียนร่าง ${shots} ช็อต (ฉาก พรอมต์ภาพ พรอมต์การเคลื่อนไหว)`} ค่าใช้จ่ายเป็นค่า token ของ AI เขียนข้อความ{" "}
+            {review ? `AI เขียนรีวิวคลิปเดียว ${seconds} วินาที (จังหวะ บทพูดภาษาไทย พรอมต์ภาพเฟรมแรก)` : singleTake ? `AI เขียนคลิปเดียว ${seconds} วินาที เป็นจังหวะเรียงเวลา (พรอมต์ภาพเฟรมแรก จังหวะ ตัดภาพ)` : explainer ? `AI เขียนร่าง ${shots} ช็อต (ฉาก พรอมต์ภาพ บทพากย์ภาษาไทยของทุกช็อต ความยาวช็อตตามบท ไม่เกิน ${seconds} วินาที)` : `AI เขียนร่าง ${shots} ช็อต (ฉาก พรอมต์ภาพ พรอมต์การเคลื่อนไหว)`} ค่าใช้จ่ายเป็นค่า token ของ AI เขียนข้อความ{" "}
             <strong>ประมาณไม่กี่เซ็นต์ที่สุด</strong> ราคาจริงแสดงหลังเสร็จ
           </p>
           <p style={{ margin: 0, fontSize: 13 }}>
@@ -328,7 +339,7 @@ function WorkflowForm({
         </div>
         )}
         <div>
-          <Typography.Text>{oneClip ? "ความยาวคลิป · Clip length (seconds)" : "Seconds per shot"}</Typography.Text>
+          <Typography.Text>{oneClip ? "ความยาวคลิป · Clip length (seconds)" : explainer ? "Longest shot (seconds)" : "Seconds per shot"}</Typography.Text>
           <div>
             <SecondsField options={secondsOptions} value={seconds} onChange={setSeconds} />
           </div>
