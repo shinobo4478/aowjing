@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Form, Input, Select, Switch } from "antd";
+import { Alert, Button, Form, Input, Select, Switch, Typography } from "antd";
 import { ApiError } from "@/lib/api";
 import CoverField, { NO_COVER_CHANGE, type CoverChange } from "./CoverField";
 import NarratorField from "./NarratorField";
@@ -11,6 +11,7 @@ import {
   PROVIDER_OPTIONS,
   firstVideoModelFor,
   makesVideo,
+  modelSpeaks,
   videoModelsFor,
   VIDEO_STYLE_OPTIONS,
   type ProfileInput,
@@ -233,6 +234,8 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
               >
                 <Select options={videoModelsFor(getFieldValue("provider"))} />
               </Form.Item>
+              {!modelSpeaks(getFieldValue("videoModel")) && (
+              <>
               <Form.Item
                 label="เสียงพากย์ · Narrator voice (optional)"
                 name="narratorVoice"
@@ -248,6 +251,13 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
               >
                 <Switch checkedChildren="On" unCheckedChildren="Off" />
               </Form.Item>
+              </>
+              )}
+              {modelSpeaks(getFieldValue("videoModel")) && (
+                <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+                  โมเดลนี้ให้คนในคลิปพูดบทเอง (เสียงปิดไม่ได้) จึงไม่มีเสียงพากย์แยกหรือสวิตช์เสียง บทพูดเขียนที่จังหวะของแต่ละช็อต
+                </Typography.Paragraph>
+              )}
             </>
           ) : null
         }

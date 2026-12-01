@@ -713,11 +713,12 @@ export default function VideoEditor({
             shot={shot}
             count={shots.length}
             perSecond={perSecond}
-            lipsyncModels={pricing?.lipsync}
+            lipsyncModels={pricingFor(pricing, video.videoModel)?.spokenLines === true ? undefined : pricing?.lipsync}
             onSetLipsync={(key) => void chooseLipsync(shot, key)}
             secondsOptions={secondsOptions}
             multiPrompt={pricingFor(pricing, video.videoModel)?.multiPrompt === true}
             spokenLines={pricingFor(pricing, video.videoModel)?.spokenLines === true}
+            endPicture={pricingFor(pricing, video.videoModel)?.endPicture !== false}
             busy={busy}
             onSave={(d) => save(shot, d)}
             onChoosePicture={(d) => setChoosing({ shot, draft: d, end: false })}

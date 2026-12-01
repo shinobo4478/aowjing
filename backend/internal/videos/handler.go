@@ -804,7 +804,7 @@ func (h *Handler) listAttempts(w http.ResponseWriter, r *http.Request) {
 			Error:     row.Error,
 			Seconds:   int(row.Seconds),
 			CreatedAt: pgconv.TimeString(row.CreatedAt),
-			Talking:   studio.ValidLipsync(row.VideoModel),
+			Talking:   playsOwnSound(row.VideoModel),
 		}
 		out[i].StoredURL, out[i].StoredUntil, out[i].StoredExpired = clipstore.Info(out[i].ID, row.StoredPath, row.StoredUntil)
 	}

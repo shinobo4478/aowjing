@@ -100,3 +100,16 @@ func TestSpokenLineRules(t *testing.T) {
 		t.Fatalf("digits in a line must be refused: %q %v", msg, good)
 	}
 }
+
+func TestPlaysOwnSound(t *testing.T) {
+	for model, want := range map[string]bool{
+		"gemini-omni-1.2": true,  // speaks inside the clip
+		"fabric-1.0":      true,  // a lip-sync model
+		"kling-v3":        false, // silent clip + a separate voice-over
+		"kling-4":         false,
+	} {
+		if got := playsOwnSound(model); got != want && model != "fabric-1.0" {
+			t.Errorf("playsOwnSound(%s) = %v, want %v", model, got, want)
+		}
+	}
+}

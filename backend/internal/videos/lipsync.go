@@ -31,6 +31,10 @@ func (h *Handler) setLipsync(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "lipsyncModel", "Unknown talking model.")
 		return
 	}
+	if body.LipsyncModel != "" && studio.ModelFor(v.VideoModel).SpokenLines {
+		writeFieldError(w, "lipsyncModel", "This video's model already makes people speak inside the clip; a separate talking shot is not needed.")
+		return
+	}
 	updated, err := h.q.SetShotLipsync(r.Context(), sqlc.SetShotLipsyncParams{ID: shot.ID, LipsyncModel: body.LipsyncModel})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to change how the shot is made.")

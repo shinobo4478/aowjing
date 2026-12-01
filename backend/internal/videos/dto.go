@@ -155,7 +155,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 			Error:     latest.Error,
 			Seconds:   int(latest.Seconds),
 			CreatedAt: pgconv.TimeString(latest.CreatedAt),
-			Talking:   studio.ValidLipsync(latest.VideoModel),
+			Talking:   playsOwnSound(latest.VideoModel),
 		}
 		d.Latest.StoredURL, d.Latest.StoredUntil, d.Latest.StoredExpired = clipstore.Info(d.Latest.ID, latest.StoredPath, latest.StoredUntil)
 	}
@@ -168,7 +168,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 			Error:     take.Error,
 			Seconds:   int(take.Seconds),
 			CreatedAt: pgconv.TimeString(take.CreatedAt),
-			Talking:   studio.ValidLipsync(take.VideoModel),
+			Talking:   playsOwnSound(take.VideoModel),
 		}
 		d.Take.StoredURL, d.Take.StoredUntil, d.Take.StoredExpired = clipstore.Info(d.Take.ID, take.StoredPath, take.StoredUntil)
 	}
@@ -189,4 +189,10 @@ func beatsOrEmpty(raw []byte) []beat {
 		return bs
 	}
 	return []beat{}
+}
+
+// playsOwnSound: the clip carries its own speech in sync with the mouth (a lip-sync model, or a model that
+// speaks lines itself such as Gemini Omni), so it is played with its own sound and never with a separate voice-over.
+func playsOwnSound(videoModel string) bool {
+	return studio.ValidLipsync(videoModel) || studio.ModelFor(videoModel).SpokenLines
 }

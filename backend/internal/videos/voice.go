@@ -104,6 +104,10 @@ func (h *Handler) makeVoice(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if studio.ModelFor(v.VideoModel).SpokenLines {
+		writeFieldError(w, "voice", "This video's model speaks the line itself, inside the clip: there is no separate voice-over to make.")
+		return
+	}
 	text := strings.TrimSpace(shot.NarrationTh)
 	if text == "" {
 		writeFieldError(w, "narrationTh", "Write the narration for this shot first.")
