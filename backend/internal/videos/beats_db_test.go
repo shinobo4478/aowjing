@@ -127,6 +127,20 @@ func TestShotBeatsAgainstPostgres(t *testing.T) {
 		t.Fatalf("beats on kling-v3: %+v", qerr)
 	}
 
+	// A model that cannot use an end picture (Gemini Omni) is not refused for a shot that still carries one
+	// (the screen hides the end picture for it): the picture is just not sent.
+	_, err = pool.Exec(ctx, `UPDATE videos SET video_model = 'gemini-omni-1.2' WHERE id = $1`, videoID)
+	must(err)
+	_, err = pool.Exec(ctx, `UPDATE video_shots SET end_image_id = $2 WHERE id = $1`, shotID, endID)
+	must(err)
+	if clip, qerr = plan(); qerr != nil || clip.endImageID.Valid {
+		t.Fatalf("an end picture on a model that cannot use one must be ignored, not refused: %+v %+v", qerr, clip.endImageID)
+	}
+	_, err = pool.Exec(ctx, `UPDATE video_shots SET end_image_id = NULL WHERE id = $1`, shotID)
+	must(err)
+	_, err = pool.Exec(ctx, `UPDATE videos SET video_model = 'kling-v3' WHERE id = $1`, videoID)
+	must(err)
+
 	// Cleared: an ordinary shot again, planned with one prompt and no beats.
 	code, out = patch(map[string]any{"prompt": "plain again", "seconds": 5, "imageId": imgID, "beats": []map[string]any{}})
 	if code != http.StatusOK || len(shotOf(out)["beats"].([]any)) != 0 || shotOf(out)["seconds"].(float64) != 5 {
