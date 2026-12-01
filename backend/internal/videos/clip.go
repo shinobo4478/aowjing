@@ -94,7 +94,7 @@ func (h *Handler) planClip(ctx context.Context, v sqlc.Video, profile sqlc.Profi
 	// length is the beats added up (already the shot's own seconds). Not tried with an end picture.
 	if beats := parseBeats(shot.Beats); len(beats) > 0 {
 		if !m.MultiPrompt {
-			return clipPlan{}, &queueError{field: "beats", msg: m.Label + " cannot cut between beats inside one shot. Switch the video's model to one that can (Kling 4.0), or turn the shot back into an ordinary one."}
+			return clipPlan{}, &queueError{field: "beats", msg: m.Label + " cannot cut between beats inside one shot. Switch the video's model to one that can (Kling 4.0 or Gemini Omni), or turn the shot back into an ordinary one."}
 		}
 		if shot.EndImageID.Valid {
 			return clipPlan{}, &queueError{field: "endImageId", msg: "A shot with beats cannot use an end picture (not tried). Remove the end picture."}
@@ -103,11 +103,12 @@ func (h *Handler) planClip(ctx context.Context, v sqlc.Video, profile sqlc.Profi
 		type sent struct {
 			Prompt  string `json:"prompt"`
 			Seconds int    `json:"seconds"`
+			Say     string `json:"say,omitempty"`
 		}
 		out := make([]sent, len(beats))
 		texts := make([]string, len(beats))
 		for i, b := range beats {
-			out[i] = sent{Prompt: style.Compose(b.Prompt, true), Seconds: b.Seconds}
+			out[i] = sent{Prompt: style.Compose(b.Prompt, true), Seconds: b.Seconds, Say: b.Say}
 			texts[i] = out[i].Prompt
 		}
 		raw, _ := json.Marshal(out)

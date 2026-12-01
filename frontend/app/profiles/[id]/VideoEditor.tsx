@@ -717,6 +717,7 @@ export default function VideoEditor({
             onSetLipsync={(key) => void chooseLipsync(shot, key)}
             secondsOptions={secondsOptions}
             multiPrompt={pricingFor(pricing, video.videoModel)?.multiPrompt === true}
+            spokenLines={pricingFor(pricing, video.videoModel)?.spokenLines === true}
             busy={busy}
             onSave={(d) => save(shot, d)}
             onChoosePicture={(d) => setChoosing({ shot, draft: d, end: false })}

@@ -94,3 +94,41 @@ func TestBalanceError(t *testing.T) {
 		})
 	}
 }
+
+func TestBalanceKeepsTheLastReadWhenFalFailsLater(t *testing.T) {
+	fail := false
+	h, clock, _ := newTestHandler(func(string) (generate.FalCredits, error) {
+		if fail {
+			return generate.FalCredits{}, errors.New("fal billing: http 429: x")
+		}
+		return generate.FalCredits{Balance: 5.07, Currency: "USD"}, nil
+	})
+	if got := h.balance(context.Background(), "k", false); got.Balance == nil || got.Stale {
+		t.Fatalf("first read: %+v", got)
+	}
+	fail = true
+	*clock = clock.Add(time.Minute)
+	got := h.balance(context.Background(), "k", false)
+	if got.Balance == nil || *got.Balance != 5.07 || !got.Stale || got.Error == "" {
+		t.Fatalf("a later failure should keep the old balance, marked stale: %+v", got)
+	}
+	// Another key never borrows it.
+	if got := h.balance(context.Background(), "other", false); got.Balance != nil {
+		t.Fatalf("another key: %+v", got)
+	}
+}
+
+func TestBalanceRetriesOnce(t *testing.T) {
+	n := 0
+	h, _, _ := newTestHandler(func(string) (generate.FalCredits, error) {
+		n++
+		if n == 1 {
+			return generate.FalCredits{}, errors.New("dial tcp: timeout")
+		}
+		return generate.FalCredits{Balance: 3, Currency: "USD"}, nil
+	})
+	h.retryWait = time.Millisecond
+	if got := h.balance(context.Background(), "k", false); got.Balance == nil || got.Error != "" {
+		t.Fatalf("the second try should have answered: %+v", got)
+	}
+}

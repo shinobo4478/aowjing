@@ -9,6 +9,8 @@ export interface Beat {
   /** The owner's Thai. */
   promptTh: string;
   seconds: number;
+  /** The line the person says in this beat (Thai; Gemini Omni only). Numbers are written out in words. */
+  say?: string;
 }
 
 /** Mirrors MaxBeats, MinBeats, MinBeatSeconds, MaxBeatSeconds and the 30 s a shot may hold. */

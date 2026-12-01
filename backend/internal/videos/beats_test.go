@@ -86,3 +86,17 @@ func TestBeatsRoundTrip(t *testing.T) {
 		t.Error("beatsOrEmpty must give an empty list, not nil (the screen reads an array)")
 	}
 }
+
+func TestSpokenLineRules(t *testing.T) {
+	ok := []beat{{Prompt: "a", Seconds: 3, Say: " ขวด TYESO ใบนี้ดีมาก "}, {Prompt: "b", Seconds: 4}}
+	if msg, good := normalizeBeats(ok); !good {
+		t.Fatalf("a Thai line with a brand name is fine: %s", msg)
+	}
+	if ok[0].Say != "ขวด TYESO ใบนี้ดีมาก" {
+		t.Fatalf("the line is trimmed: %q", ok[0].Say)
+	}
+	bad := []beat{{Prompt: "a", Seconds: 3, Say: "ลดเหลือ 174 บาท"}, {Prompt: "b", Seconds: 4}}
+	if msg, good := normalizeBeats(bad); good || !strings.Contains(msg, "digits") {
+		t.Fatalf("digits in a line must be refused: %q %v", msg, good)
+	}
+}

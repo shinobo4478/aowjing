@@ -55,11 +55,15 @@ func (rn *Runner) storeClip(ctx context.Context, id pgtype.UUID, url string) {
 		log.Printf("clip store %s: %v", pgconv.UUIDString(id), err)
 		return
 	}
-	until := rn.store.Until(ctx)
+	rn.recordStored(ctx, id, path)
+}
+
+// recordStored saves where the copy of a clip is and when it expires; if that fails the file is removed again.
+func (rn *Runner) recordStored(ctx context.Context, id pgtype.UUID, path string) {
 	if err := rn.q.SetGenerationStored(ctx, sqlc.SetGenerationStoredParams{
 		ID:          id,
 		StoredPath:  path,
-		StoredUntil: pgtype.Timestamptz{Time: until, Valid: true},
+		StoredUntil: pgtype.Timestamptz{Time: rn.store.Until(ctx), Valid: true},
 	}); err != nil {
 		_ = rn.store.Delete(path)
 		log.Printf("clip store %s: save: %v", pgconv.UUIDString(id), err)

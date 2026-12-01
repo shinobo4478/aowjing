@@ -53,6 +53,7 @@ export default function ShotCard({
   onSetLipsync,
   secondsOptions,
   multiPrompt,
+  spokenLines,
   busy,
   onSave,
   onChoosePicture,
@@ -86,6 +87,8 @@ export default function ShotCard({
   secondsOptions: number[];
   /** The video's model can cut between beats inside one clip (Kling 4.0). */
   multiPrompt: boolean;
+  /** The video's model speaks lines inside the clip (Gemini Omni). */
+  spokenLines?: boolean;
   /** Something is being saved or queued for this video. */
   busy: boolean;
   onSave: (draft: ShotDraft) => Promise<void>;
@@ -503,6 +506,7 @@ export default function ShotCard({
                 <BeatsEditor
                   beats={beats}
                   onChange={setBeats}
+                  spokenLines={spokenLines}
                   disabled={busy || pending}
                   onBackToOrdinary={() => {
                     motion.setBoth(beatsText(beats, true), beatsText(beats, false));
@@ -512,7 +516,7 @@ export default function ShotCard({
                 />
                 {!multiPrompt && (
                   <Typography.Paragraph type="warning" style={{ margin: "6px 0 0", fontSize: 12 }}>
-                    โมเดลของวิดีโอนี้ตัดมุมในคลิปเดียวไม่ได้ เปลี่ยนเป็น Kling 4.0 หรือกด “กลับเป็นคลิปปกติ”
+                    โมเดลของวิดีโอนี้ตัดมุมในคลิปเดียวไม่ได้ เปลี่ยนเป็น Kling 4.0 หรือ Gemini Omni หรือกด “กลับเป็นคลิปปกติ”
                   </Typography.Paragraph>
                 )}
                 {multiPrompt && shot.endImageId !== "" && (

@@ -35,6 +35,8 @@ type response struct {
 	Balance    *float64 `json:"balance,omitempty"`
 	Currency   string   `json:"currency,omitempty"`
 	Error      string   `json:"error,omitempty"`
+	// Stale: fal could not be asked just now, so Balance is the last one that was read (Error says why).
+	Stale bool `json:"stale,omitempty"`
 }
 
 type cached struct {
@@ -49,6 +51,8 @@ type Handler struct {
 	// fetchCosts reads the real bills of fal requests (see costs.go).
 	fetchCosts func(ctx context.Context, key string, requestIDs []string, since time.Time) (map[string]float64, error)
 	now        func() time.Time
+	// retryWait is the pause before the second try when fal fails (0 = no retry; tests).
+	retryWait time.Duration
 
 	mu    sync.Mutex
 	cache *cached
@@ -63,7 +67,8 @@ func NewHandler(q *sqlc.Queries) *Handler {
 		fetchCosts: func(ctx context.Context, key string, ids []string, since time.Time) (map[string]float64, error) {
 			return generate.NewFalAccount(key).BillingCosts(ctx, ids, since)
 		},
-		now: time.Now,
+		now:       time.Now,
+		retryWait: 800 * time.Millisecond,
 	}
 }
 
@@ -71,6 +76,7 @@ func NewHandler(q *sqlc.Queries) *Handler {
 func (h *Handler) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.Get("/fal", h.fal)
+	r.Get("/gemini", h.gemini)
 	r.Post("/fal/costs", h.costs)
 	return r
 }
@@ -108,8 +114,19 @@ func (h *Handler) balance(ctx context.Context, key string, refresh bool) respons
 
 	resp := response{Configured: true}
 	credits, err := h.fetch(ctx, key)
+	if err != nil && h.retryWait > 0 && ctx.Err() == nil {
+		// One more try: fal sometimes answers a call or two late (a timeout, a 5xx).
+		time.Sleep(h.retryWait)
+		credits, err = h.fetch(ctx, key)
+	}
 	if err != nil {
 		resp.Error = friendly(err)
+		// Keep showing the last balance that was read with this key, marked as old, rather than nothing.
+		if c := h.cache; c != nil && c.key == key {
+			if c.resp.Balance != nil {
+				resp.Balance, resp.Currency, resp.Stale = c.resp.Balance, c.resp.Currency, true
+			}
+		}
 	} else {
 		resp.Balance = &credits.Balance
 		resp.Currency = credits.Currency

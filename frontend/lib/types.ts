@@ -37,7 +37,8 @@ export type VideoModel =
   | "veo-3.1-fast"
   | "kling-4"
   | "seedance-2"
-  | "seedance-2-fast";
+  | "seedance-2-fast"
+  | "gemini-omni-1.2";
 
 export const VIDEO_MODEL_OPTIONS: { value: VideoModel; label: string }[] = [
   { value: "kling-v3", label: "Kling v3 Standard" },
@@ -46,6 +47,7 @@ export const VIDEO_MODEL_OPTIONS: { value: VideoModel; label: string }[] = [
   { value: "kling-4", label: "Kling 4.0 (720p)" },
   { value: "seedance-2", label: "Seedance 2.0 (720p)" },
   { value: "seedance-2-fast", label: "Seedance 2.0 Fast (720p)" },
+  { value: "gemini-omni-1.2", label: "Gemini Omni 1.2 Flash (720p)" },
 ];
 
 export const DEFAULT_VIDEO_MODEL: VideoModel = "kling-v3";
@@ -399,6 +401,11 @@ export interface Keyframe {
 export interface Settings {
   /** fal.ai API key, used by FalVideoGenerator. */
   falApiKey: string;
+  /** Google (Gemini) API key, for Gemini Omni clips. */
+  geminiApiKey: string;
+  /** The Google balance the owner typed ("" = not tracked) and when it was typed (set by the server). */
+  geminiBalanceUsd: string;
+  geminiBalanceAt: string;
   /** Optional second fal key on the BILLING preset, used only to show the
    *  credit balance in the menu bar. */
   falBillingKey: string;
@@ -456,6 +463,12 @@ export interface PricingModel {
   soundFixedOn?: boolean;
   /** One clip can hold several beats with a cut between them (Kling 4.0). */
   multiPrompt?: boolean;
+  /** Made on Google's API (needs the Google key in Settings), not on fal. */
+  google?: boolean;
+  /** Pictures of the characters and the product it takes besides the first frame. */
+  referenceImages?: number;
+  /** A beat may carry a line the person says (Gemini Omni). */
+  spokenLines?: boolean;
   /** The frame shapes the model can be told to make, best first; empty: it follows the picture. */
   aspectRatios?: string[];
 }
@@ -525,8 +538,22 @@ export function priceCaveat(m: PricingModel | undefined, audio: boolean): string
 
 /** The fal.ai credit balance, from GET /credits/fal. `configured` is false until
  *  a billing key is saved; `error` says why the balance could not be read. */
+/** The Gemini credit for the menu bar: the typed balance minus what the app recorded spending since (an estimate). */
+export interface GeminiCredits {
+  /** A Google key is saved; without one the badge is not shown. */
+  configured: boolean;
+  hasBalance?: boolean;
+  balance?: number;
+  entered?: number;
+  enteredAt?: string;
+  /** Recorded spend on Gemini clips since the balance was typed (all time when none was). */
+  spent: number;
+}
+
 export interface FalCredits {
   configured: boolean;
+  /** fal could not be asked just now: balance is the last one read, error says why. */
+  stale?: boolean;
   balance?: number;
   currency?: string;
   error?: string;

@@ -257,3 +257,7 @@ func (r Recipe) KeyframePrompt(prompt string, sceneRefs int, cast []CastRef, sam
 	}
 	return out
 }
+
+// RolePhrase is how a role reads in an English prompt ("the lead character", "an object"): the words the
+// picture step and the clip step share, so a name that is Thai never has to be matched.
+func RolePhrase(r CastRole) string { return rolePhrase(r) }
