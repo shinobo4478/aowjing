@@ -349,6 +349,11 @@ export function importVideoCast(videoId: string, castId: string) {
   });
 }
 
+/** Saves a member made in this video into the profile's library (409 if the library already has it). */
+export function saveVideoCastToLibrary(videoId: string, castId: string) {
+  return request<CastList>(`/videos/${videoId}/cast/${castId}/to-library`, { method: "POST" });
+}
+
 // --- Keyframes (make the starting picture of a clip with an image model) ---
 
 export function getKeyframeModels() {

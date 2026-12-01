@@ -17,6 +17,7 @@ import ProfileForm from "./ProfileForm";
 import { clipsByProfile, useRunning } from "../useRunning";
 
 type View = "list" | "cards";
+type Size = "default" | "small";
 type SortKey = "updated" | "created" | "name" | "rendering";
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
@@ -30,6 +31,7 @@ const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 // created; the controls only show once the profiles have loaded, so the server
 // render (which shows a spinner) never disagrees with them.
 const VIEW_KEY = "acmp.profiles.view";
+const SIZE_KEY = "acmp.profiles.size";
 const SORT_KEY = "acmp.profiles.sort";
 
 function stored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -95,6 +97,12 @@ export default function ProfilesPage() {
     stored(SORT_KEY, SORT_OPTIONS.map((o) => o.value), "updated"),
   );
 
+  // Size is its own choice, apart from the layout. Default = small.
+  const [size, setSizeState] = useState<Size>(() => stored(SIZE_KEY, ["default", "small"], "small"));
+  const setSize = (v: Size) => {
+    setSizeState(v);
+    window.localStorage.setItem(SIZE_KEY, v);
+  };
   const setView = (v: View) => {
     setViewState(v);
     window.localStorage.setItem(VIEW_KEY, v);
@@ -139,6 +147,7 @@ export default function ProfilesPage() {
     router.push(`/profiles/${id}`);
   };
 
+  const small = size === "small";
   const newProfileLabel = isEmpty ? "Create your first profile" : "New profile";
 
   return (
@@ -180,27 +189,43 @@ export default function ProfilesPage() {
                   marginBottom: 16,
                 }}
               >
-                <Segmented<View>
-                  aria-label="Layout"
-                  value={view}
-                  onChange={setView}
-                  options={[
-                    { value: "list", label: "List" },
-                    { value: "cards", label: "Cards" },
-                  ]}
-                />
-                <Select<SortKey>
-                  aria-label="Sort profiles"
-                  value={sort}
-                  onChange={setSort}
-                  options={SORT_OPTIONS}
-                  style={{ minWidth: 190 }}
-                />
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+                  <Segmented<View>
+                    aria-label="Layout"
+                    value={view}
+                    onChange={setView}
+                    options={[
+                      { value: "list", label: "List" },
+                      { value: "cards", label: "Cards" },
+                    ]}
+                  />
+                  <Segmented<Size>
+                    aria-label="Size"
+                    value={size}
+                    onChange={setSize}
+                    options={[
+                      { value: "default", label: "Default" },
+                      { value: "small", label: "Small" },
+                    ]}
+                  />
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
+                  <Select<SortKey>
+                    aria-label="Sort profiles"
+                    value={sort}
+                    onChange={setSort}
+                    options={SORT_OPTIONS}
+                    style={{ minWidth: 190 }}
+                  />
+                  <Button type="primary" onClick={() => setCreating(true)}>
+                    ＋ {newProfileLabel}
+                  </Button>
+                </div>
               </div>
             )}
 
             {view === "list" || isEmpty ? (
-              <ul className="acmp-roster">
+              <ul className={small ? "acmp-roster is-small" : "acmp-roster"}>
                 {sorted.map((p) => (
                   <li key={p.id}>
                     <div className="acmp-roster-row" onClick={open(p.id)}>
@@ -226,41 +251,43 @@ export default function ProfilesPage() {
                     </div>
                   </li>
                 ))}
-                <li>
-                  <Button
-                    type="dashed"
-                    block
-                    onClick={() => setCreating(true)}
-                    style={{
-                      height: 72,
-                      justifyContent: "flex-start",
-                      paddingInline: 24,
-                      fontSize: 16,
-                    }}
-                  >
-                    {newProfileLabel}
-                  </Button>
-                </li>
+                {isEmpty && (
+                  <li>
+                    <Button
+                      type="dashed"
+                      block
+                      onClick={() => setCreating(true)}
+                      style={{
+                        height: 72,
+                        justifyContent: "flex-start",
+                        paddingInline: 24,
+                        fontSize: 16,
+                      }}
+                    >
+                      {newProfileLabel}
+                    </Button>
+                  </li>
+                )}
               </ul>
             ) : (
               <Row gutter={[16, 16]}>
                 {sorted.map((p) => (
-                  <Col key={p.id} xs={24} sm={12} lg={8} xl={6}>
+                  <Col key={p.id} {...(small ? { xs: 12, sm: 8, md: 6, lg: 4, xl: 4 } : { xs: 24, sm: 12, lg: 8, xl: 6 })}>
                     <Card
                       hoverable
                       onClick={open(p.id)}
                       cover={<PortraitCover id={p.id} imageId={p.coverImageId || p.autoCoverImageId} />}
-                      styles={{ body: { padding: 16 } }}
+                      styles={{ body: { padding: small ? 10 : 16 } }}
                       style={{ height: "100%", overflow: "hidden" }}
                     >
                       <Link
                         href={`/profiles/${p.id}`}
                         className="acmp-roster-name"
-                        style={{ fontSize: 20, display: "block" }}
+                        style={{ fontSize: small ? 15 : 20, display: "block" }}
                       >
                         {p.name}
                       </Link>
-                      <div className="acmp-roster-sub">{p.niche}</div>
+                      {!small && <div className="acmp-roster-sub">{p.niche}</div>}
                       <div
                         style={{
                           display: "flex",
@@ -279,16 +306,6 @@ export default function ProfilesPage() {
                     </Card>
                   </Col>
                 ))}
-                <Col xs={24} sm={12} lg={8} xl={6}>
-                  <Button
-                    type="dashed"
-                    block
-                    onClick={() => setCreating(true)}
-                    style={{ height: "100%", minHeight: 120, fontSize: 16, borderRadius: 16 }}
-                  >
-                    {newProfileLabel}
-                  </Button>
-                </Col>
               </Row>
             )}
           </>

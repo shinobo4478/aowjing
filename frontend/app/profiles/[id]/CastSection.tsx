@@ -16,6 +16,7 @@ import {
   listVideoCast,
   MAX_REFERENCE_BYTES,
   removeCastImage,
+  saveVideoCastToLibrary,
   updateCastMember,
   updateVideoCastMember,
 } from "@/lib/api";
@@ -42,6 +43,9 @@ function errorText(err: unknown, fallback: string): string {
   }
   return err instanceof Error ? err.message : fallback;
 }
+
+const sameMember = (a: CastMember, b: CastMember) =>
+  a.role === b.role && a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
 
 const roleLabel = (role: string) => CAST_ROLES.find((r) => r.value === role)?.label ?? role;
 
@@ -73,6 +77,7 @@ export default function CastSection({
   // The profile's library, offered for import into a video's cast.
   const [library, setLibrary] = useState<CastMember[]>([]);
   const [importing, setImporting] = useState(false);
+  const [savingLib, setSavingLib] = useState<string | null>(null);
 
   const load = useCallback(() => {
     (videoId ? listVideoCast(videoId) : listCast(profileId))
@@ -206,6 +211,28 @@ export default function CastSection({
                 }
                 extra={
                   <>
+                    {videoId && m.role !== "style" && (
+                      <Button
+                        type="link"
+                        size="small"
+                        loading={savingLib === m.id}
+                        disabled={library.some((l) => sameMember(l, m))}
+                        onClick={async () => {
+                          setSavingLib(m.id);
+                          try {
+                            await saveVideoCastToLibrary(videoId, m.id);
+                            message.success(`เก็บ ${m.name} เข้าคลังของช่องแล้ว`);
+                            load();
+                          } catch (err) {
+                            message.error(errorText(err, "Could not save to the library."));
+                          } finally {
+                            setSavingLib(null);
+                          }
+                        }}
+                      >
+                        {library.some((l) => sameMember(l, m)) ? "อยู่ในคลังแล้ว" : "เก็บเข้าคลัง"}
+                      </Button>
+                    )}
                     <Button type="link" size="small" onClick={() => openForm(m)}>
                       Edit
                     </Button>
@@ -280,7 +307,10 @@ export default function CastSection({
           loading={importing}
           disabled={members.length >= maxMembers || library.length === 0}
           notFoundContent="คลังว่าง"
-          options={library.map((m) => ({ value: m.id, label: `${m.name} (${roleLabel(m.role).split(" · ")[0]})` }))}
+          options={library.map((m) => {
+            const inFilm = members.some((x) => sameMember(x, m));
+            return { value: m.id, disabled: inFilm, label: `${m.name} (${roleLabel(m.role).split(" · ")[0]})${inFilm ? " · อยู่ในเรื่องแล้ว" : ""}` };
+          })}
           onChange={async (castId: string) => {
             setImporting(true);
             try {

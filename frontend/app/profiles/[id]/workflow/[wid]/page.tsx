@@ -95,7 +95,8 @@ export default function WorkflowPage({ params }: { params: Promise<{ id: string;
         style={{ marginBottom: 20 }}
         items={[
           { title: <Link href="/profiles">Profiles</Link> },
-          { title: <Link href={`/profiles/${id}?tab=videos`}>{profile.name}</Link> },
+          { title: <Link href={`/profiles/${id}`}>{profile.name}</Link> },
+          { title: <Link href={`/profiles/${id}?tab=videos`}>Videos</Link> },
           { title: "Workflow" },
         ]}
       />
