@@ -28,7 +28,7 @@ import (
 // profile, and a video's member does.
 const (
 	maxCastNameRunes = 60
-	maxCastNoteRunes = 120
+	maxCastNoteRunes = 150
 )
 
 type castDTO struct {

@@ -25,7 +25,7 @@ const maxReferenceBytes = 4 << 20
 
 const (
 	maxCastNameRunes = 60
-	maxCastNoteRunes = 120
+	maxCastNoteRunes = 150
 )
 
 // castDTO is one cast member with its pictures in order. ImageIDs are served by
