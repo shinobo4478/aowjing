@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Alert, App, Button, Checkbox, Input, InputNumber, Modal, Segmented, Select, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Input, InputNumber, Modal, Select, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
 import AspectField from "@/components/AspectField";
 import CameraField from "@/components/CameraField";
@@ -296,11 +296,13 @@ function DraftForm({
 
       <Typography.Text>แบบวิดีโอ · Format</Typography.Text>
       <div style={{ marginTop: 4 }}>
-        <Segmented<DraftMode>
-          value={mode}
-          onChange={changeMode}
-          options={MODE_OPTIONS.filter((m) => (m.value !== "review" || modelSpeaks(videoModel)) && (m.value !== "singletake" || pricingFor(pricing, videoModel)?.multiPrompt === true)).map((m) => ({ value: m.value, label: m.label }))}
-        />
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {(MODE_OPTIONS.filter((m) => (m.value !== "review" || modelSpeaks(videoModel)) && (m.value !== "singletake" || pricingFor(pricing, videoModel)?.multiPrompt === true)).map((m) => ({ value: m.value, label: m.label }))).map((o) => (
+            <Button key={o.value} type={o.value === mode ? "primary" : "default"} onClick={() => changeMode(o.value)}>
+              {o.label}
+            </Button>
+          ))}
+        </div>
       </div>
       <Typography.Paragraph type="secondary" style={{ margin: "6px 0 16px", fontSize: 13 }}>
         {modeHint}
