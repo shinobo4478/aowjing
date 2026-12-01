@@ -807,6 +807,7 @@ export default function VideoEditor({
         open={choosing !== null}
         profileId={profileId}
         videoId={videoId}
+        videoProductId={video.productId}
         end={choosing?.end ?? false}
         scenePrefix={choosing ? sceneOfShot(choosing.shot, video, scenes).text : video.scene}
         aspect={video.aspect}

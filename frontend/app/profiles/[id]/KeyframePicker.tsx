@@ -44,6 +44,7 @@ const MAX_PICTURE_PRODUCTS = 2;
 export default function KeyframePicker({
   profileId,
   videoId,
+  videoProductId,
   value,
   onChange,
   scenePictures = [],
@@ -58,6 +59,9 @@ export default function KeyframePicker({
   /** The video the pictures are for: who may appear is THAT video's cast (plus the profile's style frame). Without it
    *  (the Generate dialog of a clip made from a template) the profile's library is offered. */
   videoId?: string;
+  /** The catalog product the video is about ("" = none). For a picture in a video only this product is listed
+   *  at first: the other products of the catalog stay behind a "add another product" link. */
+  videoProductId?: string;
   /** The video's frame shape; the pictures are made in it and cut to exactly it. */
   aspect?: string;
   value: string;
@@ -95,6 +99,8 @@ export default function KeyframePicker({
   // id). Nothing is ticked by default: the owner picks the state a shot needs.
   const [products, setProducts] = useState<PickableProduct[]>([]);
   const [productTicks, setProductTicks] = useState<Record<string, boolean>>({});
+  // In a video, products other than the video's own are hidden until asked for.
+  const [moreProducts, setMoreProducts] = useState(false);
   // The prompt is a Thai/English pair: the owner writes Thai; the English is what
   // the image model receives (translated before pictures are paid for).
   const raw = usePromptPair(
@@ -238,6 +244,11 @@ export default function KeyframePicker({
   const tickedProductPictures = products.flatMap((p) =>
     p.pictures.filter((pic) => productTicks[pic.imageId]).map((pic) => ({ ...pic, product: p })),
   );
+  // Which products the dialog lists: in a video, only the video's own product until the owner asks for more
+  // (a video that is not about a product shows none, so a product never looks as if it were chosen).
+  const shownProducts =
+    videoId && !moreProducts ? products.filter((p) => videoProductId && p.id === videoProductId) : products;
+  const hiddenProducts = products.length - shownProducts.length;
   const tickedProductIds = new Set(tickedProductPictures.map((x) => x.product.id));
   const effectiveRefs = castPictures + sceneIds.length + tickedProductPictures.length;
   const maxPictures = info?.maxPictures ?? 6;
@@ -476,10 +487,10 @@ export default function KeyframePicker({
         </Typography.Paragraph>
       )}
 
-      {products.length > 0 && (
+      {shownProducts.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <Typography.Text>สินค้าในภาพนี้ · Product in this picture:</Typography.Text>
-          {products.map((p) => (
+          {shownProducts.map((p) => (
             <div key={p.id} style={{ marginTop: 6 }}>
               <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                 {p.name}
@@ -519,6 +530,12 @@ export default function KeyframePicker({
             และไม่ควรเลือกรูปสินค้าคนละสีพร้อมกัน
           </Typography.Text>
         </div>
+      )}
+
+      {hiddenProducts > 0 && (
+        <Button type="link" size="small" style={{ padding: 0, marginTop: 8 }} onClick={() => setMoreProducts(true)}>
+          ＋ ใส่สินค้าในภาพนี้ ({hiddenProducts} รายการในแคตตาล็อก)
+        </Button>
       )}
 
       <div style={{ marginTop: 12, display: "flex", gap: 12, alignItems: "center" }}>
