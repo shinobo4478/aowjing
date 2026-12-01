@@ -287,6 +287,11 @@ func (g *GeminiOmniGenerator) submit(ctx context.Context, input map[string]any) 
 type omniAnswer struct {
 	Status string          `json:"status"`
 	Error  json.RawMessage `json:"error"`
+	// Errors: Google also answers a failed interaction with a list, e.g. [{"message": ..., "code": "INVALID_ARGUMENT"}].
+	Errors []struct {
+		Message string `json:"message"`
+		Code    string `json:"code"`
+	} `json:"errors"`
 	Steps  []struct {
 		Content []struct {
 			Type string `json:"type"`
@@ -341,7 +346,14 @@ func (g *GeminiOmniGenerator) poll(ctx context.Context, id string) (done bool, d
 		if m := errMessage(a.Error); m != "" {
 			msg = m
 		}
-		// Google often answers just "failed" with no reason: keep what it did send (without any video data).
+		if (msg == "" || msg == "null") && len(a.Errors) > 0 {
+			parts := make([]string, 0, len(a.Errors))
+			for _, e := range a.Errors {
+				parts = append(parts, strings.TrimSpace(e.Code+" "+e.Message))
+			}
+			msg = strings.Join(parts, "; ")
+		}
+		// No reason at all: keep what Google did send, trimmed.
 		if msg == "" || msg == "null" {
 			msg = shortBody(raw)
 		}
@@ -351,8 +363,36 @@ func (g *GeminiOmniGenerator) poll(ctx context.Context, id string) (done bool, d
 	return false, nil, nil, nil // in_progress / requires_action / queued: keep waiting
 }
 
+// dropData replaces every "data" string (the pictures Google echoes back) by its length.
+func dropData(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, e := range x {
+			if s, ok := e.(string); ok && k == "data" {
+				x[k] = fmt.Sprintf("<%d chars>", len(s))
+			} else {
+				x[k] = dropData(e)
+			}
+		}
+		return x
+	case []any:
+		for i, e := range x {
+			x[i] = dropData(e)
+		}
+		return x
+	}
+	return v
+}
+
 // shortBody is a reply body cut to a size fit for a log line or an error message.
 func shortBody(raw []byte) string {
+	var v any
+	if json.Unmarshal(raw, &v) == nil {
+		v = dropData(v)
+		if b, err := json.Marshal(v); err == nil {
+			raw = b
+		}
+	}
 	s := strings.Join(strings.Fields(string(raw)), " ")
 	if len(s) > 700 {
 		s = s[:700] + "…"
