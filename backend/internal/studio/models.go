@@ -101,6 +101,11 @@ type VideoModel struct {
 	// cuts between them (Kling 4.0 multi_prompt, tried 2026-11-29: a hard cut to a view that is not in the
 	// start picture). The others are one prompt per clip.
 	MultiPrompt bool
+	// MaxBeats and MinBeatSeconds are how many beats one clip may hold and how short a beat may be; 0 = the
+	// cautious defaults (DefaultMaxBeats, DefaultMinBeatSeconds) of Kling 4.0, whose limits fal does not state.
+	// Gemini Omni cuts on timecodes, so it is allowed more and shorter parts (a guess: tried only with 2 to 4).
+	MaxBeats       int
+	MinBeatSeconds int
 	// Provider is who makes the model: ProviderFal (the default when empty) or ProviderGoogle (Gemini Omni: its own
 	// key, no fal price check, no fal request id). A profile's generator decides which models it may use.
 	Provider string
@@ -109,6 +114,31 @@ type VideoModel struct {
 	ReferenceImages int
 	// SpokenLines: a beat (or the shot) may carry a line the person says; the model speaks it in the clip.
 	SpokenLines bool
+}
+
+// The beat limits of a model that does not set its own, and the widest any model may set (what a stored
+// shot is checked against before its video's model is known).
+const (
+	DefaultMaxBeats       = 4
+	DefaultMinBeatSeconds = 3
+	CeilingMaxBeats       = 8
+	CeilingMinBeatSeconds = 2
+)
+
+// BeatLimits is how many beats a clip of this model may hold and the shortest a beat may be; 0, 0 when the
+// model cannot cut inside a clip.
+func (m VideoModel) BeatLimits() (maxBeats, minSeconds int) {
+	if !m.MultiPrompt {
+		return 0, 0
+	}
+	maxBeats, minSeconds = m.MaxBeats, m.MinBeatSeconds
+	if maxBeats == 0 {
+		maxBeats = DefaultMaxBeats
+	}
+	if minSeconds == 0 {
+		minSeconds = DefaultMinBeatSeconds
+	}
+	return maxBeats, minSeconds
 }
 
 func seq(from, to int) []int {
@@ -272,6 +302,8 @@ var models = []VideoModel{
 		SoundFixedOn:    true,
 		NoLiveCompare:   true,
 		MultiPrompt:     true,
+		MaxBeats:        8,
+		MinBeatSeconds:  2,
 		Provider:        ProviderGoogle,
 		ReferenceImages: 5,
 		SpokenLines:     true,

@@ -12,7 +12,7 @@ import { estimateSpeechSeconds, narrationWarnings, secondsForAudio, speechChars 
 import { hasThaiLetters, usePromptPair, useTyped } from "@/lib/promptPair";
 import { shotClipInfo } from "@/lib/clip";
 import type { PricingLipsync, Shot } from "@/lib/types";
-import { beatsProblem, beatsText, beatsTotal, splitIntoBeats, type Beat } from "@/lib/beats";
+import { beatsProblem, beatsText, beatsTotal, splitIntoBeats, type Beat, type BeatRules } from "@/lib/beats";
 import BeatsEditor from "./BeatsEditor";
 import PromptPairField from "./PromptPairField";
 import ShotPlayer from "./ShotPlayer";
@@ -53,6 +53,7 @@ export default function ShotCard({
   onSetLipsync,
   secondsOptions,
   multiPrompt,
+  beatRules,
   spokenLines,
   endPicture = true,
   busy,
@@ -88,6 +89,8 @@ export default function ShotCard({
   secondsOptions: number[];
   /** The video's model can cut between beats inside one clip (Kling 4.0). */
   multiPrompt: boolean;
+  /** The model's beat limits (absent: the cautious defaults of Kling 4.0). */
+  beatRules?: BeatRules;
   /** The video's model speaks lines inside the clip (Gemini Omni). */
   spokenLines?: boolean;
   /** The video's model can be given an end picture (Gemini Omni cannot). */
@@ -137,7 +140,7 @@ export default function ShotCard({
   const beatsOn = beats.length > 0;
   // With beats the length is theirs added up, and the shot's prompt their texts in order.
   const effSeconds = beatsOn ? beatsTotal(beats) : seconds;
-  const beatsIssue = beatsProblem(beats);
+  const beatsIssue = beatsProblem(beats, beatRules);
   const [narration, setNarration] = useTyped(shot.narrationTh);
   const translating = motion.busy || picture.busy || endPic.busy;
 
@@ -520,6 +523,7 @@ export default function ShotCard({
                   beats={beats}
                   onChange={setBeats}
                   spokenLines={spokenLines}
+                  rules={beatRules}
                   showEnglish={showEnglish}
                   disabled={busy || pending}
                   onBackToOrdinary={() => {
@@ -561,7 +565,7 @@ export default function ShotCard({
                 <Button
                   size="small"
                   disabled={busy || pending}
-                  onClick={() => setBeats(splitIntoBeats(motion.en.trim(), motion.th.trim(), seconds))}
+                  onClick={() => setBeats(splitIntoBeats(motion.en.trim(), motion.th.trim(), seconds, beatRules))}
                 >
                   ✂ แยกเป็นหลายจังหวะ (ตัดมุมกล้องในช็อตเดียว)
                 </Button>

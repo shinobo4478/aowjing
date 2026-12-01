@@ -13,7 +13,7 @@ import { mobileModal } from "@/lib/ui";
 import { refreshCredits } from "../../CreditsBadge";
 
 /** The kinds of video the AI can draft. Mirrors scriptwriter.Mode. */
-type DraftMode = "general" | "product" | "film" | "explainer" | "review";
+type DraftMode = "general" | "product" | "film" | "explainer" | "review" | "singletake";
 
 const MODE_OPTIONS: { value: DraftMode; label: string; hint: string }[] = [
   {
@@ -35,6 +35,11 @@ const MODE_OPTIONS: { value: DraftMode; label: string; hint: string }[] = [
     value: "explainer",
     label: "ให้ความรู้ · Explainer",
     hint: "คลิปให้ความรู้ที่มีคนพากย์: AI เขียนบทพากย์ภาษาไทยให้ทุกช็อต (ช็อตละหนึ่งแนวคิด: คำถามเปิด → ประเด็น → สรุป → ข้อควรระวัง) แล้วคำนวณความยาวช็อตจากบท ภาพเป็นไดอะแกรมง่ายๆ ไม่มีตัวหนังสือในภาพ ตรวจข้อเท็จจริงในบทก่อนใช้เสมอ",
+  },
+  {
+    value: "singletake",
+    label: "คลิปเดียวยาว · Single take",
+    hint: "เรื่องทั้งเรื่องในคลิปเดียวยาวสูงสุดเท่าที่โมเดลทำได้ (Omni 15 วินาที) เล่าเป็นจังหวะเรียงเวลาหลายจังหวะ มีตัดภาพกลางคลิป ใช้รูปอ้างอิงตัวละครใน Cast (เช่น หมาของคุณกับถุงของเล่น) ไม่ต้องตั้ง shots=1 หรือวินาทีเอง ใช้ได้กับโมเดลที่ตัดภาพในคลิปได้ (Gemini Omni, Kling 4.0) จำนวนจังหวะสูงสุดตามโมเดล",
   },
   {
     value: "review",
@@ -132,7 +137,7 @@ function DraftForm({
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const totalSeconds = (mode === "review" ? 1 : shots) * seconds;
+  const totalSeconds = (mode === "review" || mode === "singletake" ? 1 : shots) * seconds;
 
   // The lengths the profile's video model takes (Kling: 3 to 15; Veo: 4, 6 or 8).
   const [pricing, setPricing] = useState<StudioPricing | null>(null);
@@ -151,6 +156,8 @@ function DraftForm({
     setVideoAudio(audio);
     // A review needs a model whose people speak (Gemini Omni): another model goes back to the product format.
     if (mode === "review" && !modelSpeaks(model)) setMode("product");
+    // A single take needs a model that cuts inside a clip.
+    if (mode === "singletake" && pricingFor(pricing, model)?.multiPrompt !== true) setMode("general");
     const options = pricingFor(pricing, model)?.seconds;
     if (options && options.length > 0 && !options.includes(seconds)) {
       setSeconds(options.reduce((best, s) => (Math.abs(s - seconds) < Math.abs(best - seconds) ? s : best), options[0]));
@@ -186,8 +193,11 @@ function DraftForm({
   const modeHint = MODE_OPTIONS.find((m) => m.value === mode)?.hint ?? "";
   const needsProduct = (mode === "product" || mode === "review") && !chosenProduct;
   const review = mode === "review";
+  const singleTake = mode === "singletake";
+  const oneClip = review || singleTake;
+  const beatMax = pricingFor(pricing, videoModel)?.maxBeats ?? 4;
   // A review is ONE clip: its length is the seconds below, and the shots box is hidden.
-  const effShots = review ? 1 : shots;
+  const effShots = oneClip ? 1 : shots;
   const explainer = mode === "explainer";
 
   // A narrated shot is as long as its narration needs, up to the length chosen
@@ -195,6 +205,8 @@ function DraftForm({
   // switching to Explainer starts from about 8 seconds (the nearest the model takes).
   function changeMode(next: DraftMode) {
     setMode(next);
+    // A single take is ONE clip: start it at the longest the model makes (the owner may shorten it).
+    if (next === "singletake") setSeconds(secondsOptions[secondsOptions.length - 1] ?? seconds);
     if (!cameraTouched) setCamera(next === "review" ? "handheld" : next === "product" ? "static" : defaultCamera === "static" ? "static" : "gentle");
     if (next === "explainer" && seconds < 6) {
       const eight = secondsOptions.filter((s) => s <= 8);
@@ -211,6 +223,8 @@ function DraftForm({
           <p style={{ margin: "0 0 8px" }}>
             {review
               ? `The AI writes ONE clip of ${seconds} s as 2 to 4 timed parts, with the Thai line the person says in each. `
+              : singleTake
+              ? `The AI writes ONE clip of ${seconds} s told as up to ${beatMax} timed parts, with cuts between views. `
               : explainer
               ? `The AI writes the shot list and the Thai narration for ${shots} shot${shots === 1 ? "" : "s"} of up to ${seconds} s each (each shot's length follows its narration). `
               : `The AI writes the shot list for ${shots} shot${shots === 1 ? "" : "s"} of ${seconds} s (${totalSeconds} s in all). `}
@@ -281,7 +295,7 @@ function DraftForm({
         <Segmented<DraftMode>
           value={mode}
           onChange={changeMode}
-          options={MODE_OPTIONS.filter((m) => m.value !== "review" || modelSpeaks(videoModel)).map((m) => ({ value: m.value, label: m.label }))}
+          options={MODE_OPTIONS.filter((m) => (m.value !== "review" || modelSpeaks(videoModel)) && (m.value !== "singletake" || pricingFor(pricing, videoModel)?.multiPrompt === true)).map((m) => ({ value: m.value, label: m.label }))}
         />
       </div>
       <Typography.Paragraph type="secondary" style={{ margin: "6px 0 16px", fontSize: 13 }}>
@@ -424,7 +438,7 @@ function DraftForm({
       </div>
 
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 20 }}>
-        {!review && (
+        {!oneClip && (
         <div>
           <Typography.Text>Shots</Typography.Text>
           <div>
@@ -434,7 +448,7 @@ function DraftForm({
         </div>
         )}
         <div>
-          <Typography.Text>{review ? "ความยาวคลิป · Clip length (seconds)" : explainer ? "Longest shot (seconds)" : "Seconds per shot"}</Typography.Text>
+          <Typography.Text>{oneClip ? "ความยาวคลิป · Clip length (seconds)" : explainer ? "Longest shot (seconds)" : "Seconds per shot"}</Typography.Text>
           <div>
             <SecondsField options={secondsOptions} value={seconds} onChange={setSeconds} />
           </div>
@@ -442,7 +456,7 @@ function DraftForm({
         </div>
         <div style={{ alignSelf: "end" }}>
           <Typography.Text type="secondary">
-            {review ? "one clip" : explainer ? `up to ${totalSeconds} seconds in all` : `${totalSeconds} seconds in all`}
+            {oneClip ? "one clip" : explainer ? `up to ${totalSeconds} seconds in all` : `${totalSeconds} seconds in all`}
           </Typography.Text>
         </div>
       </div>

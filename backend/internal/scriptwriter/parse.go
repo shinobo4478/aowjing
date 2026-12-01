@@ -41,6 +41,11 @@ type Brief struct {
 	// MultiPrompt: the video model can cut between beats inside one clip (Kling 4.0), so the writer may
 	// tell a shot as beats (see multiPromptRules). False for every other model.
 	MultiPrompt bool
+	// MaxBeats / MinBeatSeconds: the model's own limits for a shot told as beats (0 = the defaults).
+	MaxBeats       int
+	MinBeatSeconds int
+	// Speaks: the model makes a person say Thai lines inside the clip (studio.VideoModel.SpokenLines).
+	Speaks bool
 	// Camera is how the camera should behave: studio.CameraGentle (a slow small push-in on most shots) or
 	// studio.CameraStatic (every shot static; also what an empty value means, the writer's original rule).
 	Camera string
@@ -64,6 +69,14 @@ type parseOptions struct {
 	// MultiPrompt: the video model can cut between beats inside one clip, so a shot may come back as
 	// "beats". Ignored in a narrated (explainer) draft: there the narration sets the length.
 	MultiPrompt bool
+	// MaxBeats and MinBeatSeconds are the video model's own limits for a shot told as beats (0 = the defaults of
+	// studio.DefaultMaxBeats / DefaultMinBeatSeconds).
+	MaxBeats       int
+	MinBeatSeconds int
+	// SingleTake: ONE clip told as many timed beats (any story, not only a product review); the lines a person
+	// says are optional and only read when Speaks (the model speaks inside the clip). MaxTotal is the clip's longest length.
+	SingleTake bool
+	Speaks     bool
 	// Review: a UGC review in one clip: exactly one shot told as two to four beats, each with the Thai line the
 	// person says. MaxTotal is the longest the clip may be (the video model's longest length).
 	Review   bool
@@ -79,9 +92,19 @@ type Beat struct {
 	Say string
 }
 
+// beatLimits are the most beats a shot may hold and the shortest a beat may be, for this reply.
+func (o parseOptions) beatLimits() (maxBeats, minSeconds int) {
+	maxBeats, minSeconds = o.MaxBeats, o.MinBeatSeconds
+	if maxBeats == 0 {
+		maxBeats = studio.DefaultMaxBeats
+	}
+	if minSeconds == 0 {
+		minSeconds = studio.DefaultMinBeatSeconds
+	}
+	return maxBeats, minSeconds
+}
+
 const (
-	maxDraftBeats       = 4
-	minDraftBeatSeconds = 3
 	maxDraftBeatSeconds = 15
 	maxDraftShotSeconds = 30
 )
@@ -195,9 +218,12 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 		if opt.Review && len(r.Shots[i].Beats) == 0 {
 			return Draft{}, fmt.Errorf("shot %d has no beats: a review is one shot told as two to four beats, each with a say", i+1)
 		}
-		if (opt.MultiPrompt || opt.Review) && !opt.Narration && len(r.Shots[i].Beats) > 0 {
+		if opt.SingleTake && len(r.Shots[i].Beats) == 0 {
+			return Draft{}, fmt.Errorf("shot %d has no beats: a single take is one shot told as timed beats", i+1)
+		}
+		if (opt.MultiPrompt || opt.Review || opt.SingleTake) && !opt.Narration && len(r.Shots[i].Beats) > 0 {
 			var berr error
-			if beats, berr = readBeats(i+1, r.Shots[i].Beats, opt.Review, opt.MaxTotal); berr != nil {
+			if beats, berr = readBeats(i+1, r.Shots[i].Beats, opt); berr != nil {
 				return Draft{}, berr
 			}
 			motion = joinBeats(beats, false)
@@ -265,9 +291,11 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 
 // readBeats checks the beats of one shot: two to four, an English prompt each (no Thai letters), a
 // whole number of seconds each, and a total a shot can be. A Thai twin that is missing is left empty.
-func readBeats(shot int, raw []replyBeat, review bool, maxTotal int) ([]Beat, error) {
-	if len(raw) < 2 || len(raw) > maxDraftBeats {
-		return nil, fmt.Errorf("shot %d has %d beats; a shot with beats has two to %d (otherwise leave \"beats\" out)", shot, len(raw), maxDraftBeats)
+func readBeats(shot int, raw []replyBeat, opt parseOptions) ([]Beat, error) {
+	review, maxTotal := opt.Review, opt.MaxTotal
+	maxBeats, minSeconds := opt.beatLimits()
+	if len(raw) < 2 || len(raw) > maxBeats {
+		return nil, fmt.Errorf("shot %d has %d beats; a shot with beats has two to %d (otherwise leave \"beats\" out)", shot, len(raw), maxBeats)
 	}
 	out := make([]Beat, 0, len(raw))
 	total := 0
@@ -278,8 +306,8 @@ func readBeats(shot int, raw []replyBeat, review bool, maxTotal int) ([]Beat, er
 			return nil, fmt.Errorf("beat %d of shot %d has no motionPrompt", j+1, shot)
 		case hasThai(p):
 			return nil, fmt.Errorf("beat %d of shot %d has Thai letters in motionPrompt (English only; the Thai goes in motionPromptTh)", j+1, shot)
-		case b.Seconds < minDraftBeatSeconds || b.Seconds > maxDraftBeatSeconds:
-			return nil, fmt.Errorf("beat %d of shot %d is %d seconds; a beat is %d to %d", j+1, shot, b.Seconds, minDraftBeatSeconds, maxDraftBeatSeconds)
+		case b.Seconds < minSeconds || b.Seconds > maxDraftBeatSeconds:
+			return nil, fmt.Errorf("beat %d of shot %d is %d seconds; a beat is %d to %d", j+1, shot, b.Seconds, minSeconds, maxDraftBeatSeconds)
 		case utf8.RuneCountInString(p) > maxPromptRunes:
 			return nil, fmt.Errorf("beat %d of shot %d is too long", j+1, shot)
 		}
@@ -292,11 +320,20 @@ func readBeats(shot int, raw []replyBeat, review bool, maxTotal int) ([]Beat, er
 			if perr := sayProblem(say); perr != nil {
 				return nil, fmt.Errorf("the line (say) of beat %d of shot %d %w", j+1, shot, perr)
 			}
+		} else if opt.SingleTake {
+			// A line is optional here (most single takes have none) and only a model that speaks can say it.
+			if !opt.Speaks {
+				say = ""
+			} else if say != "" {
+				if perr := sayProblem(say); perr != nil {
+					return nil, fmt.Errorf("the line (say) of beat %d of shot %d %w", j+1, shot, perr)
+				}
+			}
 		}
 		out = append(out, Beat{Prompt: p, PromptTh: th, Seconds: b.Seconds, Say: say})
 		total += b.Seconds
 	}
-	if review && maxTotal > 0 && total > maxTotal {
+	if (review || opt.SingleTake) && maxTotal > 0 && total > maxTotal {
 		return nil, fmt.Errorf("the beats of shot %d add up to %d seconds; this model makes at most %d", shot, total, maxTotal)
 	}
 	if total > maxDraftShotSeconds {

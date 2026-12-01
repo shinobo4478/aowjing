@@ -12,7 +12,7 @@ import { modelSpeaks, pricingFor, type PickableProduct, type StudioPricing, type
 import { mobileModal } from "@/lib/ui";
 import { refreshCredits } from "../../CreditsBadge";
 
-type Mode = "general" | "film" | "review";
+type Mode = "general" | "film" | "review" | "singletake";
 
 const MODES: { value: Mode; label: string; hint: string }[] = [
   { value: "general", label: "ทั่วไป · General", hint: "เรื่องสั้นจากไอเดียที่ให้" },
@@ -20,6 +20,11 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
     value: "film",
     label: "หนังสั้น · Film",
     hint: "เรื่องสั้นตลกเสียดสี เล่าด้วยภาพ ไม่มีบทพูด: ตั้งเรื่อง → ตึงขึ้น → ตบมุก → ปิดท้าย",
+  },
+  {
+    value: "singletake",
+    label: "คลิปเดียวยาว · Single take",
+    hint: "เรื่องทั้งเรื่องในคลิปเดียวที่ยาวสูงสุดเท่าที่โมเดลทำได้ (Omni 15 วินาที) เล่าเป็นหลายจังหวะมีตัดภาพกลางคลิป ใช้ตัวละครจาก Cast ของเรื่อง (เช่น หมาของคุณกับถุงของเล่น) ขั้นตอน: ตัวละคร → รูปเฟรมแรก → กดสร้างคลิป ไม่มีขั้นฉาก ใช้ได้กับโมเดลที่ตัดภาพในคลิปได้ (Gemini Omni, Kling 4.0)",
   },
   {
     value: "review",
@@ -98,6 +103,8 @@ function WorkflowForm({
   const [productId, setProductId] = useState("");
   const [products, setProducts] = useState<PickableProduct[] | null>(null);
   const review = mode === "review";
+  const singleTake = mode === "singletake";
+  const oneClip = review || singleTake;
   useEffect(() => {
     listPickableProducts()
       .then(setProducts)
@@ -106,6 +113,8 @@ function WorkflowForm({
   function changeMode(next: Mode) {
     setMode(next);
     if (!cameraTouched && next === "review") setCamera("handheld");
+    // A single take is ONE clip: start it at the longest the model makes.
+    if (next === "singletake") setSeconds(secondsOptions[secondsOptions.length - 1] ?? seconds);
   }
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -125,6 +134,7 @@ function WorkflowForm({
     setVideoModel(model);
     setVideoAudio(audio);
     if (mode === "review" && !modelSpeaks(model)) setMode("general"); // a review needs a model whose people speak
+    if (mode === "singletake" && pricingFor(pricing, model)?.multiPrompt !== true) setMode("general"); // a single take needs a model that cuts inside a clip
     const options = pricingFor(pricing, model)?.seconds;
     if (options && options.length > 0 && !options.includes(seconds)) {
       setSeconds(options.reduce((best, s) => (Math.abs(s - seconds) < Math.abs(best - seconds) ? s : best), options[0]));
@@ -137,7 +147,7 @@ function WorkflowForm({
       content: (
         <>
           <p style={{ margin: "0 0 8px" }}>
-            {review ? `AI เขียนรีวิวคลิปเดียว ${seconds} วินาที (จังหวะ บทพูดภาษาไทย พรอมต์ภาพเฟรมแรก)` : `AI เขียนร่าง ${shots} ช็อต (ฉาก พรอมต์ภาพ พรอมต์การเคลื่อนไหว)`} ค่าใช้จ่ายเป็นค่า token ของ AI เขียนข้อความ{" "}
+            {review ? `AI เขียนรีวิวคลิปเดียว ${seconds} วินาที (จังหวะ บทพูดภาษาไทย พรอมต์ภาพเฟรมแรก)` : singleTake ? `AI เขียนคลิปเดียว ${seconds} วินาที เป็นจังหวะเรียงเวลา (พรอมต์ภาพเฟรมแรก จังหวะ ตัดภาพ)` : `AI เขียนร่าง ${shots} ช็อต (ฉาก พรอมต์ภาพ พรอมต์การเคลื่อนไหว)`} ค่าใช้จ่ายเป็นค่า token ของ AI เขียนข้อความ{" "}
             <strong>ประมาณไม่กี่เซ็นต์ที่สุด</strong> ราคาจริงแสดงหลังเสร็จ
           </p>
           <p style={{ margin: 0, fontSize: 13 }}>
@@ -159,7 +169,7 @@ function WorkflowForm({
       const r = await draftVideo({
         profileId,
         topic: idea,
-        shots: review ? 1 : shots,
+        shots: oneClip ? 1 : shots,
         seconds,
         mode,
         productId: review ? productId : undefined,
@@ -172,11 +182,12 @@ function WorkflowForm({
       refreshCredits();
       message.success(`AI เขียนร่างแล้ว (${r.model}) ราคา ${formatUsd(r.costUsd)}`);
       const created = await createWorkflow({ profileId, videoId: r.video.id, idea });
-      if (review) {
-        // The workflow knows it is a review (one reviewer, the product's real pictures, no scene step).
+      if (oneClip) {
+        // The workflow knows it is one clip (a review: one reviewer and the product's real pictures; a single take: the film's own cast; neither has a scene step).
         try {
-          await saveWorkflowState(created.id, { v: 1, format: "review" });
-          created.state = { ...created.state, v: 1, format: "review" };
+          const format = review ? "review" : "singletake";
+          await saveWorkflowState(created.id, { v: 1, format });
+          created.state = { ...created.state, v: 1, format };
         } catch {
           message.warning("เริ่ม workflow แล้ว แต่ตั้งเป็นแบบรีวิวไม่สำเร็จ ลบ workflow แล้วเริ่มใหม่", 8);
         }
@@ -226,7 +237,7 @@ function WorkflowForm({
           <Segmented<Mode>
             value={mode}
             onChange={changeMode}
-            options={MODES.filter((m) => m.value !== "review" || modelSpeaks(videoModel)).map((m) => ({ value: m.value, label: m.label }))}
+            options={MODES.filter((m) => (m.value !== "review" || modelSpeaks(videoModel)) && (m.value !== "singletake" || pricingFor(pricing, videoModel)?.multiPrompt === true)).map((m) => ({ value: m.value, label: m.label }))}
           />
         </div>
         <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
@@ -288,7 +299,7 @@ function WorkflowForm({
       </div>
 
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 20 }}>
-        {!review && (
+        {!oneClip && (
         <div>
           <Typography.Text>Shots</Typography.Text>
           <div>
@@ -298,7 +309,7 @@ function WorkflowForm({
         </div>
         )}
         <div>
-          <Typography.Text>{review ? "ความยาวคลิป · Clip length (seconds)" : "Seconds per shot"}</Typography.Text>
+          <Typography.Text>{oneClip ? "ความยาวคลิป · Clip length (seconds)" : "Seconds per shot"}</Typography.Text>
           <div>
             <SecondsField options={secondsOptions} value={seconds} onChange={setSeconds} />
           </div>

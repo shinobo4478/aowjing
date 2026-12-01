@@ -96,6 +96,9 @@ func (h *Handler) planClip(ctx context.Context, v sqlc.Video, profile sqlc.Profi
 		if !m.MultiPrompt {
 			return clipPlan{}, &queueError{field: "beats", msg: m.Label + " cannot cut between beats inside one shot. Switch the video's model to one that can (Kling 4.0 or Gemini Omni), or turn the shot back into an ordinary one."}
 		}
+		if msg := beatsFitModel(m, beats); msg != "" {
+			return clipPlan{}, &queueError{field: "beats", msg: msg + " Edit the beats, or switch the video's model."}
+		}
 		if shot.EndImageID.Valid {
 			return clipPlan{}, &queueError{field: "endImageId", msg: "A shot with beats cannot use an end picture (not tried). Remove the end picture."}
 		}

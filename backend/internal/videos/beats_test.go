@@ -3,6 +3,8 @@ package videos
 import (
 	"strings"
 	"testing"
+
+	"github.com/shinobo4478/aowjing/backend/internal/studio"
 )
 
 func TestNormalizeBeats(t *testing.T) {
@@ -21,10 +23,11 @@ func TestNormalizeBeats(t *testing.T) {
 		{"no beats is an ordinary shot", nil, ""},
 		{"two beats", ok(4, 4), ""},
 		{"four beats", ok(3, 3, 3, 3), ""},
+		{"eight short beats", ok(2, 2, 2, 2, 2, 2, 2, 2), ""},
 		{"one beat is not a cut", ok(5), "at least two"},
-		{"five beats", ok(3, 3, 3, 3, 3), "at most 4"},
-		{"a beat that is too short", ok(2, 4), "3 to 15"},
-		{"a beat that is too long", ok(4, 16), "3 to 15"},
+		{"nine beats", ok(2, 2, 2, 2, 2, 2, 2, 2, 2), "at most 8"},
+		{"a beat that is too short", ok(1, 4), "2 to 15"},
+		{"a beat that is too long", ok(4, 16), "2 to 15"},
 		{"the total is too long", ok(15, 15, 5), "at most 30"},
 		{"a beat with no prompt", []beat{{Prompt: "walks", Seconds: 4}, {Prompt: "  ", Seconds: 4}}, "needs a prompt"},
 	}
@@ -111,5 +114,34 @@ func TestPlaysOwnSound(t *testing.T) {
 		if got := playsOwnSound(model); got != want && model != "fabric-1.0" {
 			t.Errorf("playsOwnSound(%s) = %v, want %v", model, got, want)
 		}
+	}
+}
+
+func TestBeatsFitTheModel(t *testing.T) {
+	mk := func(secs ...int) []beat {
+		var out []beat
+		for _, s := range secs {
+			out = append(out, beat{Prompt: "x", Seconds: s})
+		}
+		return out
+	}
+	omni, kling4, v3 := studio.ModelFor(string(studio.ModelGeminiOmni)), studio.ModelFor("kling-4"), studio.ModelFor("kling-v3")
+	if msg := beatsFitModel(omni, mk(2, 2, 2, 2, 2, 2, 2, 2)); msg != "" {
+		t.Errorf("eight 2 s beats fit Omni: %q", msg)
+	}
+	if msg := beatsFitModel(omni, mk(2, 2, 2, 2, 2, 2, 2, 2, 2)); !strings.Contains(msg, "at most 8") {
+		t.Errorf("nine beats do not fit Omni: %q", msg)
+	}
+	if msg := beatsFitModel(kling4, mk(3, 3, 3, 3, 3)); !strings.Contains(msg, "at most 4") {
+		t.Errorf("five beats do not fit Kling 4.0: %q", msg)
+	}
+	if msg := beatsFitModel(kling4, mk(2, 4)); !strings.Contains(msg, "at least 3") {
+		t.Errorf("a 2 s beat does not fit Kling 4.0: %q", msg)
+	}
+	if msg := beatsFitModel(v3, mk(4, 4)); msg == "" {
+		t.Error("Kling v3 cannot cut inside a shot")
+	}
+	if msg := beatsFitModel(v3, nil); msg != "" {
+		t.Errorf("no beats fit any model: %q", msg)
 	}
 }

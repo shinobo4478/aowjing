@@ -12,12 +12,13 @@ import (
 // (Kling 4.0 multi_prompt: one start picture, a prompt and a length per beat). Tried on 2026-11-29:
 // a two-beat clip of 4 s + 4 s made a hard cut to a view that was not in the start picture. fal does
 // not state the item limit, the least length of a beat or whether an end picture works with it, so
-// those are cautious choices here: at most MaxBeats beats of MinBeatSeconds to MaxBeatSeconds each,
+// those are cautious choices here (MaxBeats and MinBeatSeconds are the widest ANY model may take: each model has its own
+// narrower limits, see studio.VideoModel.BeatLimits and beatsFitModel): at most MaxBeats beats of MinBeatSeconds to MaxBeatSeconds each,
 // at least two (one beat is an ordinary shot), and no end picture.
 const (
-	MaxBeats        = 4
+	MaxBeats        = studio.CeilingMaxBeats
 	MinBeats        = 2
-	MinBeatSeconds  = 3
+	MinBeatSeconds  = studio.CeilingMinBeatSeconds
 	MaxBeatSeconds  = 15
 	maxBeatsSeconds = studio.MaxClipSeconds
 	// maxSayRunes bounds a spoken line: about 12 characters a second, so 200 is far more than a beat holds.
@@ -120,4 +121,25 @@ func beatsText(bs []beat, th bool) string {
 func itoa(n int) string {
 	b, _ := json.Marshal(n)
 	return string(b)
+}
+
+// beatsFitModel is a message when the beats are more, or shorter, than the video's model takes ("" = fine).
+// normalizeBeats only knows the widest limits any model has; this is the check against the model in use.
+func beatsFitModel(m studio.VideoModel, bs []beat) string {
+	if len(bs) == 0 {
+		return ""
+	}
+	maxBeats, minSeconds := m.BeatLimits()
+	if maxBeats == 0 {
+		return m.Label + " cannot cut between beats inside one shot."
+	}
+	if len(bs) > maxBeats {
+		return m.Label + " takes at most " + itoa(maxBeats) + " beats in a shot."
+	}
+	for i, b := range bs {
+		if b.Seconds < minSeconds {
+			return "Beat " + itoa(i+1) + " is " + itoa(b.Seconds) + " s; " + m.Label + " takes beats of at least " + itoa(minSeconds) + " seconds."
+		}
+	}
+	return ""
 }

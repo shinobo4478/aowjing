@@ -63,10 +63,13 @@ func (b *Brief) Validate() map[string]string {
 		errs["seconds"] = "A shot is 3 to 30 seconds long (each model takes its own lengths)."
 	}
 	if !ValidMode(string(b.Mode)) {
-		errs["mode"] = "Choose general, product, film, explainer or review."
+		errs["mode"] = "Choose general, product, film, explainer, review or single take."
 	}
 	if b.Mode == ModeReview && b.Shots != 1 {
 		errs["shots"] = "A review is one clip: one shot."
+	}
+	if b.Mode == ModeSingleTake && b.Shots != 1 {
+		errs["shots"] = "A single take is one clip: one shot."
 	}
 	if (b.Mode == ModeProduct || b.Mode == ModeReview) && b.Product == nil {
 		errs["productId"] = "Choose the product this video is about."
@@ -126,9 +129,12 @@ func draftFrom(ctx context.Context, llm generate.LLM, model string, b Brief) (Dr
 		MaxTokens:   1000 + 900*b.Shots, // room for the JSON with its Thai twins (Thai costs more tokens)
 		Temperature: 0.8,
 	}
-	opt := parseOptions{MultiPrompt: b.MultiPrompt}
+	opt := parseOptions{MultiPrompt: b.MultiPrompt, MaxBeats: b.MaxBeats, MinBeatSeconds: b.MinBeatSeconds}
 	if b.Mode == ModeReview {
 		opt = parseOptions{Review: true, MaxTotal: b.MaxSeconds}
+	}
+	if b.Mode == ModeSingleTake {
+		opt = parseOptions{SingleTake: true, Speaks: b.Speaks, MaxTotal: b.MaxSeconds, MaxBeats: b.MaxBeats, MinBeatSeconds: b.MinBeatSeconds}
 	}
 	if b.Mode == ModeExplainer {
 		req.MaxTokens += 300 * b.Shots // the narration of every shot, in Thai
@@ -207,6 +213,11 @@ func (fakeLLM) Complete(_ context.Context, req generate.LLMRequest) (generate.LL
 	// A review (see reviewRules): one shot told as three beats, each with a Thai line.
 	if strings.Contains(req.System, "PRODUCT REVIEW IN ONE CLIP") {
 		return generate.LLMResult{Text: `{"title":"Fake review","scene":"A riverside cafe with wooden tables, soft daylight.","sceneTh":"คาเฟ่ริมน้ำ โต๊ะไม้ แสงกลางวันนุ่มๆ","shots":[{"picturePrompt":"A woman films a selfie at a riverside cafe, holding up the product toward the camera.","picturePromptTh":"ผู้หญิงถ่ายเซลฟี่ที่คาเฟ่ริมน้ำ ชูสินค้าเข้าหากล้อง","endPicturePrompt":"","endPicturePromptTh":"","beats":[{"motionPrompt":"She holds the product up close to the camera and smiles. Handheld phone footage, slight natural shake; nothing else about the camera changes.","motionPromptTh":"เธอชูสินค้าใกล้กล้องและยิ้ม","seconds":3,"say":"ทุกคน ขวดนี้ดีมาก"},{"motionPrompt":"She turns the product to show the lid and presses it open and shut. Handheld phone footage, slight natural shake; nothing else about the camera changes.","motionPromptTh":"เธอหมุนสินค้าให้ดูฝา กดเปิดแล้วปิด","seconds":4,"say":"พกง่าย ไม่หกเลย"},{"motionPrompt":"She smiles and sets the product on the wooden table. Handheld phone footage, slight natural shake; nothing else about the camera changes.","motionPromptTh":"เธอยิ้มแล้ววางสินค้าบนโต๊ะไม้","seconds":3,"say":"ตอนนี้ลดเหลือร้อยเจ็ดสิบสี่บาท"}]}]}`}, nil
+	}
+
+	// A single take (see singleTakeRules): one shot told as five beats, the middle ones with no line.
+	if strings.Contains(req.System, "FORMAT: SINGLE TAKE") {
+		return generate.LLMResult{Text: `{"title":"Fake single take","scene":"A sunny living room with a sofa and a rug.","sceneTh":"ห้องนั่งเล่นแดดส่อง มีโซฟาและพรม","shots":[{"picturePrompt":"The lead character sits on the rug next to a canvas bag.","picturePromptTh":"ตัวเอกนั่งบนพรมข้างถุงผ้า","endPicturePrompt":"","endPicturePromptTh":"","beats":[{"motionPrompt":"The lead character sniffs the bag. Static camera, no zoom.","motionPromptTh":"ตัวเอกดมถุง","seconds":3,"say":""},{"motionPrompt":"It pulls out a toy and shakes it. Held still at this angle.","motionPromptTh":"ดึงของเล่นออกมาเขย่า","seconds":3,"say":""},{"motionPrompt":"Hard cut to a low camera on the rug: the toy lands in front of the character. Held still at this angle.","motionPromptTh":"ตัดไปกล้องต่ำบนพรม ของเล่นตกตรงหน้าตัวเอก","seconds":3,"say":""},{"motionPrompt":"The character grabs the toy and runs off. Static camera, no zoom.","motionPromptTh":"ตัวเอกคาบของเล่นแล้ววิ่งออก","seconds":3,"say":""},{"motionPrompt":"The character lies down with the toy. Static camera, no zoom.","motionPromptTh":"ตัวเอกนอนกอดของเล่น","seconds":3,"say":""}]}]}`}, nil
 	}
 
 	n := 3

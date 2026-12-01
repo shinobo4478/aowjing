@@ -16,6 +16,24 @@ export interface Beat {
 /** Mirrors MaxBeats, MinBeats, MinBeatSeconds, MaxBeatSeconds and the 30 s a shot may hold. */
 export const BEAT_LIMITS = { min: 2, max: 4, minSeconds: 3, maxSeconds: 15, maxTotal: 30 };
 
+/** What the video's model takes (from GET /studio/pricing; Gemini Omni takes more and shorter parts than Kling 4.0). */
+export interface BeatRules {
+  min: number;
+  max: number;
+  minSeconds: number;
+  maxSeconds: number;
+  maxTotal: number;
+}
+
+/** The beat limits of a model: its own when the pricing reply gives them, else the cautious defaults. */
+export function beatRulesFor(model?: { maxBeats?: number; minBeatSeconds?: number } | null): BeatRules {
+  return {
+    ...BEAT_LIMITS,
+    max: model?.maxBeats || BEAT_LIMITS.max,
+    minSeconds: model?.minBeatSeconds || BEAT_LIMITS.minSeconds,
+  };
+}
+
 export const beatsTotal = (beats: Beat[]): number => beats.reduce((n, b) => n + b.seconds, 0);
 
 /** The beats' texts in order (Thai or English), what the shot's own prompt holds while it has beats. */
@@ -28,21 +46,22 @@ export function beatsText(beats: Beat[], thai: boolean): string {
 
 /** Turns an ordinary shot into two beats: its motion becomes beat 1 (its length, kept within a beat's
  *  limits) and an empty second beat is added for the cut. */
-export function splitIntoBeats(prompt: string, promptTh: string, seconds: number): Beat[] {
-  const first = Math.min(BEAT_LIMITS.maxSeconds, Math.max(BEAT_LIMITS.minSeconds, seconds));
+export function splitIntoBeats(prompt: string, promptTh: string, seconds: number, rules: BeatRules = BEAT_LIMITS): Beat[] {
+  const first = Math.min(rules.maxSeconds, Math.max(rules.minSeconds, seconds));
   return [
     { prompt, promptTh, seconds: first },
-    { prompt: "", promptTh: "", seconds: 4 },
+    { prompt: "", promptTh: "", seconds: Math.max(rules.minSeconds, 4) },
   ];
 }
 
 /** Why a set of beats cannot be saved or made yet; "" when it can. */
-export function beatsProblem(beats: Beat[]): string {
+export function beatsProblem(beats: Beat[], rules: BeatRules = BEAT_LIMITS): string {
   if (beats.length === 0) return "";
-  if (beats.length < BEAT_LIMITS.min) return "ต้องมีอย่างน้อย 2 จังหวะ";
+  if (beats.length < rules.min) return "ต้องมีอย่างน้อย 2 จังหวะ";
+  if (beats.length > rules.max) return `โมเดลนี้ใส่ได้สูงสุด ${rules.max} จังหวะ`;
   if (beats.some((b) => b.prompt.trim() === "")) return "ทุกจังหวะต้องมีข้อความ English (กด “แปลเป็นอังกฤษ”)";
-  if (beats.some((b) => b.seconds < BEAT_LIMITS.minSeconds || b.seconds > BEAT_LIMITS.maxSeconds))
-    return `แต่ละจังหวะ ${BEAT_LIMITS.minSeconds}–${BEAT_LIMITS.maxSeconds} วินาที`;
-  if (beatsTotal(beats) > BEAT_LIMITS.maxTotal) return `รวมกันไม่เกิน ${BEAT_LIMITS.maxTotal} วินาที`;
+  if (beats.some((b) => b.seconds < rules.minSeconds || b.seconds > rules.maxSeconds))
+    return `แต่ละจังหวะ ${rules.minSeconds}–${rules.maxSeconds} วินาที`;
+  if (beatsTotal(beats) > rules.maxTotal) return `รวมกันไม่เกิน ${rules.maxTotal} วินาที`;
   return "";
 }

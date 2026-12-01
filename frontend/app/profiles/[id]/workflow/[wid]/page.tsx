@@ -52,8 +52,9 @@ export default function WorkflowPage({ params }: { params: Promise<{ id: string;
   const { state, shots, video, profile } = ctx;
   const castDone = !!(state.cast?.done || state.cast?.skipped);
   const review = state.format === "review";
-  // A one-clip review happens in the place the draft wrote: there is no scene step.
-  const sceneDone = review || !!(state.scene?.done || state.scene?.skipped);
+  const oneClip = review || state.format === "singletake";
+  // A one-clip review or single take happens in the place the draft wrote: there is no scene step.
+  const sceneDone = oneClip || !!(state.scene?.done || state.scene?.skipped);
   const picturesDone =
     shots.length > 0 &&
     planPictures(
@@ -136,7 +137,7 @@ export default function WorkflowPage({ params }: { params: Promise<{ id: string;
           </Typography.Text>
         </FlowStep>
         <CastStep ctx={ctx} status={statusOf(0)} />
-        {!review && <SceneStep ctx={ctx} status={statusOf(1)} />}
+        {!oneClip && <SceneStep ctx={ctx} status={statusOf(1)} />}
         <PicturesStep ctx={ctx} status={statusOf(2)} />
         <ClipsStep ctx={ctx} status={statusOf(3)} />
       </div>

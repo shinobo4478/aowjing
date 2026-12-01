@@ -93,7 +93,7 @@ export default function ClipsStep({ ctx, status }: { ctx: WfCtx; status: StepSta
 
   return (
     <FlowStep
-      n={state.format === "review" ? 4 : 5}
+      n={state.format === "review" || state.format === "singletake" ? 4 : 5}
       title="สร้างคลิปทั้งหมด · Generate all shots"
       subtitle="ปลายทางของ workflow: รอให้คุณกดปุ่มเอง เพราะขั้นนี้เสียเงินมากที่สุด"
       status={status}

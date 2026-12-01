@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { App, Button, Collapse, Input, InputNumber, Typography } from "antd";
 import { translatePrompt } from "@/lib/api";
 import { hasThaiLetters } from "@/lib/promptPair";
-import { BEAT_LIMITS, beatsTotal, type Beat } from "@/lib/beats";
+import { BEAT_LIMITS, beatsTotal, type Beat, type BeatRules } from "@/lib/beats";
 
 const shorten = (s: string, n: number) => {
   const flat = s.replace(/\s+/g, " ").trim();
@@ -24,6 +24,7 @@ export default function BeatsEditor({
   disabled,
   spokenLines,
   showEnglish,
+  rules = BEAT_LIMITS,
 }: {
   beats: Beat[];
   onChange: (next: Beat[]) => void;
@@ -34,6 +35,8 @@ export default function BeatsEditor({
   spokenLines?: boolean;
   /** The "ดูการแปล" switch of the Prompts panel: opens (true) or folds (false) every English box. */
   showEnglish?: boolean;
+  /** The video model's own limits (Gemini Omni takes more, shorter parts than Kling 4.0). */
+  rules?: BeatRules;
 }) {
   const { message } = App.useApp();
   const [translating, setTranslating] = useState<number | null>(null);
@@ -91,15 +94,15 @@ export default function BeatsEditor({
                 <Typography.Text strong>จังหวะ {i + 1}</Typography.Text>
                 <InputNumber
                   size="small"
-                  min={BEAT_LIMITS.minSeconds}
-                  max={BEAT_LIMITS.maxSeconds}
+                  min={rules.minSeconds}
+                  max={rules.maxSeconds}
                   value={b.seconds}
                   disabled={disabled}
-                  onChange={(v) => set(i, { seconds: typeof v === "number" ? Math.round(v) : BEAT_LIMITS.minSeconds })}
+                  onChange={(v) => set(i, { seconds: typeof v === "number" ? Math.round(v) : rules.minSeconds })}
                   addonAfter="วินาที"
                   aria-label={`Seconds of beat ${i + 1}`}
                 />
-                {beats.length > BEAT_LIMITS.min && (
+                {beats.length > rules.min && (
                   <Button size="small" type="text" danger disabled={disabled} onClick={() => onChange(beats.filter((_, j) => j !== i))}>
                     ลบจังหวะนี้
                   </Button>
@@ -187,10 +190,10 @@ export default function BeatsEditor({
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
         <Button
           size="small"
-          disabled={disabled || beats.length >= BEAT_LIMITS.max || total + BEAT_LIMITS.minSeconds > BEAT_LIMITS.maxTotal}
+          disabled={disabled || beats.length >= rules.max || total + rules.minSeconds > rules.maxTotal}
           onClick={() => onChange([...beats, { prompt: "", promptTh: "", seconds: 4 }])}
         >
-          + เพิ่มจังหวะ ({beats.length}/{BEAT_LIMITS.max})
+          + เพิ่มจังหวะ ({beats.length}/{rules.max})
         </Button>
         <Button size="small" type="text" disabled={disabled} onClick={onBackToOrdinary}>
           กลับเป็นคลิปปกติ (ไม่ตัดมุม)

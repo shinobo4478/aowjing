@@ -1,5 +1,6 @@
 "use client";
 
+import { beatRulesFor } from "@/lib/beats";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Card, Popconfirm, Space, Spin, Typography } from "antd";
@@ -731,6 +732,7 @@ export default function VideoEditor({
             onSetLipsync={(key) => void chooseLipsync(shot, key)}
             secondsOptions={secondsOptions}
             multiPrompt={pricingFor(pricing, video.videoModel)?.multiPrompt === true}
+            beatRules={beatRulesFor(pricingFor(pricing, video.videoModel))}
             spokenLines={pricingFor(pricing, video.videoModel)?.spokenLines === true}
             endPicture={pricingFor(pricing, video.videoModel)?.endPicture !== false}
             busy={busy}
