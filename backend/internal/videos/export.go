@@ -16,7 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
-	"github.com/shinobo4478/aowjing/backend/internal/studio"
 )
 
 // clipFetchTimeout bounds downloading ONE clip from fal into the zip.
@@ -204,7 +203,7 @@ func (h *Handler) exportZip(w http.ResponseWriter, r *http.Request) {
 		e := exportShot{Position: int(s.Position), Seconds: int(s.Seconds), Narration: s.NarrationTh}
 		if t := takes[id]; t != nil && t.Output != "" {
 			e.ClipURL, e.Seconds = t.Output, int(t.Seconds)
-			e.Talking = studio.ValidLipsync(t.VideoModel)
+			e.Talking = playsOwnSound(t.VideoModel)
 			anything = true
 		}
 		if m := audio[id]; m != nil {

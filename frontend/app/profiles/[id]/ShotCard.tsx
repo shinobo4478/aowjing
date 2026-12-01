@@ -54,6 +54,7 @@ export default function ShotCard({
   secondsOptions,
   multiPrompt,
   spokenLines,
+  endPicture = true,
   busy,
   onSave,
   onChoosePicture,
@@ -89,6 +90,8 @@ export default function ShotCard({
   multiPrompt: boolean;
   /** The video's model speaks lines inside the clip (Gemini Omni). */
   spokenLines?: boolean;
+  /** The video's model can be given an end picture (Gemini Omni cannot). */
+  endPicture?: boolean;
   /** Something is being saved or queued for this video. */
   busy: boolean;
   onSave: (draft: ShotDraft) => Promise<void>;
@@ -427,6 +430,7 @@ export default function ShotCard({
               </div>
 
               {/* End picture: the clip flows from the starting picture to this one. */}
+              {endPicture && (
               <div style={{ width: 108 }}>
                 <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginBottom: 4 }}>
                   จบ · End
@@ -470,6 +474,7 @@ export default function ShotCard({
                   )}
                 </Space>
               </div>
+              )}
             </div>
           </Section>
 
@@ -580,8 +585,12 @@ export default function ShotCard({
               reads it directly, so there is no English twin to keep. */}
           <Section
             n={3}
-            title="บทพากย์ · Narration"
-            subtitle="สิ่งที่คนเล่าเรื่องพูดทับช็อตนี้ พิมพ์ไทยตรงๆ ไม่ส่งให้โมเดลภาพหรือคลิป ใช้สร้างเสียงเท่านั้น"
+            title={spokenLines ? "บทพูด · Spoken line" : "บทพากย์ · Narration"}
+            subtitle={
+              spokenLines
+                ? "สิ่งที่คนในคลิปพูดในช็อตนี้ (ภาษาไทย เขียนตัวเลขเป็นคำ) ถ้าช็อตแบ่งเป็นจังหวะ ให้ใส่บทพูดในแต่ละจังหวะแทน โมเดลสร้างเสียงให้เอง ไม่มีเสียงพากย์แยก"
+                : "สิ่งที่คนเล่าเรื่องพูดทับช็อตนี้ พิมพ์ไทยตรงๆ ไม่ส่งให้โมเดลภาพหรือคลิป ใช้สร้างเสียงเท่านั้น"
+            }
             style={{ flex: "1 1 340px", minWidth: 0 }}
           >
             <Input.TextArea
@@ -608,6 +617,8 @@ export default function ShotCard({
               </Typography.Text>
             ))}
 
+            {!spokenLines && (
+            <>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
               <Button
                 size="small"
@@ -665,13 +676,15 @@ export default function ShotCard({
                 </Space>
               </div>
             )}
+            </>
+            )}
           </Section>
 
           {/* The clip: its length and price, the button that spends, and what came out. */}
           <Section
             n={4}
             title="คลิป · Clip"
-            subtitle="ความยาว ราคา และผลที่ได้ กดเล่นเพื่อฟังพร้อมเสียงพากย์"
+            subtitle={spokenLines ? "ความยาว ราคา และผลที่ได้ คลิปมีเสียงพูดในตัว" : "ความยาว ราคา และผลที่ได้ กดเล่นเพื่อฟังพร้อมเสียงพากย์"}
             style={{ flex: "1 1 340px", minWidth: 0 }}
           >
             {/* How the clip is made: by the video's model, or as a talking shot by a lip-sync model. */}

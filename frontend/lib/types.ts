@@ -62,6 +62,10 @@ export const videoModelsFor = (provider: string) =>
 /** The model a profile of this generator starts with (the first of its list; fal starts on Kling v3). */
 export const firstVideoModelFor = (provider: string): VideoModel => videoModelsFor(provider)[0].value;
 
+/** Models whose people speak INSIDE the clip (Gemini Omni): they have no separate voice-over, no sound switch
+ *  (the sound is always there) and no talking-shot mode. Mirrors VideoModel.SpokenLines. */
+export const modelSpeaks = (model: string): boolean => model === "gemini-omni-1.2";
+
 /** Who makes a model (from the registry above). */
 export const providerOfModel = (model: string): "fal" | "google" =>
   VIDEO_MODEL_OPTIONS.find((o) => o.value === model)?.provider ?? "fal";
