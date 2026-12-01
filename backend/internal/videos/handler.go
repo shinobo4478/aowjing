@@ -87,6 +87,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Delete("/{id}/shots/{shotId}/voice", h.deleteVoice)
 	r.Put("/{id}/shots/{shotId}/approved", h.setApproved)
 	r.Put("/{id}/shots/{shotId}/lipsync", h.setLipsync)
+	r.Put("/{id}/shots/{shotId}/cast", h.setShotCast)
 	r.Get("/{id}/shots/{shotId}/attempts", h.listAttempts)
 	r.Put("/{id}/shots/{shotId}/take", h.setTake)
 	r.Post("/{id}/generate", h.generateShots)
@@ -1118,6 +1119,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		// Kling 4.0 can cut between beats inside one clip: the writer may then tell a shot as beats.
 		MultiPrompt: model.MultiPrompt,
 		Speaks:      model.SpokenLines,
+		Refs:        model.ReferenceImages > 0,
 		// How the camera should behave: decides each shot's camera sentence.
 		Camera: camera,
 	}
@@ -1194,6 +1196,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	shotIDs := make([]pgtype.UUID, 0, len(d.Shots))
 	for _, s := range d.Shots {
 		created, err := h.q.CreateShotWithPlan(r.Context(), sqlc.CreateShotWithPlanParams{
 			VideoID: v.ID, Prompt: s.MotionPrompt, Seconds: int16(s.Seconds), PicturePrompt: s.PicturePrompt, EndPicturePrompt: s.EndPicturePrompt,
@@ -1208,17 +1211,42 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 			}
 			_, err = h.q.SetShotBeats(r.Context(), sqlc.SetShotBeatsParams{ID: created.ID, Beats: encodeBeats(bs)})
 		}
+		shotIDs = append(shotIDs, created.ID)
 		if err != nil {
 			_, _ = h.q.DeleteVideo(r.Context(), v.ID) // no half-filled video left behind
 			writeError(w, http.StatusInternalServerError, "The draft was written but its shots were not saved.")
 			return
 		}
 	}
+	copied := map[string]pgtype.UUID{} // a cast member's name -> its copy in this video
 	for _, m := range chosen {
-		if err := copyIntoVideo(r.Context(), h.q, v, m); err != nil {
+		cm, err := copyIntoVideo(r.Context(), h.q, v, m)
+		if err != nil {
 			_, _ = h.q.DeleteVideo(r.Context(), v.ID)
 			writeError(w, http.StatusInternalServerError, "The draft was written but its cast was not saved.")
 			return
+		}
+		copied[cm.Name] = cm.ID
+	}
+	// Who is in each shot (a model that is given reference pictures): the writer's names become ids.
+	for i, s := range d.Shots {
+		if s.Cast == nil || i >= len(shotIDs) {
+			continue
+		}
+		ids := []pgtype.UUID{}
+		for _, name := range s.Cast {
+			if id, ok := copied[name]; ok {
+				ids = append(ids, id)
+			}
+		}
+		if _, err := h.q.SetShotCast(r.Context(), sqlc.SetShotCastParams{ID: shotIDs[i], CastIds: ids}); err != nil {
+			log.Printf("draft: could not save who is in shot %d: %v", i+1, err)
+		}
+	}
+	// An explainer made by a model whose people speak is read by an unseen narrator (a voice-over).
+	if brief.Mode == scriptwriter.ModeExplainer && model.SpokenLines {
+		if updated, err := h.q.SetVideoVoiceover(r.Context(), sqlc.SetVideoVoiceoverParams{ID: v.ID, Voiceover: true}); err == nil {
+			v = updated
 		}
 	}
 	// A narrated shot's length comes from its narration, so add the real ones up.

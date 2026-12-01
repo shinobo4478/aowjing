@@ -63,6 +63,8 @@ type Request struct {
 	References []Reference
 	// Say is the line the person speaks in a clip that is not told as beats (a beat carries its own).
 	Say string
+	// Voiceover: Say is read by an unseen narrator (an explainer), not by a person in the picture.
+	Voiceover bool
 }
 
 // Reference is one reference picture: its bytes and a short English label saying who or what it shows

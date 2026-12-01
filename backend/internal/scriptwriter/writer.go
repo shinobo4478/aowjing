@@ -140,6 +140,11 @@ func draftFrom(ctx context.Context, llm generate.LLM, model string, b Brief) (Dr
 		req.MaxTokens += 300 * b.Shots // the narration of every shot, in Thai
 		opt = parseOptions{Narration: true, SecondsOptions: b.SecondsOptions}
 	}
+	if b.Refs {
+		for _, c := range storyCast(b.Cast) {
+			opt.CastNames = append(opt.CastNames, c.Name)
+		}
+	}
 	var spent float64
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {

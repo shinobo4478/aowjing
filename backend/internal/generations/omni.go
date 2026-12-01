@@ -23,8 +23,8 @@ const omniProductPictures = 2
 
 // omniReferences collects the pictures that go with an Omni clip besides its first frame: the pictures of the
 // video's cast (the lead first, then the others, then props) up to the model's limit. The style frame is for
-// pictures, not clips, so it is left out. Which members are IN this shot is not stored yet (the plan's cast_ids),
-// so every member of the video is offered, most important first; keep the cast small.
+// pictures, not clips, so it is left out. Only the members the shot names (video_shots.cast_ids) go along;
+// a shot with no list gets the whole cast, most important first.
 func (rn *Runner) omniReferences(ctx context.Context, row sqlc.GetGenerationRow, limit int) ([]generate.Reference, error) {
 	if !row.ShotID.Valid || limit <= 0 {
 		return nil, nil
@@ -94,7 +94,7 @@ func (rn *Runner) omniReferences(ctx context.Context, row sqlc.GetGenerationRow,
 			}
 		}
 		for _, m := range members {
-			if rank(m.Role) != want {
+			if rank(m.Role) != want || !inShot(shot.CastIds, m.ID) {
 				continue
 			}
 			label := omniLabel(m)
@@ -113,6 +113,19 @@ func (rn *Runner) omniReferences(ctx context.Context, row sqlc.GetGenerationRow,
 	return refs, nil
 }
 
+// inShot: a shot with no list (nil) has the whole cast; otherwise only the members it names.
+func inShot(ids []pgtype.UUID, id pgtype.UUID) bool {
+	if ids == nil {
+		return true
+	}
+	for _, x := range ids {
+		if x == id {
+			return true
+		}
+	}
+	return false
+}
+
 // omniLabel says who a picture shows, with the role words the rest of the app uses.
 func omniLabel(m sqlc.CastMember) string {
 	s := fmt.Sprintf("%q, %s", strings.TrimSpace(m.Name), studio.RolePhrase(studio.CastRole(m.Role)))
@@ -124,15 +137,19 @@ func omniLabel(m sqlc.CastMember) string {
 
 // shotLine is the line a person says in a clip that is not told as beats: the shot's narration, which on a
 // model that speaks (Omni) is spoken by the person in the clip, not by a separate voice.
-func (rn *Runner) shotLine(ctx context.Context, row sqlc.GetGenerationRow) string {
+func (rn *Runner) shotLine(ctx context.Context, row sqlc.GetGenerationRow) (line string, voiceover bool) {
 	if !row.ShotID.Valid {
-		return ""
+		return "", false
 	}
 	shot, err := rn.q.GetShot(ctx, row.ShotID)
 	if err != nil {
-		return ""
+		return "", false
 	}
-	return strings.TrimSpace(shot.NarrationTh)
+	// An explainer is spoken by an unseen narrator, not by a person on screen.
+	if video, err := rn.q.GetVideo(ctx, shot.VideoID); err == nil {
+		voiceover = video.Voiceover
+	}
+	return strings.TrimSpace(shot.NarrationTh), voiceover
 }
 
 // finishInline records a clip that came back as bytes (Gemini Omni): the bytes go to the clip store (there is no

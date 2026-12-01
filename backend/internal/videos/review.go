@@ -7,6 +7,7 @@ import (
 
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 	"github.com/shinobo4478/aowjing/backend/internal/scriptwriter"
+	"github.com/shinobo4478/aowjing/backend/internal/studio"
 )
 
 // reviewTimeout covers the model's reply (fal's queue wait is up to 3 minutes).
@@ -38,6 +39,7 @@ func (h *Handler) reviewVideo(w http.ResponseWriter, r *http.Request) {
 		Brief: scriptwriter.Brief{
 			ProfileName: profile.Name, Niche: profile.Niche, Description: profile.Description,
 			VideoStyle: profile.VideoStyle, Camera: v.Camera,
+			Refs: studio.ModelFor(v.VideoModel).ReferenceImages > 0,
 		},
 	}
 	ids := make(map[int]string, len(shots))

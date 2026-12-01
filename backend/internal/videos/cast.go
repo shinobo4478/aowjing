@@ -361,6 +361,7 @@ func (h *Handler) deleteCast(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to remove the cast member.")
 		return
 	}
+	_ = h.q.RemoveCastFromShots(r.Context(), sqlc.RemoveCastFromShotsParams{VideoID: v.ID, Column2: castID}) // best effort: a stale id is ignored anyway
 	n, err := h.q.DeleteVideoCastMember(r.Context(), sqlc.DeleteVideoCastMemberParams{ID: castID, VideoID: v.ID})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to remove the cast member.")
@@ -378,14 +379,14 @@ func (h *Handler) deleteCast(w http.ResponseWriter, r *http.Request) {
 
 // copyIntoVideo makes a copy of a library member in the video's cast: the same role, name
 // and note and the same stored pictures (linked). q may be a transaction.
-func copyIntoVideo(ctx context.Context, q *sqlc.Queries, v sqlc.Video, src sqlc.CastMember) error {
+func copyIntoVideo(ctx context.Context, q *sqlc.Queries, v sqlc.Video, src sqlc.CastMember) (sqlc.CastMember, error) {
 	m, err := q.CreateVideoCastMember(ctx, sqlc.CreateVideoCastMemberParams{
 		ProfileID: v.ProfileID, VideoID: v.ID, Role: src.Role, Name: src.Name, Note: src.Note,
 	})
 	if err != nil {
-		return err
+		return m, err
 	}
-	return q.CopyCastImages(ctx, sqlc.CopyCastImagesParams{CastID: src.ID, Column2: m.ID})
+	return m, q.CopyCastImages(ctx, sqlc.CopyCastImagesParams{CastID: src.ID, Column2: m.ID})
 }
 
 // libraryMembers loads the profile's library members a request named, in the library's order.

@@ -35,6 +35,8 @@ type videoDTO struct {
 	// Topic is what the owner typed when the AI drafted the video ("" for a video made by hand): shown
 	// on the video page, read-only.
 	Topic string `json:"topic"`
+	// Voiceover: the narration is read by an unseen narrator inside the clip (an explainer on Gemini Omni).
+	Voiceover bool `json:"voiceover"`
 	// ProductID is the catalog product the video is about ("" = none): its pictures go along as references to a
 	// model that takes them (Gemini Omni), and a review draft is written about it.
 	ProductID string `json:"productId"`
@@ -95,6 +97,8 @@ type shotDTO struct {
 	// LipsyncModel: "" for an ordinary clip; a lip-sync model key (studio/lipsync.go) for a
 	// TALKING shot, made from its picture and voice-over, as long as the voice-over.
 	LipsyncModel string `json:"lipsyncModel"`
+	// CastIDs: who is in the shot (ids of the video's cast); null = the whole cast, [] = nobody.
+	CastIDs []string `json:"castIds"`
 	// Beats: the shot told as ordered beats (a cut between them, Kling 4.0); [] for an ordinary shot.
 	// While it has beats, Seconds and Prompt are the beats added up and joined.
 	Beats []beat `json:"beats"`
@@ -120,6 +124,7 @@ func toVideoDTO(v sqlc.Video, shotCount, totalSeconds int) videoDTO {
 		Aspect:       v.Aspect,
 		Camera:       v.Camera,
 		Topic:        v.Topic,
+		Voiceover:    v.Voiceover,
 		ProductID:    optUUIDString(v.ProductID),
 		ShotCount:    shotCount,
 		TotalSeconds: totalSeconds,
@@ -147,6 +152,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 		EndImageID:         pgconv.UUIDString(s.EndImageID),
 		Approved:           s.Approved,
 		LipsyncModel:       s.LipsyncModel,
+		CastIDs:            castIDStrings(s.CastIds),
 		Beats:              beatsOrEmpty(s.Beats),
 		SceneID:            sceneIDString(s.SceneID),
 	}
@@ -207,4 +213,16 @@ func optUUIDString(id pgtype.UUID) string {
 		return ""
 	}
 	return pgconv.UUIDString(id)
+}
+
+// castIDStrings: nil stays nil (JSON null = the whole cast), a list becomes strings ([] stays []).
+func castIDStrings(ids []pgtype.UUID) []string {
+	if ids == nil {
+		return nil
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = pgconv.UUIDString(id)
+	}
+	return out
 }

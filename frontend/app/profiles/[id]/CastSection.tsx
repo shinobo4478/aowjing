@@ -60,11 +60,14 @@ export default function CastSection({
   profileId,
   provider,
   videoId,
+  onLoaded,
 }: {
   profileId: string;
   provider: ProviderKey;
   /** Set = the cast of this video. */
   videoId?: string;
+  /** Called with the members each time the list is (re)loaded. */
+  onLoaded?: (members: CastMember[]) => void;
 }) {
   const { message } = App.useApp();
   const [list, setList] = useState<CastList | null>(null);
@@ -81,7 +84,10 @@ export default function CastSection({
 
   const load = useCallback(() => {
     (videoId ? listVideoCast(videoId) : listCast(profileId))
-      .then(setList)
+      .then((r) => {
+        setList(r);
+        onLoaded?.(r.cast);
+      })
       .catch((err) => message.error(errorText(err, "Failed to load the cast.")))
       .finally(() => setLoading(false));
     if (videoId) {
@@ -91,6 +97,7 @@ export default function CastSection({
           /* non-fatal: the import list stays empty */
         });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileId, videoId, message]);
 
   useEffect(() => {

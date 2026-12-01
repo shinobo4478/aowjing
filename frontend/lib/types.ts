@@ -243,6 +243,9 @@ export interface Video {
   /** What the owner typed as the topic when the AI drafted the video ("" for a video made by hand); shown
    *  read-only on the video page. */
   topic: string;
+  /** An explainer made by a model whose people speak (Gemini Omni): the narration is read by an unseen
+   *  narrator inside the clip. */
+  voiceover: boolean;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }
@@ -320,6 +323,9 @@ export interface Shot {
    *  shot: its starting picture and voice-over go to that model and the clip is as long as the
    *  voice-over. Changed by its own call (setShotLipsync), never by saving the plan. */
   lipsyncModel: string;
+  /** Who is in the shot: ids of the video's cast members whose reference pictures go with the clip; null = the
+   *  whole cast, [] = nobody. Changed by its own call (setShotCast). */
+  castIds: string[] | null;
   /** The shot told as ordered beats a clip cuts between (Kling 4.0 multi_prompt); [] = an ordinary
    *  shot. While it has beats, `seconds` is their sum and `prompt` their texts in order. */
   beats: Beat[];

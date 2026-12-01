@@ -139,6 +139,10 @@ CAST: the channel has these recurring subjects. Reference pictures fix how each 
 - In the English fields refer to them ONLY like this: the hero is "the lead character"; another character or a prop is a plain generic noun for what it is, taken from its name or note, never its looks (for example "the cat", "the coach", "the bottle"), and if two would get the same noun add "first" and "second"; a place is "the location". Never write their names in the English fields (names may be Thai and the English must hold no Thai letters), and never describe how they look.
 - In the Thai twins, write the names as given.`
 
+// castShotRules is added when the video model is given reference pictures of the characters (Gemini Omni).
+const castShotRules = `
+WHO IS IN EACH SHOT: this video model is given the reference pictures of the characters who are in a shot, so every shot also has "cast": a list of the cast members' names, spelled EXACTLY as in the CAST list, of the characters and props that appear in that shot at any moment (an empty list when none does). Leave out everyone who is not in the shot: a reference picture of someone absent makes the model draw them. A character who has reference pictures may ENTER the clip later: the starting picture does not have to show them, but they must be in this list.`
+
 // userCastBlock lists the cast for the user prompt.
 func userCastBlock(cast []CastNote) string {
 	cast = storyCast(cast)
@@ -209,6 +213,9 @@ func systemFor(b Brief) string {
 	}
 	if len(storyCast(b.Cast)) > 0 {
 		s += "\n" + castRules
+	}
+	if b.Refs && len(storyCast(b.Cast)) > 0 {
+		s += "\n" + castShotRules
 	}
 	if b.Camera == studio.CameraGentle {
 		s += "\n" + gentleCameraRules
