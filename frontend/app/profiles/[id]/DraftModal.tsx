@@ -113,6 +113,7 @@ function DraftForm({
   const [aspect, setAspect] = useState("9:16");
   // How the camera behaves in the clips: starts on the profile's default. A product video starts on static (the
   // product must look exactly as it is) unless the owner has chosen by hand.
+  const [beatShots, setBeatShots] = useState(false);
   const [camera, setCamera] = useState(defaultFormat === "review" && modelSpeaks(defaultModel) ? "handheld" : defaultCamera === "static" || defaultCamera === "handheld" ? defaultCamera : "gentle");
   const [cameraTouched, setCameraTouched] = useState(false);
   const [videoAudio, setVideoAudio] = useState(defaultAudio);
@@ -195,6 +196,8 @@ function DraftForm({
   const review = mode === "review";
   const singleTake = mode === "singletake";
   const oneClip = review || singleTake;
+  // Beats in every shot: for a model that cuts inside a clip, in the formats that are not one clip already.
+  const beatsAllowed = !oneClip && pricingFor(pricing, videoModel)?.multiPrompt === true;
   const beatMax = pricingFor(pricing, videoModel)?.maxBeats ?? 4;
   // A review is ONE clip: its length is the seconds below, and the shots box is hidden.
   const effShots = oneClip ? 1 : shots;
@@ -261,6 +264,7 @@ function DraftForm({
         aspect,
         camera,
         castIds,
+        beatShots: beatsAllowed && beatShots ? true : undefined,
       });
       refreshCredits();
       message.success(`Drafted with ${r.model}. It cost ${formatUsd(r.costUsd)}.`);
@@ -301,6 +305,17 @@ function DraftForm({
       <Typography.Paragraph type="secondary" style={{ margin: "6px 0 16px", fontSize: 13 }}>
         {modeHint}
       </Typography.Paragraph>
+      {beatsAllowed && (
+        <div style={{ margin: "-4px 0 16px" }}>
+          <Checkbox checked={beatShots} onChange={(e) => setBeatShots(e.target.checked)}>
+            แบ่งแต่ละช็อตเป็นหลายจังหวะ (ตัดภาพในคลิปเดียว)
+          </Checkbox>
+          <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginLeft: 24 }}>
+            ทุกช็อตเล่าเป็นจังหวะเรียงเวลา มีตัดภาพกลางคลิป รูปเริ่มต้นรูปเดียวต่อหนึ่งช็อต จึงใช้รูปน้อยลงและเสียค่าสร้างรูปน้อยลง
+            (Gemini Omni, Kling 4.0)
+          </Typography.Text>
+        </div>
+      )}
 
       {(mode === "product" || mode === "review") && (
         <div style={{ marginBottom: 16 }}>

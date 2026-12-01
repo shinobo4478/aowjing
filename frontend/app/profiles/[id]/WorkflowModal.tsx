@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Select, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Input, InputNumber, Modal, Segmented, Select, Typography } from "antd";
 import SecondsField from "@/components/SecondsField";
 import AspectField from "@/components/AspectField";
 import CameraField from "@/components/CameraField";
@@ -93,6 +93,7 @@ function WorkflowForm({
   const { message, modal } = App.useApp();
   const [videoModel, setVideoModel] = useState(defaultModel);
   const [aspect, setAspect] = useState("9:16");
+  const [beatShots, setBeatShots] = useState(false);
   const [camera, setCamera] = useState(defaultCamera === "static" || defaultCamera === "handheld" ? defaultCamera : "gentle");
   const [cameraTouched, setCameraTouched] = useState(false);
   const [videoAudio, setVideoAudio] = useState(defaultAudio);
@@ -120,6 +121,8 @@ function WorkflowForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const [pricing, setPricing] = useState<StudioPricing | null>(null);
+  // Beats in every shot: for a model that cuts inside a clip, in the formats that are not one clip already.
+  const beatsAllowed = !oneClip && pricingFor(pricing, videoModel)?.multiPrompt === true;
   useEffect(() => {
     getStudioPricing()
       .then(setPricing)
@@ -177,6 +180,7 @@ function WorkflowForm({
         videoAudio,
         aspect,
         camera,
+        beatShots: beatsAllowed && beatShots ? true : undefined,
       });
       drafted = r.video;
       refreshCredits();
@@ -243,6 +247,19 @@ function WorkflowForm({
         <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
           {MODES.find((m) => m.value === mode)?.hint}
         </Typography.Text>
+        <div style={{ marginTop: 12 }}>
+          {beatsAllowed && (
+            <div>
+              <Checkbox checked={beatShots} onChange={(e) => setBeatShots(e.target.checked)}>
+                แบ่งแต่ละช็อตเป็นหลายจังหวะ (ตัดภาพในคลิปเดียว)
+              </Checkbox>
+              <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginLeft: 24 }}>
+                ทุกช็อตเล่าเป็นจังหวะเรียงเวลา มีตัดภาพกลางคลิป รูปเริ่มต้นรูปเดียวต่อหนึ่งช็อต จึงใช้รูปน้อยลงและเสียค่าสร้างรูปน้อยลง
+                (Gemini Omni, Kling 4.0)
+              </Typography.Text>
+            </div>
+          )}
+        </div>
       </div>
 
       {review && (

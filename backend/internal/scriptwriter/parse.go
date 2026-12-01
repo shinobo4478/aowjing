@@ -62,10 +62,16 @@ type Brief struct {
 	SecondsOptions []int
 	// MaxSeconds is the longest clip the video model makes (a review is one clip of up to this long).
 	MaxSeconds int
+	// BeatShots: EVERY shot is told as timed beats (the model cuts between them inside one clip), so a video needs
+	// fewer shots and fewer starting pictures. Needs MultiPrompt; in the explainer format the beats show what the
+	// narration says and are fitted to the length the narration sets.
+	BeatShots bool
 }
 
 // parseOptions are the parts of a Brief that decide how a reply is read.
 type parseOptions struct {
+	// BeatShots: every shot must come back told as beats (Brief.BeatShots).
+	BeatShots bool
 	// CastNames: the cast the writer may name per shot (Brief.Refs); empty = shots carry no cast list.
 	CastNames []string
 	// Narration: every shot must carry a usable narrationTh, and its length is
@@ -231,7 +237,10 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 		if opt.SingleTake && len(r.Shots[i].Beats) == 0 {
 			return Draft{}, fmt.Errorf("shot %d has no beats: a single take is one shot told as timed beats", i+1)
 		}
-		if (opt.MultiPrompt || opt.Review || opt.SingleTake) && !opt.Narration && len(r.Shots[i].Beats) > 0 {
+		if opt.BeatShots && len(r.Shots[i].Beats) == 0 {
+			return Draft{}, fmt.Errorf("shot %d has no beats: every shot of this video is told as two or more timed beats", i+1)
+		}
+		if (opt.MultiPrompt || opt.Review || opt.SingleTake) && (!opt.Narration || opt.BeatShots) && len(r.Shots[i].Beats) > 0 {
 			var berr error
 			if beats, berr = readBeats(i+1, r.Shots[i].Beats, opt); berr != nil {
 				return Draft{}, berr
@@ -272,6 +281,15 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 			s.NarrationTh = narration
 			if secs, fits := studio.SecondsForNarration(narration, opt.SecondsOptions); secs > 0 {
 				s.Seconds, s.NarrationTooLong = secs, !fits
+			}
+			if len(s.Beats) > 0 {
+				// The narration sets the shot's length; the beats are rescaled to it (never the other way round).
+				_, minSec := opt.beatLimits()
+				target, ok := beatTarget(s.Seconds, len(s.Beats), minSec, opt.SecondsOptions)
+				if !ok {
+					return Draft{}, fmt.Errorf("shot %d has %d beats, too many for the length its narration needs", i+1, len(s.Beats))
+				}
+				s.Beats, s.Seconds = fitBeats(s.Beats, target, minSec), target
 			}
 		}
 
@@ -409,6 +427,56 @@ func knownNames(got, cast []string) []string {
 				seen[c] = true
 				out = append(out, c)
 			}
+		}
+	}
+	return out
+}
+
+// beatTarget is the length of a narrated shot told as n beats: the length its narration needs, raised to what n beats
+// of at least minSec need, and rounded UP to a length the model takes. ok is false when no length holds the beats.
+func beatTarget(secs, n, minSec int, options []int) (int, bool) {
+	if need := n * minSec; secs < need {
+		secs = need
+	}
+	if len(options) == 0 {
+		return secs, secs <= maxDraftShotSeconds
+	}
+	for _, o := range options {
+		if o >= secs {
+			return o, true
+		}
+	}
+	return 0, false
+}
+
+// fitBeats rescales the beats' seconds to add up to exactly total, keeping their proportions and every beat at
+// least minSec (total must be at least len(bs)*minSec: see beatTarget). The prompts are not touched.
+func fitBeats(bs []Beat, total, minSec int) []Beat {
+	out := append([]Beat(nil), bs...)
+	sum := beatSeconds(out)
+	if sum == 0 || sum == total {
+		return out
+	}
+	for i := range out {
+		out[i].Seconds = max(minSec, out[i].Seconds*total/sum)
+	}
+	for diff := total - beatSeconds(out); diff != 0; diff = total - beatSeconds(out) {
+		best := -1
+		for i := range out {
+			if diff < 0 && out[i].Seconds <= minSec {
+				continue
+			}
+			if best < 0 || (diff > 0 && out[i].Seconds > out[best].Seconds) || (diff < 0 && out[i].Seconds > out[best].Seconds) {
+				best = i
+			}
+		}
+		if best < 0 {
+			break // cannot happen when total >= len*minSec
+		}
+		if diff > 0 {
+			out[best].Seconds++
+		} else {
+			out[best].Seconds--
 		}
 	}
 	return out

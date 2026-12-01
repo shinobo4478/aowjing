@@ -225,6 +225,9 @@ func OmniPrompt(req Request) string {
 			t += bt.Seconds
 		}
 		b.WriteString("\n\nHard cut between the timed parts; no cut inside a part.")
+		if say := strings.TrimSpace(req.Say); say != "" && req.Voiceover {
+			fmt.Fprintf(&b, " An unseen narrator reads this in Thai as a calm voice-over across the whole clip; no person on screen speaks or moves their lips: \"%s\"", say)
+		}
 		return b.String()
 	}
 	b.WriteString(strings.TrimSpace(req.Prompt))

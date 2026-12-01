@@ -1028,6 +1028,9 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		// CastIDs are the profile's LIBRARY members that appear in this film (none ticked = a film
 		// with no recurring cast). They are copied into the new video's own cast.
 		CastIDs []string `json:"castIds"`
+		// BeatShots: tell EVERY shot as timed beats that one clip cuts between (needs a model that can), so the video
+		// needs fewer starting pictures. Ignored by the review and single-take formats, which are beats already.
+		BeatShots bool `json:"beatShots"`
 		// left out, they come from the profile (its default).
 		VideoModel string `json:"videoModel"`
 		VideoAudio *bool  `json:"videoAudio"`
@@ -1110,7 +1113,13 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 			body.Seconds = studio.ExplainerSeconds(model.Seconds)
 		}
 	}
+	if body.BeatShots && !model.MultiPrompt {
+		writeFieldError(w, "beatShots", "Beats in every shot need a model that cuts between views inside one clip (Gemini Omni or Kling 4.0); choose that model, or turn it off.")
+		return
+	}
+	beatShots := body.BeatShots && body.Mode != string(scriptwriter.ModeReview) && body.Mode != string(scriptwriter.ModeSingleTake)
 	brief := scriptwriter.Brief{
+		BeatShots: beatShots,
 		Topic: body.Topic, Source: body.Source, Shots: body.Shots, Seconds: body.Seconds,
 		ProfileName: profile.Name, Niche: profile.Niche, Description: profile.Description,
 		Mode: scriptwriter.Mode(body.Mode), VideoStyle: profile.VideoStyle,

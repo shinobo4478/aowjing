@@ -542,6 +542,8 @@ export function draftVideo(input: {
   castIds?: string[];
   /** The frame shape of the new video (default 9:16). */
   aspect?: string;
+  /** Tell EVERY shot as timed beats one clip cuts between (needs a model that can): fewer starting pictures. */
+  beatShots?: boolean;
   /** "gentle", "static" or "handheld" camera for the new video; left out = the profile's default (a review starts handheld). */
   camera?: string;
 }) {

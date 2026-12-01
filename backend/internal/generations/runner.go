@@ -154,8 +154,12 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 			return err
 		}
 		req.References = refs
+		line, voiceover := rn.shotLine(ctx, row)
 		if len(req.Beats) == 0 {
-			req.Say, req.Voiceover = rn.shotLine(ctx, row)
+			req.Say, req.Voiceover = line, voiceover
+		} else if voiceover {
+			// An explainer told as beats: the narration is read over the whole shot by an unseen narrator.
+			req.Say, req.Voiceover = line, true
 		}
 	}
 
