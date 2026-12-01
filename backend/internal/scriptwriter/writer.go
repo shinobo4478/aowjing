@@ -140,6 +140,12 @@ func draftFrom(ctx context.Context, llm generate.LLM, model string, b Brief) (Dr
 		req.MaxTokens += 300 * b.Shots // the narration of every shot, in Thai
 		opt = parseOptions{Narration: true, SecondsOptions: b.SecondsOptions}
 	}
+	opt.BeatShots = b.BeatShots && b.MultiPrompt && b.Mode != ModeReview && b.Mode != ModeSingleTake
+	if opt.BeatShots {
+		opt.MultiPrompt = true
+		opt.MaxBeats, opt.MinBeatSeconds = b.MaxBeats, b.MinBeatSeconds
+		req.MaxTokens += 300 * b.Shots // each shot carries several beats, each with a Thai twin
+	}
 	if b.Refs {
 		for _, c := range storyCast(b.Cast) {
 			opt.CastNames = append(opt.CastNames, c.Name)
@@ -241,6 +247,13 @@ func (fakeLLM) Complete(_ context.Context, req generate.LLMRequest) (generate.LL
 		// otherwise). Each has a different length, so the shots get different
 		// lengths; it starts with a Thai word and holds no Latin letters.
 		narration := "ช็อตจำลองนี้อธิบายเรื่องหนึ่งอย่างสั้นๆ" + strings.Repeat(" และอธิบายต่อไปอีกนิด", i%3)
+		if strings.Contains(req.System, "BEATS IN EVERY SHOT") {
+			// Every shot told as three beats (the owner asked for beats in each shot); no end picture.
+			shots = append(shots, fmt.Sprintf(
+				`{"picturePrompt":"Fake picture prompt for shot %d.","picturePromptTh":"พรอมต์ภาพจำลองของช็อต %d","endPicturePrompt":"","endPicturePromptTh":"","beats":[{"motionPrompt":"Fake beat one of shot %d. Static camera, no zoom.","motionPromptTh":"จังหวะที่หนึ่ง","seconds":3},{"motionPrompt":"Hard cut to a closer view in shot %d. Held still at this angle.","motionPromptTh":"ตัดไปใกล้ขึ้น","seconds":3},{"motionPrompt":"Fake beat three of shot %d. Held still at this angle.","motionPromptTh":"จังหวะที่สาม","seconds":3}],"narrationTh":"%s"}`,
+				i, i, i, i, i, narration))
+			continue
+		}
 		shots = append(shots, fmt.Sprintf(
 			`{"picturePrompt":"Fake picture prompt for shot %d.","picturePromptTh":"พรอมต์ภาพจำลองของช็อต %d","endPicturePrompt":"%s","endPicturePromptTh":"%s","motionPrompt":"Fake motion for shot %d. Static camera, no zoom.","motionPromptTh":"การเคลื่อนไหวจำลองของช็อต %d กล้องนิ่ง ไม่ซูม","narrationTh":"%s"}`,
 			i, i, end, endTh, i, i, narration))

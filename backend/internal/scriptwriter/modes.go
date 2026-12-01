@@ -223,8 +223,14 @@ func systemFor(b Brief) string {
 	if b.Camera == studio.CameraHandheld {
 		s += "\n" + handheldCameraRules
 	}
-	if b.MultiPrompt && b.Mode != ModeExplainer && b.Mode != ModeReview && b.Mode != ModeSingleTake {
+	if b.MultiPrompt && (b.Mode != ModeExplainer || b.BeatShots) && b.Mode != ModeReview && b.Mode != ModeSingleTake {
 		s += "\n" + beatLimitsIn(multiPromptRules, b)
+		if b.BeatShots {
+			s += "\n" + beatLimitsIn(beatShotsRules, b)
+			if b.Mode == ModeExplainer {
+				s += "\n" + beatShotsExplainer
+			}
+		}
 	}
 	if b.Mode == ModeSingleTake {
 		s += "\n" + beatLimitsIn(singleTakeLimits, b)
@@ -257,6 +263,20 @@ BEATS (this video's model can cut between views INSIDE one clip): a shot may be 
 - A shot with beats has "beats": [{"motionPrompt": string, "motionPromptTh": string, "seconds": number}, ...], two to {MAXBEATS} of them, and NO "motionPrompt" and an empty "endPicturePrompt" on that shot. Each beat is {MINSEC} to 15 seconds; the shot is their sum (at most 30). Beat 1 starts from the starting picture and says what moves, ending on a clear pose. A later beat that changes the view starts with "Cut to" and names the new camera position and what it shows (for example "Cut to a low camera inside the sink looking straight up: the bear's face leans down over the rim, wide-eyed, close to the camera."). Name people and things with plain nouns, as in any motion prompt.
 - CAMERA in beats: the single "Static camera, no zoom." sentence of an ordinary prompt does NOT end a shot told as beats, because after a cut it would contradict the new camera position. Every beat ends with ONE camera clause about THAT beat only: beat 1 (the picture's own view) ends "Static camera, no zoom." (or, when this video asks for gentle camera movement, its slow push-in); a beat that cuts ends by holding its new position ("Held still at this angle.") or, in that case, by its own slow push-in from the new position. Never "Static camera, no zoom." in a beat that starts with "Cut to", never a camera move together with a hold, and never one camera sentence at the very end of the shot that covers all the beats.
 - Keep the "picturePrompt" of such a shot to the FIRST view only. The length asked for per shot does not apply to a shot with beats: give each beat the seconds it needs (about 2.5 seconds per action), and keep the whole video near the length the brief implies.
+`
+
+// beatShotsRules is added when the owner asked for EVERY shot to be told as beats: one starting picture then carries
+// a whole sequence, so the video needs fewer pictures (each picture costs money).
+const beatShotsRules = `
+BEATS IN EVERY SHOT (the owner asked for this): this OVERRIDES "use beats ONLY when the story cuts" and "most shots stay ordinary" above.
+- EVERY shot has "beats": two to {MAXBEATS} of them, each {MINSEC} seconds or more, and NO "motionPrompt" and an empty "endPicturePrompt". The beats of a shot add up to the shot length asked for in the brief.
+- Why: one starting picture per shot is paid for, and a shot told as beats shows a whole sequence from that one picture. So put the sequence INSIDE the shot: a new view, a close-up of a detail, a reaction or the next step of the action is a later beat ("Hard cut to ..."), not a new shot. Start a new shot only for a new place or time that needs its own starting picture.
+- Keep "picturePrompt" to the FIRST view of the shot only (the moment before beat 1).
+`
+
+// beatShotsExplainer is added for an explainer told in beats: the narration is read over the whole shot.
+const beatShotsExplainer = `
+BEATS IN AN EXPLAINER: the narration of a shot ("narrationTh") is read over the whole shot, and its length still sets how long the shot is; the beats show, in order, what the narration says (one idea, shown in two or more views). Give each beat the seconds its part of the narration takes; the studio rescales them to the narration, so only their proportions matter. The beats' text is about the pictures only; the words of the narration never go into a beat.
 `
 
 // gentleCameraRules is added when the video's camera setting is gentle (the default): it replaces the
