@@ -81,6 +81,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Post("/{id}/shots/{shotId}/generate", h.generateShot)
 	r.Post("/{id}/shots/{shotId}/revise", h.reviseShot)
 	r.Post("/{id}/review", h.reviewVideo)
+	r.Post("/{id}/assign-cast", h.assignCast)
 	// The voice-over of a shot: speak it, play it, remove it.
 	r.Post("/{id}/shots/{shotId}/voice", h.makeVoice)
 	r.Get("/{id}/shots/{shotId}/voice/audio", h.voiceAudio)
@@ -1129,6 +1130,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		MultiPrompt: model.MultiPrompt,
 		Speaks:      model.SpokenLines,
 		Refs:        model.ReferenceImages > 0,
+		ShotCast:    true, // the cast of each shot is written whatever the model
 		// How the camera should behave: decides each shot's camera sentence.
 		Camera: camera,
 	}
@@ -1237,7 +1239,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		}
 		copied[cm.Name] = cm.ID
 	}
-	// Who is in each shot (a model that is given reference pictures): the writer's names become ids.
+	// Who is in each shot: the writer's names become ids.
 	for i, s := range d.Shots {
 		if s.Cast == nil || i >= len(shotIDs) {
 			continue

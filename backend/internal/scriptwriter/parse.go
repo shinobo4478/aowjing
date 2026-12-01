@@ -50,6 +50,10 @@ type Brief struct {
 	// writer also says WHICH cast members are in each shot (Shot.Cast) and a character with pictures may enter
 	// the clip later (the starting picture need not show them).
 	Refs bool
+	// ShotCast: the writer says, for every shot, which of the cast are IN it (whatever the model): the
+	// pictures of that shot are then made with exactly those members. With Refs the reference pictures
+	// are also what the clip model is given.
+	ShotCast bool
 	// Camera is how the camera should behave: studio.CameraGentle (a slow small push-in on most shots) or
 	// studio.CameraStatic (every shot static; also what an empty value means, the writer's original rule).
 	Camera string

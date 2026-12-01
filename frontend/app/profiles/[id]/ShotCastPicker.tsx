@@ -51,7 +51,7 @@ export default function ShotCastPicker({
         value={custom ? "pick" : "all"}
         disabled={disabled || saving}
         options={[
-          { value: "all", label: "ทุกคน" },
+          { value: "all", label: "อัตโนมัติ" },
           { value: "pick", label: "เลือกเอง" },
         ]}
         onChange={(v) => void save(v === "all" ? null : members.map((m) => m.id))}
