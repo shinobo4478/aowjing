@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Select, Space, Tag, Typography } from "antd";
 import { ZoomableImage } from "@/components/ZoomableImage";
-import { createKeyframe, getKeyframe, imageSrc, listCast, listVideoCast, updateShot } from "@/lib/api";
+import { createKeyframe, getKeyframe, imageSrc, listCast, listPickableProducts, listVideoCast, updateShot } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
 import { sceneOfShot } from "@/lib/scenes";
 import {
@@ -26,6 +26,9 @@ import FlowStep, { type StepStatus } from "./FlowStep";
 import type { WfCtx } from "./useWorkflow";
 
 const POLL_MS = 3000;
+
+/** How many pictures of the video's product go into a review's first-frame picture request. */
+const PRODUCT_PICTURES_IN_FRAME = 2;
 
 const planShot = (s: Shot): PlanShot => ({
   id: s.id,
@@ -169,7 +172,7 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
       // A shot carries the picture of ITS place (one of the video's places, or the single scene's):
       // keep one slot free for it when any place has a picture.
       const anySceneImage = (c.state.scene?.imageId ?? "") !== "" || c.scenes.some((s) => s.imageId !== "");
-      const budget = c.models.maxPictures - (anySceneImage ? 1 : 0);
+      const budget = c.models.maxPictures - (anySceneImage ? 1 : 0) - (c.state.format === "review" ? PRODUCT_PICTURES_IN_FRAME : 0);
       const preferred = c.state.cast?.done ? c.state.cast.castIds : null;
       const members = list.cast;
       shotMembers = members.map((m) => ({ id: m.id, role: m.role, name: m.name }));
@@ -186,6 +189,15 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
         const m = members.find((x) => x.id === id);
         return m !== undefined && (m.role === "hero" || m.role === "style");
       });
+    }
+
+    // A one-clip review: the real product (its first pictures) goes into the first-frame picture, so the bottle in
+    // the frame is the real one and the clip starts from it.
+    let productPictureIds: string[] = [];
+    if (c.state.format === "review" && c.video.productId && requests.length > 0) {
+      const all = await listPickableProducts();
+      const mine = all.find((p) => p.id === c.video.productId);
+      productPictureIds = (mine?.pictures ?? []).slice(0, PRODUCT_PICTURES_IN_FRAME).map((p) => p.imageId);
     }
 
     for (const a of next.actions) {
@@ -214,6 +226,7 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
           castIds: isCloseOnLead(shot.picturePrompt)
             ? leadOnlyIds
             : castForShot(castIds, shotMembers, shot.picturePrompt, shot.picturePromptTh),
+          productPictureIds: productPictureIds.length > 0 ? productPictureIds : undefined,
           sceneImageIds: sceneImage ? [sceneImage] : [],
           context: slotKey(shot.id, "start"),
           aspect: c.video.aspect,
@@ -291,7 +304,7 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
 
   return (
     <FlowStep
-      n={4}
+      n={ctx.state.format === "review" ? 3 : 4}
       title="รูปของแต่ละช็อต · Shot pictures"
       subtitle="สร้างรูปเริ่มต้นและรูปจบตามร่าง โดยใช้รูปฉากและตัวละครเป็นต้นแบบ"
       status={status}

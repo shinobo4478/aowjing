@@ -915,13 +915,13 @@ export function deleteWorkflow(id: string) {
 
 /** Asks the AI which cast the story needs. Saves nothing and makes no picture; the cost is
  *  the model's reply (`costUsd`). */
-export function proposeWorkflowCast(id: string) {
+export function proposeWorkflowCast(id: string, review = false) {
   return request<{
     members: { role: WorkflowCastProposal["role"]; name: string; note: string; pictureEn: string; pictureTh: string }[];
     costUsd: number;
     model: string;
     room: number;
-  }>(`/workflows/${id}/propose-cast`, { method: "POST" });
+  }>(`/workflows/${id}/propose-cast${review ? "?format=review" : ""}`, { method: "POST" });
 }
 
 /** Asks the AI for alternative scenes. Saves nothing and makes no picture. */

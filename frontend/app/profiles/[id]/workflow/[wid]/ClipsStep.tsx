@@ -49,7 +49,7 @@ export default function ClipsStep({ ctx, status }: { ctx: WfCtx; status: StepSta
             {price !== undefined ? (
               <>
                 {" "}
-                ≈ <strong>{formatUsd(price)}</strong> หักจากเครดิต fal.ai
+                ≈ <strong>{formatUsd(price)}</strong> หักจากเครดิต {model?.provider === "google" ? "Google (Gemini)" : "fal.ai"}
               </>
             ) : (
               " ราคายังไม่ทราบ"
@@ -93,7 +93,7 @@ export default function ClipsStep({ ctx, status }: { ctx: WfCtx; status: StepSta
 
   return (
     <FlowStep
-      n={5}
+      n={state.format === "review" ? 4 : 5}
       title="สร้างคลิปทั้งหมด · Generate all shots"
       subtitle="ปลายทางของ workflow: รอให้คุณกดปุ่มเอง เพราะขั้นนี้เสียเงินมากที่สุด"
       status={status}
