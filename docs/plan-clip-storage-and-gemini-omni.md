@@ -8,7 +8,9 @@ costs, what it needs from the owner and what must be asked first.
 
 ## NEXT STEPS (updated 2026-12-01, after both PoCs): the order to work in
 
-Status: P0 done, **P2 done** (cat test + timecode-cut test passed, about $1.26) and the **owner's own Thai product-review PoC passed** (cuts, product, face, Thai speech all fine, one sample).
+**UPDATE 2026-12-01 (later): P1, P3a, P3b, and now P4 are BUILT** (see CLAUDE.md: "Stored clips", "Gemini Omni 1.2 Flash as a video model", "Single take", and "P4 and the Explainer on Gemini Omni"). What is left is real-money checking and the owner's list in item 6 below; the sentence "Nothing of P1, P3, P4 is built yet" is out of date.
+
+Status (as first written): P0 done, **P2 done** (cat test + timecode-cut test passed, about $1.26) and the **owner's own Thai product-review PoC passed** (cuts, product, face, Thai speech all fine, one sample).
 So the decision rule below ("if test 1 is good, continue with P3") is met: **Omni is going into the app.** Nothing of P1, P3, P4 is built yet.
 
 1. **P1 DONE 2026-12-01 (clip storage; folder chosen in Settings).** Was: No dependency, no money, no owner input. Do it first because Omni returns the video as inline base64 (no link that lives 7 days), so P3 needs the store.

@@ -39,6 +39,7 @@ import {
   perSecondUsd,
   priceCaveat,
   pricingFor,
+  type CastMember,
   type Shot,
   type StudioPricing,
   type Video,
@@ -54,6 +55,7 @@ import { openShot } from "./openShot";
 import CastSection from "./CastSection";
 import SceneBox from "./SceneBox";
 import ScenesPanel, { ShotScenePicker } from "./ScenesPanel";
+import ShotCastPicker from "./ShotCastPicker";
 import TakesModal from "./TakesModal";
 
 const POLL_EVERY_MS = 5000;
@@ -88,6 +90,8 @@ export default function VideoEditor({
   const { message, modal } = App.useApp();
   const [video, setVideo] = useState<Video | null>(null);
   const [shots, setShots] = useState<Shot[]>([]);
+  // The members of this video's cast (filled by the Cast box), for the "who is in this shot" picker.
+  const [videoCast, setVideoCast] = useState<CastMember[]>([]);
   // The other places of the video (a short film in several places); shots name theirs.
   const [scenes, setScenes] = useState<VideoScene[]>([]);
   const [pricing, setPricing] = useState<StudioPricing | null>(null);
@@ -693,7 +697,7 @@ export default function VideoEditor({
       />
 
       <Card size="small" style={{ marginBottom: 16 }} title="นักแสดงในเรื่องนี้ · Cast of this video">
-        <CastSection profileId={profileId} provider="fal" videoId={videoId} />
+        <CastSection profileId={profileId} provider="fal" videoId={videoId} onLoaded={setVideoCast} />
       </Card>
 
       <Storyboard
@@ -722,6 +726,15 @@ export default function VideoEditor({
             disabled={busy}
             onChanged={(changed) => setShots((cur) => cur.map((s) => changed.find((c) => c.id === s.id) ?? s))}
           />
+          {(pricingFor(pricing, video.videoModel)?.referenceImages ?? 0) > 0 && (
+            <ShotCastPicker
+              videoId={videoId}
+              shot={shot}
+              cast={videoCast}
+              disabled={busy}
+              onChanged={(changed) => setShots((cur) => cur.map((s) => (s.id === changed.id ? changed : s)))}
+            />
+          )}
           <ShotCard
             pendingRevise={pendingRevise?.shotId === shot.id ? pendingRevise : null}
             onPendingReviseDone={() => setPendingRevise(null)}
@@ -734,6 +747,7 @@ export default function VideoEditor({
             multiPrompt={pricingFor(pricing, video.videoModel)?.multiPrompt === true}
             beatRules={beatRulesFor(pricingFor(pricing, video.videoModel))}
             spokenLines={pricingFor(pricing, video.videoModel)?.spokenLines === true}
+            voiceover={video.voiceover}
             endPicture={pricingFor(pricing, video.videoModel)?.endPicture !== false}
             busy={busy}
             onSave={(d) => save(shot, d)}

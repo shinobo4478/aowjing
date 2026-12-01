@@ -181,6 +181,7 @@ type Video struct {
 	Aspect     string             `json:"aspect"`
 	Camera     string             `json:"camera"`
 	Topic      string             `json:"topic"`
+	Voiceover  bool               `json:"voiceover"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 	ProductID  pgtype.UUID        `json:"product_id"`
@@ -215,6 +216,7 @@ type VideoShot struct {
 	EndImageID         pgtype.UUID        `json:"end_image_id"`
 	Approved           bool               `json:"approved"`
 	LipsyncModel       string             `json:"lipsync_model"`
+	CastIds            []pgtype.UUID      `json:"cast_ids"`
 	Beats              []byte             `json:"beats"`
 	SceneID            pgtype.UUID        `json:"scene_id"`
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`

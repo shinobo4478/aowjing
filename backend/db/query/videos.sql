@@ -310,3 +310,22 @@ SET product_id = sqlc.narg('product_id')::uuid,
     updated_at = now()
 WHERE id = $1
 RETURNING *;
+
+-- Who is in this shot: NULL = the whole cast, an array = only those members (empty = nobody).
+-- References only, so the approval is not touched.
+-- name: SetShotCast :one
+UPDATE video_shots
+SET cast_ids = sqlc.narg('cast_ids')::uuid[],
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- A cast member left the video: take it out of every shot's list (a list that was NULL stays NULL).
+-- name: RemoveCastFromShots :exec
+UPDATE video_shots
+SET cast_ids = array_remove(cast_ids, $2::uuid)
+WHERE video_id = $1 AND cast_ids IS NOT NULL;
+
+-- name: SetVideoVoiceover :one
+UPDATE videos SET voiceover = $2, updated_at = now() WHERE id = $1
+RETURNING *;

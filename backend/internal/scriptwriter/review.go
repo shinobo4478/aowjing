@@ -120,7 +120,20 @@ A shot printed with "beats" is ONE clip that cuts between its beats on purpose: 
 "messageTh": one short sentence in Thai saying what is wrong, quoting a few words of the text.
 "fixTh": for every kind except the two narration kinds, one instruction in Thai, in the owner's own voice, telling a rewriting assistant what this shot's pictures and motion should show instead (concrete: who, where, what moves). For the two narration kinds use "".`
 
-func reviewSystem(b Brief) string { return systemFor(b) + reviewTask }
+func reviewSystem(b Brief) string {
+	refs := b.Refs
+	b.Refs = false // the reply here is findings, not a shot list: the "who is in each shot" format does not apply
+	s := systemFor(b) + reviewTask
+	if refs {
+		s += refsReviewNote
+	}
+	return s
+}
+
+// refsReviewNote is added for a video whose model is given the characters' reference pictures (Gemini Omni).
+const refsReviewNote = `
+
+THIS VIDEO'S MODEL IS GIVEN REFERENCE PICTURES of the characters in each shot. So a character who is not in a shot's starting picture but enters the clip later is fine (never a "picture-shows-action" or "character" finding for that), and a character is judged only by the name and role words, never by looks.`
 
 // reviewPrompt is the user message of a review. It starts with "Review this video."
 // which is also how the fake model (local dev) recognises it.

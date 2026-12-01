@@ -55,6 +55,7 @@ export default function ShotCard({
   multiPrompt,
   beatRules,
   spokenLines,
+  voiceover,
   endPicture = true,
   busy,
   onSave,
@@ -93,6 +94,8 @@ export default function ShotCard({
   beatRules?: BeatRules;
   /** The video's model speaks lines inside the clip (Gemini Omni). */
   spokenLines?: boolean;
+  /** The narration is read by an unseen narrator inside the clip (an explainer on a model whose people speak). */
+  voiceover?: boolean;
   /** The video's model can be given an end picture (Gemini Omni cannot). */
   endPicture?: boolean;
   /** Something is being saved or queued for this video. */
@@ -601,9 +604,11 @@ export default function ShotCard({
               reads it directly, so there is no English twin to keep. */}
           <Section
             n={3}
-            title={spokenLines ? "บทพูด · Spoken line" : "บทพากย์ · Narration"}
+            title={voiceover ? "บทพากย์ในคลิป · Voice-over" : spokenLines ? "บทพูด · Spoken line" : "บทพากย์ · Narration"}
             subtitle={
-              spokenLines
+              voiceover
+                ? "สิ่งที่ผู้เล่าเรื่องนอกจอพูดทับช็อตนี้ (ภาษาไทย เขียนตัวเลขเป็นคำ) โมเดลสร้างเสียงให้ในคลิปเอง ไม่มีเสียงพากย์แยก ไม่มีคนในภาพพูด"
+                : spokenLines
                 ? "สิ่งที่คนในคลิปพูดในช็อตนี้ (ภาษาไทย เขียนตัวเลขเป็นคำ) ถ้าช็อตแบ่งเป็นจังหวะ ให้ใส่บทพูดในแต่ละจังหวะแทน โมเดลสร้างเสียงให้เอง ไม่มีเสียงพากย์แยก"
                 : "สิ่งที่คนเล่าเรื่องพูดทับช็อตนี้ พิมพ์ไทยตรงๆ ไม่ส่งให้โมเดลภาพหรือคลิป ใช้สร้างเสียงเท่านั้น"
             }

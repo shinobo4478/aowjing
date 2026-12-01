@@ -197,6 +197,9 @@ CREATE TABLE IF NOT EXISTS videos (
     -- video page can show it; it is read-only (changing it would not change the shots). '' for a video made
     -- by hand or before this existed.
     topic       text       NOT NULL DEFAULT '',
+    -- An explainer made by a model whose people speak inside the clip (Gemini Omni): the narration is spoken as an
+    -- unseen narrator's voice-over, not by a person on screen.
+    voiceover   boolean    NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -282,6 +285,9 @@ CREATE TABLE IF NOT EXISTS video_shots (
     -- studio/lipsync.go) makes this a TALKING shot: its starting picture and its
     -- voice-over go to that model and the clip is as long as the audio.
     lipsync_model text     NOT NULL DEFAULT '',
+    -- Who is IN this shot, as ids of the video's cast members (the reference pictures a clip is given):
+    -- NULL = the whole cast of the video (what it was before this column), '{}' = nobody.
+    cast_ids    uuid[],
     -- The shot as an ordered list of BEATS, each [{"prompt": English, "promptTh": Thai, "seconds": n}], for a
     -- clip that cuts between views inside one take (Kling 4.0 multi_prompt: one start picture, a prompt and
     -- a length per beat). '[]' = an ordinary shot (prompt + seconds as before). When it is set, the shot's

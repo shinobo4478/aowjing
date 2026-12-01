@@ -46,6 +46,10 @@ type Brief struct {
 	MinBeatSeconds int
 	// Speaks: the model makes a person say Thai lines inside the clip (studio.VideoModel.SpokenLines).
 	Speaks bool
+	// Refs: the video model is given the reference pictures of the characters in a shot (Gemini Omni), so the
+	// writer also says WHICH cast members are in each shot (Shot.Cast) and a character with pictures may enter
+	// the clip later (the starting picture need not show them).
+	Refs bool
 	// Camera is how the camera should behave: studio.CameraGentle (a slow small push-in on most shots) or
 	// studio.CameraStatic (every shot static; also what an empty value means, the writer's original rule).
 	Camera string
@@ -62,6 +66,8 @@ type Brief struct {
 
 // parseOptions are the parts of a Brief that decide how a reply is read.
 type parseOptions struct {
+	// CastNames: the cast the writer may name per shot (Brief.Refs); empty = shots carry no cast list.
+	CastNames []string
 	// Narration: every shot must carry a usable narrationTh, and its length is
 	// worked out from it (explainer mode).
 	Narration      bool
@@ -131,6 +137,9 @@ type Shot struct {
 	// NarrationTh is what the narrator says over the shot (explainer mode only).
 	// Thai letters only; the shot's Seconds is worked out from it.
 	NarrationTh string
+	// Cast: the names of the cast members who are IN this shot (only when the brief had Refs and a cast);
+	// nil = the writer did not say, which means the whole cast.
+	Cast []string
 	// Beats: when the shot is told as two to four beats the clip cuts between them (only when the model
 	// can). Then MotionPrompt and MotionPromptTh are the beats joined, Seconds their sum and
 	// EndPicturePrompt empty.
@@ -171,6 +180,7 @@ type reply struct {
 		MotionPrompt       string `json:"motionPrompt"`
 		MotionPromptTh     string `json:"motionPromptTh"`
 		NarrationTh        string `json:"narrationTh"`
+		Cast               *[]string `json:"cast"`
 		Beats              []replyBeat `json:"beats"`
 	} `json:"shots"`
 }
@@ -284,6 +294,9 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 				*th = ""
 			}
 		}
+		if r.Shots[i].Cast != nil && len(opt.CastNames) > 0 {
+			s.Cast = knownNames(*r.Shots[i].Cast, opt.CastNames)
+		}
 		d.Shots = append(d.Shots, s)
 	}
 	return d, nil
@@ -383,3 +396,20 @@ func sayProblem(say string) error {
 
 // maxSayRunes mirrors the spoken line a beat accepts (videos.maxSayRunes).
 const maxSayRunes = 200
+
+// knownNames keeps, in the writer's order and without repeats, only the names that are in the cast (compared
+// without case and edge spaces) and returns them as the cast spells them. An unknown name is dropped, never
+// guessed. The result is never nil: an empty list means nobody is in the shot.
+func knownNames(got, cast []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, g := range got {
+		for _, c := range cast {
+			if strings.EqualFold(strings.TrimSpace(g), strings.TrimSpace(c)) && !seen[c] {
+				seen[c] = true
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}

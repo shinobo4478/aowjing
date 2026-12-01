@@ -155,7 +155,7 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 		}
 		req.References = refs
 		if len(req.Beats) == 0 {
-			req.Say = rn.shotLine(ctx, row)
+			req.Say, req.Voiceover = rn.shotLine(ctx, row)
 		}
 	}
 

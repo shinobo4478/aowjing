@@ -229,7 +229,12 @@ func OmniPrompt(req Request) string {
 	}
 	b.WriteString(strings.TrimSpace(req.Prompt))
 	if say := strings.TrimSpace(req.Say); say != "" {
-		fmt.Fprintf(&b, " The person says in Thai: \"%s\"", say)
+		if req.Voiceover {
+			// No one on screen speaks: a calm narrator's voice reads the line over the pictures.
+			fmt.Fprintf(&b, " An unseen narrator reads this in Thai as a calm voice-over; no person on screen speaks or moves their lips: \"%s\"", say)
+		} else {
+			fmt.Fprintf(&b, " The person says in Thai: \"%s\"", say)
+		}
 	}
 	return b.String()
 }
