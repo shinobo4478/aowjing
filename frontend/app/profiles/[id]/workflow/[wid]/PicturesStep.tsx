@@ -304,7 +304,7 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
 
   return (
     <FlowStep
-      n={ctx.state.format === "review" ? 3 : 4}
+      n={ctx.state.format === "review" || ctx.state.format === "singletake" ? 3 : 4}
       title="รูปของแต่ละช็อต · Shot pictures"
       subtitle="สร้างรูปเริ่มต้นและรูปจบตามร่าง โดยใช้รูปฉากและตัวละครเป็นต้นแบบ"
       status={status}

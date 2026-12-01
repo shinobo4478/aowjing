@@ -2,6 +2,7 @@ package scriptwriter
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/shinobo4478/aowjing/backend/internal/studio"
@@ -28,13 +29,16 @@ const (
 	// first-frame picture, two to four timed parts with a hard cut between them, a Thai line spoken in each, the
 	// real product from its reference pictures.
 	ModeReview Mode = "review"
+	// ModeSingleTake is ONE clip told as many timed beats by a model that cuts inside a clip (Gemini Omni): any
+	// story (the owner's dog and a bag of toys), one first-frame picture, the characters from reference pictures.
+	ModeSingleTake Mode = "singletake"
 )
 
 // ValidMode reports whether s names a mode. The empty string is accepted and
 // means ModeGeneral.
 func ValidMode(s string) bool {
 	switch Mode(s) {
-	case "", ModeGeneral, ModeProduct, ModeFilm, ModeExplainer, ModeReview:
+	case "", ModeGeneral, ModeProduct, ModeFilm, ModeExplainer, ModeReview, ModeSingleTake:
 		return true
 	}
 	return false
@@ -89,6 +93,8 @@ FORMAT: SHORT FILM WITH A JOKE. A short story with a dry, satirical twist, told 
 		return explainerRules
 	case ModeReview:
 		return reviewRules
+	case ModeSingleTake:
+		return singleTakeRules
 	}
 	return ""
 }
@@ -210,8 +216,14 @@ func systemFor(b Brief) string {
 	if b.Camera == studio.CameraHandheld {
 		s += "\n" + handheldCameraRules
 	}
-	if b.MultiPrompt && b.Mode != ModeExplainer && b.Mode != ModeReview {
-		s += "\n" + multiPromptRules
+	if b.MultiPrompt && b.Mode != ModeExplainer && b.Mode != ModeReview && b.Mode != ModeSingleTake {
+		s += "\n" + beatLimitsIn(multiPromptRules, b)
+	}
+	if b.Mode == ModeSingleTake {
+		s += "\n" + beatLimitsIn(singleTakeLimits, b)
+		if b.Speaks {
+			s += "\n" + singleTakeSpeech
+		}
 	}
 	return s
 }
@@ -229,13 +241,13 @@ func storyCast(cast []CastNote) []CastNote {
 	return out
 }
 
-// multiPromptRules is added when the video's model can cut between beats inside one clip (Kling 4.0
+// multiPromptRules (its {MAXBEATS} and {MINSEC} are filled by beatLimitsIn) is added when the video's model can cut between beats inside one clip (Kling 4.0
 // multi_prompt). It changes ONE rule of the standing prompt (a new view normally ends the shot): now
 // a shot may carry the cut itself, which saves a picture and a shot to fix by hand.
 const multiPromptRules = `
 BEATS (this video's model can cut between views INSIDE one clip): a shot may be told as "beats" instead of one "motionPrompt". This REPLACES the rule above that a new view must be the next shot, but only for a shot told as beats: there the new view is a later beat.
 - Use beats ONLY when the story cuts to another view of the same moment (the other side, a character's point of view, a close-up of a detail) that is not in the starting picture. Most shots stay ordinary: one "motionPrompt" and no "beats".
-- A shot with beats has "beats": [{"motionPrompt": string, "motionPromptTh": string, "seconds": number}, ...], two to four of them, and NO "motionPrompt" and an empty "endPicturePrompt" on that shot. Each beat is 3 to 15 seconds; the shot is their sum (at most 30). Beat 1 starts from the starting picture and says what moves, ending on a clear pose. A later beat that changes the view starts with "Cut to" and names the new camera position and what it shows (for example "Cut to a low camera inside the sink looking straight up: the bear's face leans down over the rim, wide-eyed, close to the camera."). Name people and things with plain nouns, as in any motion prompt.
+- A shot with beats has "beats": [{"motionPrompt": string, "motionPromptTh": string, "seconds": number}, ...], two to {MAXBEATS} of them, and NO "motionPrompt" and an empty "endPicturePrompt" on that shot. Each beat is {MINSEC} to 15 seconds; the shot is their sum (at most 30). Beat 1 starts from the starting picture and says what moves, ending on a clear pose. A later beat that changes the view starts with "Cut to" and names the new camera position and what it shows (for example "Cut to a low camera inside the sink looking straight up: the bear's face leans down over the rim, wide-eyed, close to the camera."). Name people and things with plain nouns, as in any motion prompt.
 - CAMERA in beats: the single "Static camera, no zoom." sentence of an ordinary prompt does NOT end a shot told as beats, because after a cut it would contradict the new camera position. Every beat ends with ONE camera clause about THAT beat only: beat 1 (the picture's own view) ends "Static camera, no zoom." (or, when this video asks for gentle camera movement, its slow push-in); a beat that cuts ends by holding its new position ("Held still at this angle.") or, in that case, by its own slow push-in from the new position. Never "Static camera, no zoom." in a beat that starts with "Cut to", never a camera move together with a hold, and never one camera sentence at the very end of the shot that covers all the beats.
 - Keep the "picturePrompt" of such a shot to the FIRST view only. The length asked for per shot does not apply to a shot with beats: give each beat the seconds it needs (about 2.5 seconds per action), and keep the whole video near the length the brief implies.
 `
@@ -267,4 +279,32 @@ FORMAT: PRODUCT REVIEW IN ONE CLIP (UGC). The video is ONE clip of a person talk
 - "say" rules: Thai letters, spaces and the product's brand name only; NO digits and no symbols: write every number in Thai words (the price in words, using exactly the catalog price under PRODUCT, never a different price or a discount you invented). Say only what the owner's note on the product supports: no invented features, numbers, health claims, rankings or comparisons, and no "best in the world". A call to act such as "รีบกดก่อนหมดนะ" is fine only in the last beat.
 - The product may be shown in the states its pictures show (listed under PRODUCT) and may be turned to show the lid, the band or the logo: the model is given its real pictures. Never describe its colour, shape or logo in words (the pictures fix them). One person, one place, plain movements.
 - Reply with exactly one shot in the same JSON shape as usual: "scene" is the place only (a real everyday place, not a studio), "sceneTh" its Thai twin.
+`
+
+// beatLimitsIn fills a rules text with this model's beat limits: {MAXBEATS} and {MINSEC}.
+func beatLimitsIn(text string, b Brief) string {
+	o := parseOptions{MaxBeats: b.MaxBeats, MinBeatSeconds: b.MinBeatSeconds}
+	maxBeats, minSec := o.beatLimits()
+	text = strings.ReplaceAll(text, "{MAXBEATS}", strconv.Itoa(maxBeats))
+	return strings.ReplaceAll(text, "{MINSEC}", strconv.Itoa(minSec))
+}
+
+// singleTakeRules is the format of ONE clip told as many timed beats, for a story that is not a product review
+// (the owner's dog and a bag of toys, a small film in one take). The model cuts on timecodes.
+const singleTakeRules = `
+FORMAT: SINGLE TAKE. The whole video is ONE clip made by a model that cuts between timed parts inside the clip and is given reference pictures of the characters. This REPLACES the usual number of shots: the reply has exactly one shot.
+- "picturePrompt" is the FIRST FRAME only: the characters in the place at the moment before anything happens. "endPicturePrompt" is empty and "motionPrompt" is left out.
+- The shot has "beats", the clip told in order as timed parts that add up to exactly the seconds asked for. Each beat is {"motionPrompt": string, "motionPromptTh": string, "seconds": number, "say": string}; "motionPrompt" is English, plain nouns, no role words and no names, ONE continuous action that fits its seconds (about 2 seconds per simple action), and says what the camera does in THIS beat only (see the camera rule). Give the story a hook in beat 1, a turn in the middle and a payoff or an ironic closing image in the last beat; use the room the length gives, but do not cram.
+- A beat that shows another view (the other side, a close-up of a detail, a point of view, a new place the characters are in) starts "Hard cut to" and names the new camera position and what it shows. A character may enter the picture in a later beat: say where they come from. Keep the same room, the same light and the same characters in every beat unless a "Hard cut to" says otherwise, and never describe how a character looks (the reference pictures fix it).
+- Reply with exactly one shot in the same JSON shape as usual: "scene" is the place only, "sceneTh" its Thai twin.
+`
+
+// singleTakeLimits is the model's own limit on beats, filled in by beatLimitsIn.
+const singleTakeLimits = `
+BEAT LIMITS (this video's model): at most {MAXBEATS} beats, each at least {MINSEC} seconds and at most 15. Use fewer beats when the story does not need more: a beat is an action, not a second counted out.
+`
+
+// singleTakeSpeech is added when the model also speaks: a person in the clip may say a Thai line.
+const singleTakeSpeech = `
+SPOKEN LINES (this model speaks inside the clip): "say" is the exact line a person says during that beat, in THAI, short and natural, or "" when nobody speaks in it (most beats). Use a line only when a person talking is part of the story. Thai letters and spaces only, no digits or symbols (write numbers out in Thai words), about 3 to 4 spoken words per second of the beat at most, and nothing that claims a fact about a product or a health benefit.
 `

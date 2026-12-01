@@ -523,7 +523,7 @@ export function draftVideo(input: {
   /** What kind of video (the structure the AI follows): general (default),
    *  product (needs productId), film or explainer (a narrated educational clip:
    *  `seconds` is then the longest a shot may be). */
-  mode?: "general" | "product" | "film" | "explainer" | "review";
+  mode?: "general" | "product" | "film" | "explainer" | "review" | "singletake";
   /** The catalog product a product video is about; it must have pictures. */
   productId?: string;
   /** Material the draft must be based on (an article, notes): the only place

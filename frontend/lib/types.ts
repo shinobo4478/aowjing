@@ -485,6 +485,9 @@ export interface PricingModel {
   soundFixedOn?: boolean;
   /** One clip can hold several beats with a cut between them (Kling 4.0). */
   multiPrompt?: boolean;
+  /** How many beats a clip may hold and the shortest a beat may be (0 / absent: cannot cut). */
+  maxBeats?: number;
+  minBeatSeconds?: number;
   /** Who makes the model: fal or google (Google needs its key in Settings). */
   provider?: string;
   /** Pictures of the characters and the product it takes besides the first frame. */
@@ -858,7 +861,7 @@ export interface WorkflowState {
   /** The picture model used for the cast, scene and shot pictures (a key from /keyframes/models). */
   pictureModel?: string;
   /** "review": a one-clip product review (Gemini Omni): one reviewer, the product's real pictures, no scene step. */
-  format?: "review";
+  format?: "review" | "singletake";
   cast?: {
     proposals: WorkflowCastProposal[];
     /** The chosen members were added to the profile's cast. */

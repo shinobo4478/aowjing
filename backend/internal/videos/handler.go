@@ -379,6 +379,12 @@ func (h *Handler) updateShot(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"errors": errs})
 		return
 	}
+	if in.Beats != nil {
+		if msg := beatsFitModel(studio.ModelFor(v.VideoModel), *in.Beats); msg != "" {
+			writeFieldError(w, "beats", msg)
+			return
+		}
+	}
 	imageID, endID, ok := h.resolveImages(w, r, in)
 	if !ok {
 		return
@@ -1081,8 +1087,19 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 			camera = studio.CameraHandheld
 		}
 	}
+	if scriptwriter.Mode(body.Mode) == scriptwriter.ModeSingleTake {
+		// A single take is ONE clip that cuts between timed beats: a model that can cut inside a clip.
+		if !model.MultiPrompt {
+			writeFieldError(w, "mode", "A single take needs a model that cuts between beats inside one clip (Gemini Omni or Kling 4.0); choose that model, or another format.")
+			return
+		}
+		body.Shots = 1
+		if body.Seconds == 0 {
+			body.Seconds = model.Seconds[len(model.Seconds)-1] // the whole clip: as long as the model allows
+		}
+	}
 	if !scriptwriter.ValidMode(body.Mode) {
-		writeFieldError(w, "mode", "Choose general, product, film, explainer or review.")
+		writeFieldError(w, "mode", "Choose general, product, film, explainer, review or single take.")
 		return
 	}
 	if body.Seconds == 0 {
@@ -1099,9 +1116,11 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		MaxSeconds:     model.Seconds[len(model.Seconds)-1],
 		// Kling 4.0 can cut between beats inside one clip: the writer may then tell a shot as beats.
 		MultiPrompt: model.MultiPrompt,
+		Speaks:      model.SpokenLines,
 		// How the camera should behave: decides each shot's camera sentence.
 		Camera: camera,
 	}
+	brief.MaxBeats, brief.MinBeatSeconds = model.BeatLimits()
 	chosen, msg, err := h.libraryMembers(r.Context(), profileID, body.CastIDs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to load the cast.")

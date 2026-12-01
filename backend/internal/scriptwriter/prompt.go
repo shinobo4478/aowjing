@@ -63,7 +63,7 @@ func userPrompt(b Brief) string {
 		// and the character budget that fits it.
 		fmt.Fprintf(&s, "Each shot is at most %d seconds long. Its narrationTh has at most %d characters (spaces not counted); a shorter line gives a shorter shot, which is fine.\n",
 			b.Seconds, studio.NarrationBudget(b.Seconds))
-	} else if b.Mode == ModeReview {
+	} else if b.Mode == ModeReview || b.Mode == ModeSingleTake {
 		fmt.Fprintf(&s, "The whole clip is %d seconds: the beats of the one shot add up to exactly %d seconds, and the lines the person says must fit their beats.\n", b.Seconds, b.Seconds)
 	} else {
 		fmt.Fprintf(&s, "Each shot is about %d seconds long, so give each only as much action as fits.\n", b.Seconds)

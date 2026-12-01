@@ -49,6 +49,9 @@ type pricingModel struct {
 	SoundFixedOn bool `json:"soundFixedOn"`
 	// MultiPrompt: a clip can hold several beats with a cut between them (Kling 4.0).
 	MultiPrompt bool `json:"multiPrompt"`
+	// MaxBeats and MinBeatSeconds: how many beats a clip may hold and how short a beat may be (0 = cannot cut).
+	MaxBeats       int `json:"maxBeats"`
+	MinBeatSeconds int `json:"minBeatSeconds"`
 	// AspectRatios: the frame shapes the model can be told to make (best first); empty: it follows the
 	// starting picture's shape.
 	AspectRatios []string `json:"aspectRatios"`
@@ -164,6 +167,7 @@ func (s *Server) handleStudioPricing(w http.ResponseWriter, r *http.Request) {
 			Resolution: m.Resolution, SoundFixedOn: m.SoundFixedOn, MultiPrompt: m.MultiPrompt, AspectRatios: nonNil(m.AspectRatios),
 			Provider: m.MadeBy(), ReferenceImages: m.ReferenceImages, SpokenLines: m.SpokenLines,
 		})
+		out[len(out)-1].MaxBeats, out[len(out)-1].MinBeatSeconds = m.BeatLimits()
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"models": out, "lipsync": lipsyncPricing(), "aspects": aspectList()})
