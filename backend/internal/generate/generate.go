@@ -89,10 +89,12 @@ type Generator interface {
 	Generate(ctx context.Context, req Request) (Result, error)
 }
 
-// Providers lists the provider keys a Profile may select. "fal" is accepted as
-// a forward-looking setting — its generator lands in Phase 2 item 1c; until
-// then a profile set to "fal" still generates with TextGenerator.
-func Providers() []string { return []string{"text", "fal"} }
+// Providers lists the provider keys a Profile may select: "text" (prompt text only), "fal" (fal.ai video and
+// pictures) and "google" (Gemini Omni video; the pictures it needs still come from fal).
+func Providers() []string { return []string{"text", "fal", "google"} }
+
+// MakesVideo reports whether a profile with this provider can make videos (and the pictures for them).
+func MakesVideo(provider string) bool { return provider == "fal" || provider == "google" }
 
 // ValidProvider reports whether s is a known provider key.
 func ValidProvider(s string) bool { return slices.Contains(Providers(), s) }

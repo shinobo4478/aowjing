@@ -22,6 +22,7 @@ import (
 
 	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
+	"github.com/shinobo4478/aowjing/backend/internal/generate"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 	"github.com/shinobo4478/aowjing/backend/internal/scriptwriter"
 	"github.com/shinobo4478/aowjing/backend/internal/spendcap"
@@ -156,8 +157,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to load profile.")
 		return
 	}
-	if profile.Provider != "fal" {
-		writeFieldError(w, "profileId", "Videos are for fal.ai video profiles; this profile uses "+profile.Provider+".")
+	if !generate.MakesVideo(profile.Provider) {
+		writeFieldError(w, "profileId", "Videos are for profiles whose generator makes video (fal.ai or Google); this profile uses "+profile.Provider+".")
 		return
 	}
 	title, err := validateTitle(body.Title)
@@ -169,6 +170,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	modelKey, audio, err := studio.ResolveModel(body.VideoModel, body.VideoAudio, profile.VideoModel, profile.VideoAudio)
 	if err != nil {
 		writeFieldError(w, "videoModel", "Unknown video model.")
+		return
+	}
+	if msg := studio.ModelProviderProblem(modelKey, profile.Provider); msg != "" {
+		writeFieldError(w, "videoModel", msg)
 		return
 	}
 	aspect, msg := resolveAspect(body.Aspect, studio.ModelFor(string(modelKey)))
@@ -545,7 +550,7 @@ func (e *queueError) write(w http.ResponseWriter) {
 // twice), saves a pending generation from the shot's current plan, and hands it
 // to the worker. `latest` is the shot's newest attempt, or nil.
 func (h *Handler) queueShot(ctx context.Context, v sqlc.Video, profile sqlc.Profile, shot sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow) (attemptDTO, *queueError) {
-	if profile.Provider != "fal" {
+	if !generate.MakesVideo(profile.Provider) {
 		return attemptDTO{}, &queueError{field: "shot", msg: "This profile does not make video; switch its generator to fal.ai video."}
 	}
 	// What kind of clip this is (an ordinary one or a talking one), its length, price and
@@ -1039,13 +1044,17 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to load profile.")
 		return
 	}
-	if profile.Provider != "fal" {
-		writeFieldError(w, "profileId", "Videos are for fal.ai video profiles; this profile uses "+profile.Provider+".")
+	if !generate.MakesVideo(profile.Provider) {
+		writeFieldError(w, "profileId", "Videos are for profiles whose generator makes video (fal.ai or Google); this profile uses "+profile.Provider+".")
 		return
 	}
 	modelKey, audio, err := studio.ResolveModel(body.VideoModel, body.VideoAudio, profile.VideoModel, profile.VideoAudio)
 	if err != nil {
 		writeFieldError(w, "videoModel", "Unknown video model.")
+		return
+	}
+	if msg := studio.ModelProviderProblem(modelKey, profile.Provider); msg != "" {
+		writeFieldError(w, "videoModel", msg)
 		return
 	}
 	model := studio.ModelFor(string(modelKey))

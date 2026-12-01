@@ -10,7 +10,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
@@ -42,7 +44,7 @@ func TestOmniClipAgainstPostgres(t *testing.T) {
 		}
 		return id
 	}
-	profile := one(`INSERT INTO profiles (name, niche, provider, video_style) VALUES ('TMP omni', 'x', 'fal', 'realistic') RETURNING id::text`)
+	profile := one(`INSERT INTO profiles (name, niche, provider, video_style) VALUES ('TMP omni', 'x', 'google', 'realistic') RETURNING id::text`)
 	defer pool.Exec(ctx, `DELETE FROM profiles WHERE id = $1`, profile)
 	video := one(`INSERT INTO videos (profile_id, title, video_model) VALUES ($1, 'v', 'gemini-omni-1.2') RETURNING id::text`, profile)
 	startImg := one(`INSERT INTO images (content_type, size_bytes, data) VALUES ('image/jpeg', 5, 'START') RETURNING id::text`)
@@ -54,7 +56,7 @@ func TestOmniClipAgainstPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	gen := one(`INSERT INTO generations (profile_id, input_prompt, status, provider, shot_id, image_id, seconds, video_model, aspect, beats)
-		VALUES ($1, 'x', 'pending', 'fal', $2, $3, 7, 'gemini-omni-1.2', '9:16',
+		VALUES ($1, 'x', 'pending', 'google', $2, $3, 7, 'gemini-omni-1.2', '9:16',
 		'[{"prompt":"She shows the bottle.","seconds":3,"say":"ขวดนี้ดีมาก"},{"prompt":"She smiles.","seconds":4}]') RETURNING id::text`, profile, shot, startImg)
 
 	if err := q.UpsertSetting(ctx, sqlc.UpsertSettingParams{Key: "geminiApiKey", Value: "test-key"}); err != nil {
@@ -115,7 +117,7 @@ func TestOmniClipAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.Status != "succeeded" || row.Provider != "fal" || row.Output != "/generations/"+gen+"/video" || row.FalRequestID != "" {
+	if row.Status != "succeeded" || row.Provider != "google" || row.Output != "/generations/"+gen+"/video" || row.FalRequestID != "" {
 		t.Fatalf("row: status=%s provider=%s output=%s fal=%q err=%s", row.Status, row.Provider, row.Output, row.FalRequestID, row.Error)
 	}
 	if row.StoredPath == "" || !row.StoredUntil.Valid {
@@ -123,6 +125,20 @@ func TestOmniClipAgainstPostgres(t *testing.T) {
 	}
 	if b, err := os.ReadFile(row.StoredPath); err != nil || string(b) != "FAKE-MP4" {
 		t.Fatalf("stored file: %q %v", b, err)
+	}
+	// The daily limit and the dashboard count a google clip like a fal one.
+	spent, err := q.SpendClipsSince(ctx, pgtype.Timestamptz{Time: time.Now().Add(-time.Hour), Valid: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	counted := false
+	for _, s := range spent {
+		if s.VideoModel == "gemini-omni-1.2" {
+			counted = true
+		}
+	}
+	if !counted {
+		t.Fatal("the spending limit does not see the google clip")
 	}
 	if row.CostUsd == nil || *row.CostUsd < 0.48 || *row.CostUsd > 0.49 { // 7 s x 5,792 x $12/M, no usage reported
 		t.Fatalf("cost = %v", row.CostUsd)

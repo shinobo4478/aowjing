@@ -20,7 +20,7 @@ import {
   updateVideoCastMember,
 } from "@/lib/api";
 import { ZoomableImage } from "@/components/ZoomableImage";
-import { CAST_ROLES, type CastList, type CastMember, type ProviderKey } from "@/lib/types";
+import { CAST_ROLES, makesVideo, type CastList, type CastMember, type ProviderKey } from "@/lib/types";
 
 /** Checks a picked file before uploading it; null = fine. The backend checks
  *  the same things, plus the pixel size. */
@@ -174,7 +174,7 @@ export default function CastSection({
         ไม่เกิน {MAX_REFERENCE_BYTES / 1024 / 1024} MB ต่อรูป)
       </Typography.Paragraph>
 
-      {provider !== "fal" && (
+      {!makesVideo(provider) && (
         <Alert
           type="info"
           showIcon

@@ -37,7 +37,7 @@ func NewRunner(q *sqlc.Queries, fakeFal bool, store *clipstore.DiskStore) *Runne
 // fal models it calls, and whether the clip has sound, come from the video model
 // and sound setting the clip was asked for (see studio.VideoModel).
 func (rn *Runner) generatorFor(ctx context.Context, provider, videoModel string, videoAudio bool, aspect string) (generate.Generator, error) {
-	if provider == "fal" {
+	if provider == "fal" || provider == "google" {
 		if rn.fakeFal {
 			return generate.FakeFalGenerator{}, nil
 		}

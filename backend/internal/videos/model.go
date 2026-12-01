@@ -31,6 +31,12 @@ func (h *Handler) setModel(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "videoModel", "Unknown video model.")
 		return
 	}
+	if profile, perr := h.q.GetProfile(r.Context(), v.ProfileID); perr == nil {
+		if msg := studio.ModelProviderProblem(key, profile.Provider); msg != "" {
+			writeFieldError(w, "videoModel", msg)
+			return
+		}
+	}
 	// The video's frame shape must be one the new model can make (Veo: 9:16 and 16:9 only).
 	if m := studio.ModelFor(string(key)); !m.TakesAspect(v.Aspect) {
 		writeFieldError(w, "videoModel", m.Label+" cannot make "+v.Aspect+" video (it makes "+strings.Join(m.AspectRatios, ", ")+"). Choose another model or another shape.")

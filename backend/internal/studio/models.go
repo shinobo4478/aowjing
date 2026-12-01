@@ -101,9 +101,9 @@ type VideoModel struct {
 	// cuts between them (Kling 4.0 multi_prompt, tried 2026-11-29: a hard cut to a view that is not in the
 	// start picture). The others are one prompt per clip.
 	MultiPrompt bool
-	// Google marks a model that is NOT on fal: it needs the Google key (settings geminiApiKey), has no fal
-	// price check and no fal request id.
-	Google bool
+	// Provider is who makes the model: ProviderFal (the default when empty) or ProviderGoogle (Gemini Omni: its own
+	// key, no fal price check, no fal request id). A profile's generator decides which models it may use.
+	Provider string
 	// ReferenceImages is how many pictures a clip may be given BESIDES its first frame (the characters and the
 	// product in it). 0 = the model takes none.
 	ReferenceImages int
@@ -272,10 +272,61 @@ var models = []VideoModel{
 		SoundFixedOn:    true,
 		NoLiveCompare:   true,
 		MultiPrompt:     true,
-		Google:          true,
+		Provider:        ProviderGoogle,
 		ReferenceImages: 5,
 		SpokenLines:     true,
 	},
+}
+
+// The generators that make video. A profile's provider names one; its models are those with the same Provider.
+const (
+	ProviderFal    = "fal"
+	ProviderGoogle = "google"
+)
+
+// MadeBy is the provider that makes the model ("fal" when none is named).
+func (m VideoModel) MadeBy() string {
+	if m.Provider == "" {
+		return ProviderFal
+	}
+	return m.Provider
+}
+
+// ModelsFor lists the video models a generator makes, in display order.
+func ModelsFor(provider string) []VideoModel {
+	var out []VideoModel
+	for _, m := range models {
+		if m.MadeBy() == provider {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// FirstModelFor is the model a profile of this generator starts with: the default for fal, else the first
+// of the generator's list. ok is false for a generator that makes no video (text).
+func FirstModelFor(provider string) (ModelKey, bool) {
+	list := ModelsFor(provider)
+	if len(list) == 0 {
+		return "", false
+	}
+	if provider == ProviderFal {
+		return DefaultModel, true
+	}
+	return list[0].Key, true
+}
+
+// ModelProviderProblem returns a sentence when the model is not made by the generator, "" when it fits. A
+// generator that makes no video (text) accepts any key: the model is only stored there.
+func ModelProviderProblem(key ModelKey, provider string) string {
+	if len(ModelsFor(provider)) == 0 {
+		return ""
+	}
+	m, ok := lookupModel(key)
+	if !ok || m.MadeBy() == provider {
+		return ""
+	}
+	return m.Label + " is made by " + m.MadeBy() + ", not by this profile's generator (" + provider + "). Choose a model of " + provider + ", or change the profile's generator."
 }
 
 // Models lists every video model in display order. The slice is a copy.

@@ -147,3 +147,57 @@ func TestNewVideoModels(t *testing.T) {
 		t.Error("an unknown key must fall back to the default")
 	}
 }
+
+// TestFalModelsAreFrozen: the models the fal generator offers are exactly these, in this order. Moving to a
+// per-generator model list must not change what fal profiles can choose; add to this list on purpose only.
+func TestFalModelsAreFrozen(t *testing.T) {
+	want := []ModelKey{ModelKlingV3, ModelVeo31, ModelVeo31Fast, ModelKling4, ModelSeedance2, ModelSeedance2Fast}
+	got := ModelsFor(ProviderFal)
+	if len(got) != len(want) {
+		t.Fatalf("fal models: %d, want %d", len(got), len(want))
+	}
+	for i, m := range got {
+		if m.Key != want[i] {
+			t.Errorf("fal model %d = %s, want %s", i, m.Key, want[i])
+		}
+	}
+	if k, ok := FirstModelFor(ProviderFal); !ok || k != DefaultModel {
+		t.Errorf("a fal profile starts with %s (%v)", k, ok)
+	}
+}
+
+func TestGoogleMakesOnlyOmniAndEveryModelHasAGenerator(t *testing.T) {
+	g := ModelsFor(ProviderGoogle)
+	if len(g) != 1 || g[0].Key != ModelGeminiOmni {
+		t.Fatalf("google models: %+v", g)
+	}
+	if k, ok := FirstModelFor(ProviderGoogle); !ok || k != ModelGeminiOmni {
+		t.Fatalf("google starts with %s", k)
+	}
+	if _, ok := FirstModelFor("text"); ok {
+		t.Error("text makes no video")
+	}
+	if n := len(ModelsFor(ProviderFal)) + len(g); n != len(Models()) {
+		t.Errorf("%d models belong to a generator, the registry has %d", n, len(Models()))
+	}
+}
+
+func TestModelProviderProblem(t *testing.T) {
+	cases := []struct {
+		key      ModelKey
+		provider string
+		bad      bool
+	}{
+		{ModelKlingV3, "fal", false},
+		{ModelGeminiOmni, "google", false},
+		{ModelGeminiOmni, "fal", true},
+		{ModelKlingV3, "google", true},
+		{ModelKlingV3, "text", false}, // text only stores a model
+		{ModelGeminiOmni, "text", false},
+	}
+	for _, c := range cases {
+		if got := ModelProviderProblem(c.key, c.provider) != ""; got != c.bad {
+			t.Errorf("%s on %s: problem=%v, want %v", c.key, c.provider, got, c.bad)
+		}
+	}
+}

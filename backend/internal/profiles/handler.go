@@ -118,6 +118,10 @@ func (in *profileInput) normalizeAndValidate() map[string]string {
 	in.VideoModel = strings.TrimSpace(in.VideoModel)
 	if in.VideoModel == "" {
 		in.VideoModel = string(studio.DefaultModel)
+		// A generator with its own models (google) starts with its first one.
+		if k, ok := studio.FirstModelFor(in.Provider); ok {
+			in.VideoModel = string(k)
+		}
 	}
 
 	errs := map[string]string{}
@@ -155,6 +159,8 @@ func (in *profileInput) normalizeAndValidate() map[string]string {
 	}
 	if !studio.ValidModel(in.VideoModel) {
 		errs["videoModel"] = "Unknown video model."
+	} else if msg := studio.ModelProviderProblem(studio.ModelKey(in.VideoModel), in.Provider); msg != "" {
+		errs["videoModel"] = msg
 	}
 	return errs
 }

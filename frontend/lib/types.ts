@@ -5,16 +5,20 @@ import type { Beat } from "./beats";
 
 /** Generator a profile defaults to. Keep in sync with generate.Providers() on
  *  the backend. */
-export type ProviderKey = "text" | "fal";
+export type ProviderKey = "text" | "fal" | "google";
 
 export const PROVIDER_OPTIONS: { value: ProviderKey; label: string }[] = [
   { value: "text", label: "Text — prompt only, no cost" },
-  { value: "fal", label: "fal.ai video (Kling, Veo)" },
+  { value: "fal", label: "fal.ai video (Kling, Veo, Seedance)" },
+  { value: "google", label: "Google video (Gemini Omni)" },
 ];
+
+/** Whether a profile with this generator makes video (and the pictures for it). Mirrors generate.MakesVideo. */
+export const makesVideo = (p: string): boolean => p === "fal" || p === "google";
 
 /** Short form of a generator for tight places (roster rows, slate fields). */
 export const providerShort = (v: string) =>
-  v === "fal" ? "fal.ai video" : v === "text" ? "Text only" : v;
+  v === "fal" ? "fal.ai video" : v === "google" ? "Google video" : v === "text" ? "Text only" : v;
 
 /** How a profile's video clips look. Keep in sync with the recipes in
  *  backend/internal/studio — a new style is added there and here. Only used by
@@ -40,15 +44,27 @@ export type VideoModel =
   | "seedance-2-fast"
   | "gemini-omni-1.2";
 
-export const VIDEO_MODEL_OPTIONS: { value: VideoModel; label: string }[] = [
-  { value: "kling-v3", label: "Kling v3 Standard" },
-  { value: "veo-3.1", label: "Veo 3.1" },
-  { value: "veo-3.1-fast", label: "Veo 3.1 Fast" },
-  { value: "kling-4", label: "Kling 4.0 (720p)" },
-  { value: "seedance-2", label: "Seedance 2.0 (720p)" },
-  { value: "seedance-2-fast", label: "Seedance 2.0 Fast (720p)" },
-  { value: "gemini-omni-1.2", label: "Gemini Omni 1.2 Flash (720p)" },
+export const VIDEO_MODEL_OPTIONS: { value: VideoModel; label: string; provider: "fal" | "google" }[] = [
+  { value: "kling-v3", label: "Kling v3 Standard", provider: "fal" },
+  { value: "veo-3.1", label: "Veo 3.1", provider: "fal" },
+  { value: "veo-3.1-fast", label: "Veo 3.1 Fast", provider: "fal" },
+  { value: "kling-4", label: "Kling 4.0 (720p)", provider: "fal" },
+  { value: "seedance-2", label: "Seedance 2.0 (720p)", provider: "fal" },
+  { value: "seedance-2-fast", label: "Seedance 2.0 Fast (720p)", provider: "fal" },
+  { value: "gemini-omni-1.2", label: "Gemini Omni 1.2 Flash (720p)", provider: "google" },
 ];
+
+/** The models a generator makes (what the Video model list shows once the Generator is chosen). A generator
+ *  that makes no video (text) lists the fal ones, which is only what is stored there. Mirrors studio.ModelsFor. */
+export const videoModelsFor = (provider: string) =>
+  VIDEO_MODEL_OPTIONS.filter((o) => o.provider === (provider === "google" ? "google" : "fal"));
+
+/** The model a profile of this generator starts with (the first of its list; fal starts on Kling v3). */
+export const firstVideoModelFor = (provider: string): VideoModel => videoModelsFor(provider)[0].value;
+
+/** Who makes a model (from the registry above). */
+export const providerOfModel = (model: string): "fal" | "google" =>
+  VIDEO_MODEL_OPTIONS.find((o) => o.value === model)?.provider ?? "fal";
 
 export const DEFAULT_VIDEO_MODEL: VideoModel = "kling-v3";
 
@@ -463,8 +479,8 @@ export interface PricingModel {
   soundFixedOn?: boolean;
   /** One clip can hold several beats with a cut between them (Kling 4.0). */
   multiPrompt?: boolean;
-  /** Made on Google's API (needs the Google key in Settings), not on fal. */
-  google?: boolean;
+  /** Who makes the model: fal or google (Google needs its key in Settings). */
+  provider?: string;
   /** Pictures of the characters and the product it takes besides the first frame. */
   referenceImages?: number;
   /** A beat may carry a line the person says (Gemini Omni). */

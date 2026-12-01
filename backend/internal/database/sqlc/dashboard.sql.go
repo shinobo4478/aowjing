@@ -242,7 +242,7 @@ SELECT
     COUNT(cost_usd)::bigint AS total_billed,
     (COUNT(*) FILTER (WHERE cost_usd IS NULL))::bigint AS total_unbilled
 FROM generations
-WHERE provider = 'fal' AND status <> 'pending'
+WHERE provider IN ('fal', 'google') AND status <> 'pending'
 `
 
 type DashSpendRow struct {
@@ -281,7 +281,7 @@ SELECT (created_at AT TIME ZONE $1::text)::date AS day,
        SUM(cost_usd)::float8 AS cost,
        COUNT(*)::bigint AS clips
 FROM generations
-WHERE provider = 'fal' AND cost_usd IS NOT NULL
+WHERE provider IN ('fal', 'google') AND cost_usd IS NOT NULL
   AND created_at >= now() - interval '40 days'
 GROUP BY 1
 ORDER BY 1
@@ -319,7 +319,7 @@ SELECT p.id, p.name,
        COUNT(g.cost_usd)::bigint AS clips
 FROM profiles p
 JOIN generations g ON g.profile_id = p.id
-WHERE g.provider = 'fal' AND g.cost_usd IS NOT NULL
+WHERE g.provider IN ('fal', 'google') AND g.cost_usd IS NOT NULL
   AND g.created_at >= (date_trunc('month', now() AT TIME ZONE $1::text) AT TIME ZONE $1::text)
 GROUP BY p.id, p.name
 ORDER BY cost DESC

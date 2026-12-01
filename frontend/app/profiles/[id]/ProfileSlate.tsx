@@ -3,7 +3,7 @@ import { Typography } from "antd";
 import Stripe from "@/components/Stripe";
 import { formatDate } from "@/lib/format";
 import { tapeColor } from "@/lib/tape";
-import { providerShort, videoModelLabel, videoStyleLabel, type Profile } from "@/lib/types";
+import { makesVideo, providerShort, videoModelLabel, videoStyleLabel, type Profile } from "@/lib/types";
 import { pageTitle } from "@/lib/ui";
 
 function Field({
@@ -60,10 +60,10 @@ export default function ProfileSlate({
       <div className="acmp-slate-fields">
         <Field label="Niche">{profile.niche}</Field>
         <Field label="Generator">{providerShort(profile.provider)}</Field>
-        {profile.provider === "fal" && (
+        {makesVideo(profile.provider) && (
           <Field label="Video style">{videoStyleLabel(profile.videoStyle)}</Field>
         )}
-        {profile.provider === "fal" && (
+        {makesVideo(profile.provider) && (
           <Field label="Default video model">
             {videoModelLabel(profile.videoModel)} · {profile.videoAudio ? "sound on" : "silent"}
           </Field>

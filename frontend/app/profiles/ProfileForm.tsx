@@ -9,7 +9,9 @@ import {
   DEFAULT_VIDEO_MODEL,
   DEFAULT_VIDEO_STYLE,
   PROVIDER_OPTIONS,
-  VIDEO_MODEL_OPTIONS,
+  firstVideoModelFor,
+  makesVideo,
+  videoModelsFor,
   VIDEO_STYLE_OPTIONS,
   type ProfileInput,
 } from "@/lib/types";
@@ -136,13 +138,19 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
         rules={[{ required: true, message: "Pick a generator." }]}
         extra="What this profile generates with by default."
       >
-        <Select options={PROVIDER_OPTIONS} />
+        <Select
+          options={PROVIDER_OPTIONS}
+          onChange={(p) => {
+            // The video model follows the generator: it starts on that generator's first model.
+            if (makesVideo(p)) form.setFieldValue("videoModel", firstVideoModelFor(p));
+          }}
+        />
       </Form.Item>
 
-      {/* Only a fal profile makes video, so only it has a video style. */}
+      {/* Only a profile whose generator makes video has a video style. */}
       <Form.Item noStyle dependencies={["provider"]}>
         {({ getFieldValue }) =>
-          getFieldValue("provider") === "fal" ? (
+          makesVideo(getFieldValue("provider")) ? (
             <Form.Item
               label="Video style"
               name="videoStyle"
@@ -157,7 +165,7 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
 
       <Form.Item noStyle dependencies={["provider"]}>
         {({ getFieldValue }) =>
-          getFieldValue("provider") === "fal" ? (
+          makesVideo(getFieldValue("provider")) ? (
             <Form.Item
               label="Look notes (optional)"
               name="lookNotes"
@@ -175,7 +183,7 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
 
       <Form.Item noStyle dependencies={["provider"]}>
         {({ getFieldValue }) =>
-          getFieldValue("provider") === "fal" ? (
+          makesVideo(getFieldValue("provider")) ? (
             <Form.Item
               label="กล้อง · Camera"
               name="defaultCamera"
@@ -194,7 +202,7 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
 
       <Form.Item noStyle dependencies={["provider"]}>
         {({ getFieldValue }) =>
-          getFieldValue("provider") === "fal" ? (
+          makesVideo(getFieldValue("provider")) ? (
             <Form.Item
               label="งานหลักของช่อง · Main format"
               name="defaultFormat"
@@ -215,7 +223,7 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
 
       <Form.Item noStyle dependencies={["provider"]}>
         {({ getFieldValue }) =>
-          getFieldValue("provider") === "fal" ? (
+          makesVideo(getFieldValue("provider")) ? (
             <>
               <Form.Item
                 label="Default video model"
@@ -223,7 +231,7 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
                 rules={[{ required: true, message: "Pick a video model." }]}
                 extra="The model a new video of this profile starts with (and clips made from a template use). Each video chooses its own when it is made and keeps it, so changing this does not touch videos already made. Models differ in price, in the clip lengths they take (Veo: 4, 6 or 8 seconds) and in how realistic they look."
               >
-                <Select options={VIDEO_MODEL_OPTIONS} />
+                <Select options={videoModelsFor(getFieldValue("provider"))} />
               </Form.Item>
               <Form.Item
                 label="เสียงพากย์ · Narrator voice (optional)"

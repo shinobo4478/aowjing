@@ -12,7 +12,7 @@ import VideoModelField from "@/components/VideoModelField";
 import { ApiError, createVideo, deleteVideo, getStudioPricing, imageSrc, listVideos, listWorkflows } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { tapeColor } from "@/lib/tape";
-import type { ProviderKey, StudioPricing, Video, Workflow } from "@/lib/types";
+import { makesVideo, type ProviderKey, type StudioPricing, type Video, type Workflow } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
 import DraftModal from "./DraftModal";
 import VideoEditor from "./VideoEditor";
@@ -244,7 +244,7 @@ export default function VideosSection({
 
   return (
     <section>
-      {provider !== "fal" && (
+      {!makesVideo(provider) && (
         <Alert
           type="info"
           showIcon
@@ -264,16 +264,16 @@ export default function VideosSection({
           ]}
         />
         <Flex gap={8}>
-        {provider === "fal" && (
+        {makesVideo(provider) && (
           <Button type="primary" onClick={() => setFlowing(true)}>
             New workflow
           </Button>
         )}
-        <Button disabled={provider !== "fal"} onClick={() => setDrafting(true)}>
+        <Button disabled={!makesVideo(provider)} onClick={() => setDrafting(true)}>
           Draft with AI
         </Button>
         <Button
-          disabled={provider !== "fal"}
+          disabled={!makesVideo(provider)}
           onClick={() => {
             setNewModel(videoModel);
             setNewAudio(videoAudio);
