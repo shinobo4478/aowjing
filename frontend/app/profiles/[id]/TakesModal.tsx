@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { App, Button, Modal, Popover, Spin, Tag, Typography } from "antd";
 import Tally from "@/components/Tally";
-import { listShotAttempts, setShotTake } from "@/lib/api";
+import { clipSrc, listShotAttempts, setShotTake } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { mobileModal } from "@/lib/ui";
 import type { Shot, ShotAttempt } from "@/lib/types";
@@ -130,7 +130,7 @@ function Takes({
               <video
                 controls
                 preload="metadata"
-                src={a.output}
+                src={clipSrc(a)}
                 style={{ width: "100%", height: TAKE_HEIGHT, objectFit: "contain", borderRadius: 10, background: "#000", display: "block" }}
               />
             ) : (

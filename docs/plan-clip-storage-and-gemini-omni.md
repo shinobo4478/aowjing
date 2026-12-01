@@ -1,10 +1,27 @@
 # Plan: stored clips with an expiry, and Gemini Omni 1.2 Flash as a video model
 
-Written 2026-11-30. Nothing here is built yet except the rule change (P0). The owner continues on 2026-12-01 with limited tokens, so every step says what it
+Written 2026-11-30, updated 2026-12-01 (see "NEXT STEPS" just below). Built so far: the rule change (P0) and the PoCs (P2). Every step says what it
 costs, what it needs from the owner and what must be asked first.
 
 **สรุปภาษาไทย:** กฎใหม่คือ "เก็บคลิปได้ แต่ต้องมีวันหมดอายุ" ที่เก็บ = ดิสก์ของเครื่องที่รัน api/worker (ตอนนี้คือเครื่องของเจ้าของ) อายุเริ่มต้น 30 วัน
 ลำดับงาน: P1 เก็บคลิป (ถ้าเล็กพอ) → P2 ทดสอบ Omni ด้วยสคริปต์ (เจ้าของสร้างคีย์ Google เอง) → P3 ต่อ Omni เข้าแอป → P4 ปรับ Draft/Workflow ให้ใช้รูปอ้างอิงตัวละคร
+
+## NEXT STEPS (updated 2026-12-01, after both PoCs): the order to work in
+
+Status: P0 done, **P2 done** (cat test + timecode-cut test passed, about $1.26) and the **owner's own Thai product-review PoC passed** (cuts, product, face, Thai speech all fine, one sample).
+So the decision rule below ("if test 1 is good, continue with P3") is met: **Omni is going into the app.** Nothing of P1, P3, P4 is built yet.
+
+1. **P1 DONE 2026-12-01 (clip storage; folder chosen in Settings).** Was: No dependency, no money, no owner input. Do it first because Omni returns the video as inline base64 (no link that lives 7 days), so P3 needs the store.
+   One PR. Needs the `ALTER` on the dev DB and api + worker restarted.
+2. **Ask the owner before P3 (two things, both cheap):** (a) the exact text of his Thai product-review prompt (the timecoded shape with a spoken line per shot), so the generator copies a prompt that is known to work;
+   (b) his yes to store the Google key in Settings (`geminiApiKey`, like the fal key; never sent to the assistant, entered in the app).
+3. **P3a, Omni as a plain video model (PR 1):** key in Settings, registry entry, `generate/gemini_omni.go` (inline result via `Result.Data`), reference pictures of the cast and the product (max 6), 9:16 / 16:9 only,
+   cost from `usage` tokens into `generations.cost_usd`, tests with a fake HTTP server only. Then ONE real clip through the app with the owner's yes (about $0.70) to compare with the script's bill.
+4. **P3b, spoken line per beat (PR 2):** beats get an optional Thai `say`, written into the timecoded prompt; a one-shot "whole review in one clip" path for product videos (reopens the product work shelved on 2026-11-30: **ask the owner first**).
+5. **P4 (PR 3):** `video_shots.cast_ids`, Draft/reviewer relax the "must be in the start picture" rule for characters that have reference pictures.
+6. **Still owed by the owner / real-money checks (not blocking the code):** the real Google bill of the two PoC clips (compare with the 5,792 tokens/s estimate), whether the prompt can stop the unwanted cut and light change seen in test 1
+   ("same lighting, same room, no cuts"), the price and numbers said aloud in Thai, the exact logo on the product, a second sample of the Thai review (is it steady?), rate limits.
+7. **Parked, unchanged:** clips are stored only after P1; Kling `elements` A/B, Shopee Phase 3B, YouTube statistics, go-live cleanup (see CLAUDE.md "Open items").
 
 ## Decisions already made by the owner (2026-11-30)
 
@@ -22,7 +39,7 @@ costs, what it needs from the owner and what must be asked first.
 A stored copy is a COPY: the row (prompt, cost, history) stays after the file expires, and the screen then says "file expired" and falls back to the provider link while
 that still works.
 
-## P1: store finished clips with an expiry (local disk). Effort: medium (about 300 lines + 4 small screen changes). Cost: disk only. Ask first: nothing (no dependency).
+## P1: store finished clips with an expiry (local disk). **BUILT 2026-12-01: see CLAUDE.md "Stored clips" (the folder is chosen in Settings -> Storage, not only by env var).** Effort: medium (about 300 lines + 4 small screen changes). Cost: disk only. Ask first: nothing (no dependency).
 
 Why: fal links live "at least 7 days"; Gemini states no lifetime for its files (stored interactions are kept up to 7 days). Takes, Play-all and the zip export break
 when a link dies.

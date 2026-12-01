@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/shinobo4478/aowjing/backend/internal/audiopad"
+	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/generate"
 	"github.com/shinobo4478/aowjing/backend/internal/images"
@@ -22,10 +23,11 @@ import (
 type Runner struct {
 	q       *sqlc.Queries
 	fakeFal bool
+	store   *clipstore.DiskStore // nil = clips are not kept
 }
 
-func NewRunner(q *sqlc.Queries, fakeFal bool) *Runner {
-	return &Runner{q: q, fakeFal: fakeFal}
+func NewRunner(q *sqlc.Queries, fakeFal bool, store *clipstore.DiskStore) *Runner {
+	return &Runner{q: q, fakeFal: fakeFal, store: store}
 }
 
 // generatorFor maps a clip's provider key to a Generator. "fal" reads the
@@ -160,7 +162,13 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 		finish.Provider = res.Provider
 		finish.Model = res.Model
 	}
-	return rn.q.FinishGeneration(ctx, finish)
+	if err := rn.q.FinishGeneration(ctx, finish); err != nil {
+		return err
+	}
+	if genErr == nil && finish.OutputKind == "video" {
+		rn.storeClip(ctx, id, finish.Output)
+	}
+	return nil
 }
 
 // leadIn puts the talking-clip lead-in (studio.LipsyncLeadInMs of silence) before the voice-over, so

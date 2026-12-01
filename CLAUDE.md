@@ -51,7 +51,7 @@ ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new datab
   profile should normally have it off (profile form).
 - *Deadline:* ElevenLabs "Default" voices (Rachel, Sarah, Roger, Chris) expire **2026-12-31**; test an Infinity/library voice through the
   custom voice field and keep the narrator a setting.
-- **Gemini Omni PoC DONE 2026-12-01** (results in its own section below: the cat test and the timecode-cut test passed, about $1.26); next is P3 (Omni as a model) after the owner's own Thai-speech PoC. **Plan (written 2026-11-30) in `docs/plan-clip-storage-and-gemini-omni.md`:** P1 store clips with a 30-day expiry on local disk (if the effort is small enough),
+- **Gemini Omni PoC DONE 2026-12-01** (results in its own section below: the cat test and the timecode-cut test passed, about $1.26); the owner's own Thai product-review PoC also passed (2026-12-01); **next order: P1 clip storage → ask the owner for his exact Thai prompt text and the yes to a Google key in Settings → P3a Omni as a model → P3b spoken line per beat → P4** (details in "NEXT STEPS" at the top of the plan doc). **Plan (written 2026-11-30) in `docs/plan-clip-storage-and-gemini-omni.md`:** P1 store clips with a 30-day expiry on local disk (if the effort is small enough),
   P2 PoC of Gemini Omni 1.2 Flash with the owner's own Google API key (a script, about $2-3, ask first; the key is never sent to the assistant, it is read from the
   `GEMINI_API_KEY` environment variable), P3 Omni as a video model (reference pictures of the characters in the shot, 9:16, no audio switch, about $0.07/s), P4 Draft/Workflow
   use the references. Decisions made: local disk, 30 days; the owner is creating the Google account and key.
@@ -91,9 +91,8 @@ ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new datab
 - **Queue/async jobs**: Redis + asynq
 - **Object storage / files**: pictures and voice-overs live in Postgres for now. **Finished clips MAY be stored, always with an expiry**
   (owner's decision 2026-11-30, replacing the old rule "never store full video files"): default **30 days**, a setting, renewable per clip; the first
-  store is the **local disk** of the machine that runs api + worker (`CLIP_STORE_DIR`), behind one small interface so R2/S3 can replace it at go-live.
-  The row (prompt, cost, history) stays when the file expires; the screen then says "file expired". Not built yet: plan in
-  `docs/plan-clip-storage-and-gemini-omni.md` (P1).
+  store is the **local disk** of the machine that runs api + worker, behind one small interface so R2/S3 can replace it at go-live.
+  The row (prompt, cost, history) stays when the file expires; the screen then says "file expired". **Built 2026-12-01: see "Stored clips".**
 - **Auth**: DB-backed opaque session token, SHA-256-hashed in a `sessions`
   table, delivered as an `HttpOnly` cookie. Single admin from env. (Decided
   in Phase 1.)
@@ -1531,6 +1530,16 @@ plus input tokens at $1.50 per million; the real Google bill was NOT looked up).
   (cuts + product consistency + Thai speech + lip-sync) in one 10 s clip, about $0.70**, which would change the earlier decision to shelve product videos (the Meta AI app is free but has no API; this has one). Not judged: the pronunciation of the price and numbers, whether the printed logo/text stays exact, whether the real product is shown truthfully (an advertising rule), whether the same quality comes back on the next tries (one sample), and the cost on the real bill.
 - **Decision input:** Omni is worth building as a model (P3 in the plan): cheaper than Kling 4.0 ($0.07/s against $0.157/s), much faster, takes reference pictures of the characters, cuts inside one clip with timecodes, better faces/emotion.
   **Still unknown:** Thai speech (the owner's own PoC), whether the unwanted cut/lighting change of test 1 can be prevented by the prompt ("same lighting, same room, no cuts"), how often it holds the character over several clips, the real bill, rate limits.
+
+## Stored clips: a copy of each finished clip, with an expiry (built 2026-12-01, P1 of the Omni plan)
+
+The worker downloads a finished clip while fal's link still lives and keeps a copy on disk (`internal/clipstore`, behind the small `Store` interface; `DiskStore` is the only implementation).
+- **The owner chooses the folder:** Settings -> **Storage** ("Folder for clips", a full path on the machine that runs api + worker, e.g. `D:Clips`; saving a folder that cannot be created or written is refused at once). Order: the setting `clipStoreDir`, else env `CLIP_STORE_DIR`, else `./data/clips` (git-ignored). Read fresh on every clip: **no restart to change it**. Each clip records its own ABSOLUTE path (`generations.stored_path`), so moving the setting never loses an earlier clip; old files stay where they are until they expire (move them by hand if wanted).
+- **Expiry:** `clipRetentionDays` (Settings -> Storage, empty = 30, 1-365) applies to clips stored from then on; `POST /generations/{id}/keep {days}` renews (the shot card and the Generations row have "ต่ออายุ"). The worker deletes files past their time at start and every 6 h (`generations.ExpireStoredClips`): the file goes, `stored_path` is cleared, `stored_until` stays (so the screen says "ไฟล์ที่เก็บไว้หมดอายุแล้ว") and the row, prompt, cost and the provider link stay.
+- **Serving:** `GET /generations/{id}/video` (session cookie, Range supported): 404 never stored, **410** expired or file missing. The attempt/generation JSON has `storedUrl` (only while it exists), `storedUntil`, `storedExpired`; the screen plays `clipSrc(attempt)` = the stored copy, else fal's link (shot card, Compare takes, Play-all, Generations). The zip export reads the stored file first. Deleting a clip deletes its file.
+- A failed copy is only logged: the clip stays a success with its fal link. Limit 300 MB a clip. Clip links for the editor ("Copy all links", plan.txt) still list fal's link.
+- **Existing DBs need** `ALTER TABLE generations ADD COLUMN IF NOT EXISTS stored_path text NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS stored_until timestamptz;` BEFORE api and worker are restarted (`SELECT *`). Clips made before this are not stored.
+- **Verified:** `internal/clipstore` unit tests (put/open/delete, bad names, size cap, folder from the setting, days); `TestStoredClipAgainstPostgres` (throwaway DB, dropped: copy into the folder chosen in the settings table, serve + Range 206, DTO, renew, a bad days value 422, expiry job + 410 + not renewable, never stored 404, delete removes the file); `go test ./...`, `tsc`. **NOT verified:** the Storage tab and the note on the shot card on screen, a real fal clip being copied (the test used a local server), Windows paths with spaces, no backup/quota of the folder (later: show its size).
 
 ## Explicitly OUT of scope (still not built)
 

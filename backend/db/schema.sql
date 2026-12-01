@@ -356,6 +356,11 @@ CREATE TABLE IF NOT EXISTS generations (
     -- What fal actually charged, in USD, once its billing events show the
     -- request (NULL = not known yet / not a fal clip).
     cost_usd           double precision,
+    -- A stored COPY of the finished clip (see internal/clipstore): the absolute path of the file on the
+    -- machine that runs api + worker, and when it expires. stored_until set + stored_path empty = the
+    -- file has expired (the row and its provider link stay). NULL = never stored.
+    stored_path        text        NOT NULL DEFAULT '',
+    stored_until       timestamptz,
     created_at         timestamptz NOT NULL DEFAULT now()
 );
 

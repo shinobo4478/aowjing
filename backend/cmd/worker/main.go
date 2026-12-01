@@ -8,9 +8,11 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/hibiken/asynq"
 
+	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
 	"github.com/shinobo4478/aowjing/backend/internal/config"
 	"github.com/shinobo4478/aowjing/backend/internal/database"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
@@ -44,7 +46,8 @@ func run() error {
 	log.Println("connected to database")
 
 	queries := sqlc.New(db)
-	runner := generations.NewRunner(queries, cfg.FakeFal)
+	clips := clipstore.NewDisk(cfg.ClipStoreDir, generations.SettingReader(queries))
+	runner := generations.NewRunner(queries, cfg.FakeFal, clips)
 	keyframeRunner := keyframes.NewRunner(queries, cfg.FakeFal)
 
 	mux := asynq.NewServeMux()
@@ -63,6 +66,24 @@ func run() error {
 		}
 		return runner.Run(ctx, p.GenerationID)
 	})
+
+	// Delete the files whose time is up: now, then every 6 hours.
+	go func() {
+		t := time.NewTicker(6 * time.Hour)
+		defer t.Stop()
+		for {
+			if n, err := generations.ExpireStoredClips(ctx, queries, clips); err != nil {
+				log.Printf("clip expiry: %v", err)
+			} else if n > 0 {
+				log.Printf("clip expiry: removed %d stored clip(s)", n)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
 
 	srv := asynq.NewServer(
 		asynq.RedisClientOpt{Addr: cfg.RedisAddr},

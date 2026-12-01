@@ -6,3 +6,4 @@
 # Local env at the repo root, if any.
 .env
 .env.local
+data/
