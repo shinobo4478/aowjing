@@ -87,8 +87,12 @@ func (h *Handler) planClip(ctx context.Context, v sqlc.Video, profile sqlc.Profi
 	if !m.ValidSeconds(int(shot.Seconds)) {
 		return clipPlan{}, &queueError{field: "seconds", msg: m.Label + " makes shots of " + m.SecondsList() + " seconds; this shot is " + strconv.Itoa(int(shot.Seconds)) + " s. Change its length."}
 	}
-	if shot.EndImageID.Valid && !m.EndPicture {
-		return clipPlan{}, &queueError{field: "endImageId", msg: m.Label + " cannot use an end picture. Remove the shot's end picture, or switch the video's model."}
+	// A model that cannot use an end picture (Gemini Omni, Veo Fast) simply does not get the shot's: the
+	// screen hides the end picture for such a model, so refusing here would leave a shot nobody can fix
+	// (an explainer drafted before this had chained end pictures). The stored picture is kept, unused.
+	endID := shot.EndImageID
+	if !m.EndPicture {
+		endID = pgtype.UUID{}
 	}
 	// A shot told as beats is one clip that cuts between them, which only some models can do; the
 	// length is the beats added up (already the shot's own seconds). Not tried with an end picture.
@@ -99,7 +103,7 @@ func (h *Handler) planClip(ctx context.Context, v sqlc.Video, profile sqlc.Profi
 		if msg := beatsFitModel(m, beats); msg != "" {
 			return clipPlan{}, &queueError{field: "beats", msg: msg + " Edit the beats, or switch the video's model."}
 		}
-		if shot.EndImageID.Valid {
+		if endID.Valid {
 			return clipPlan{}, &queueError{field: "endImageId", msg: "A shot with beats cannot use an end picture (not tried). Remove the end picture."}
 		}
 		style := studio.For(profile.VideoStyle)
@@ -132,7 +136,7 @@ func (h *Handler) planClip(ctx context.Context, v sqlc.Video, profile sqlc.Profi
 		seconds:    shot.Seconds,
 		model:      string(m.Key),
 		audio:      v.VideoAudio,
-		endImageID: shot.EndImageID,
+		endImageID: endID,
 		usd:        spendcap.ClipUSD(m, int(shot.Seconds), v.VideoAudio),
 	}, nil
 }
