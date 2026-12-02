@@ -6,9 +6,9 @@ import SecondsField from "@/components/SecondsField";
 import AspectField from "@/components/AspectField";
 import CameraField from "@/components/CameraField";
 import VideoModelField from "@/components/VideoModelField";
-import { ApiError, draftVideo, getStudioPricing, listCast, listPickableProducts } from "@/lib/api";
+import { ApiError, createWorkflow, draftVideo, getStudioPricing, listCast, listPickableProducts, saveWorkflowState } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
-import { CAST_ROLES, modelSpeaks, pricingFor, type CastMember, type PickableProduct, type StudioPricing, type Video } from "@/lib/types";
+import { CAST_ROLES, modelSpeaks, pricingFor, type CastMember, type PickableProduct, type StudioPricing, type Video, type Workflow } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
 import { refreshCredits } from "../../CreditsBadge";
 
@@ -64,6 +64,7 @@ export default function DraftModal({
   defaultCamera,
   onClose,
   onDrafted,
+  onWorkflow,
 }: {
   open: boolean;
   profileId: string;
@@ -76,6 +77,8 @@ export default function DraftModal({
   videoAudio: boolean;
   onClose: () => void;
   onDrafted: (video: Video) => void;
+  /** When the owner ticked "continue step by step": the workflow started around the new video. */
+  onWorkflow?: (workflow: Workflow) => void;
 }) {
   return (
     <Modal
@@ -87,7 +90,7 @@ export default function DraftModal({
       destroyOnHidden
       {...mobileModal}
     >
-      {open && <DraftForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} defaultFormat={defaultFormat} defaultCamera={defaultCamera} onDrafted={onDrafted} />}
+      {open && <DraftForm profileId={profileId} defaultModel={videoModel} defaultAudio={videoAudio} defaultFormat={defaultFormat} defaultCamera={defaultCamera} onDrafted={onDrafted} onWorkflow={onWorkflow} />}
     </Modal>
   );
 }
@@ -99,6 +102,7 @@ function DraftForm({
   defaultFormat,
   defaultCamera,
   onDrafted,
+  onWorkflow,
 }: {
   profileId: string;
   defaultModel: string;
@@ -106,6 +110,7 @@ function DraftForm({
   defaultFormat: string;
   defaultCamera: string;
   onDrafted: (video: Video) => void;
+  onWorkflow?: (workflow: Workflow) => void;
 }) {
   const { message, modal } = App.useApp();
   // This video's own model and sound; they start at the profile's defaults.
@@ -135,6 +140,8 @@ function DraftForm({
   // The profile's library, and who of it appears in THIS film (nobody by default: each film has its own cast).
   const [cast, setCast] = useState<CastMember[]>([]);
   const [castIds, setCastIds] = useState<string[]>([]);
+  // Continue step by step after the draft (cast, places, pictures of every shot, then the clips).
+  const [flow, setFlow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -237,6 +244,7 @@ function DraftForm({
           </p>
           <p style={{ margin: 0 }}>
             It makes no pictures and no clips: you read and change the shots first.
+            {flow ? " Then the step-by-step page opens; each paid step asks its price first." : ""}
           </p>
         </>
       ),
@@ -273,6 +281,24 @@ function DraftForm({
           `บทพากย์ ${r.tooLongShots} ช็อตยาวกว่าช็อตที่ยาวที่สุด (${seconds} วินาที) ย่อบทหรือเพิ่มความยาวช็อตในหน้าวิดีโอ`,
           8,
         );
+      }
+      if (flow && onWorkflow) {
+        // The workflow keeps the video's own format in its state for the pages that need it (a review or a single take is ONE clip).
+        try {
+          const created = await createWorkflow({ profileId, videoId: r.video.id, idea: topic.trim() });
+          if (mode === "review" || mode === "singletake") {
+            try {
+              await saveWorkflowState(created.id, { v: 1, format: mode });
+              created.state = { ...created.state, v: 1, format: mode };
+            } catch {
+              message.warning("เริ่ม workflow แล้ว แต่ตั้งรูปแบบไม่สำเร็จ ลบ workflow แล้วเริ่มใหม่", 8);
+            }
+          }
+          onWorkflow(created);
+          return;
+        } catch (err) {
+          message.error(`เขียนร่างแล้ว แต่เริ่ม workflow ไม่สำเร็จ: ${err instanceof Error ? err.message : "error"} (วิดีโอร่างอยู่ในรายการ Videos)`, 8);
+        }
       }
       onDrafted(r.video);
     } catch (err) {
@@ -490,6 +516,17 @@ function DraftForm({
         {errors.title && <Typography.Text type="danger">{errors.title}</Typography.Text>}
       </div>
 
+      {onWorkflow && (
+        <div style={{ marginTop: 16 }}>
+          <Checkbox checked={flow} onChange={(e) => setFlow(e.target.checked)}>
+            ทำต่อทีละขั้น (Workflow)
+          </Checkbox>
+          <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginLeft: 24 }}>
+            หลังร่างเสร็จ เปิดหน้าที่พาไปทีละขั้น: ตัวละคร → ฉาก → รูปของทุกช็อต → กดสร้างคลิป ขั้นที่เสียเงินถามราคาก่อนเสมอ ไม่ติ๊กก็ได้ แล้วเริ่มทีหลังจากหน้าวิดีโอ
+          </Typography.Text>
+        </div>
+      )}
+
       <Button
         type="primary"
         style={{ marginTop: 20 }}
@@ -497,7 +534,7 @@ function DraftForm({
         disabled={topic.trim().length < 3 || needsProduct}
         onClick={confirmDraft}
       >
-        Draft the video
+        {flow && onWorkflow ? "Draft and start the workflow" : "Draft the video"}
       </Button>
       {busy && (
         <Typography.Text type="secondary" style={{ marginLeft: 12 }}>

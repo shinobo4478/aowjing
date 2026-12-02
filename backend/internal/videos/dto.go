@@ -35,6 +35,8 @@ type videoDTO struct {
 	// Topic is what the owner typed when the AI drafted the video ("" for a video made by hand): shown
 	// on the video page, read-only.
 	Topic string `json:"topic"`
+	// Mode: the format the draft was written in ("" for a video made by hand).
+	Mode string `json:"mode"`
 	// Voiceover: the narration is read by an unseen narrator inside the clip (an explainer on Gemini Omni).
 	Voiceover bool `json:"voiceover"`
 	// ProductID is the catalog product the video is about ("" = none): its pictures go along as references to a
@@ -126,6 +128,7 @@ func toVideoDTO(v sqlc.Video, shotCount, totalSeconds int) videoDTO {
 		Aspect:       v.Aspect,
 		Camera:       v.Camera,
 		Topic:        v.Topic,
+		Mode:         v.Mode,
 		Voiceover:    v.Voiceover,
 		ProductID:    optUUIDString(v.ProductID),
 		ShotCount:    shotCount,

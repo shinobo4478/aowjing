@@ -197,6 +197,9 @@ CREATE TABLE IF NOT EXISTS videos (
     -- video page can show it; it is read-only (changing it would not change the shots). '' for a video made
     -- by hand or before this existed.
     topic       text       NOT NULL DEFAULT '',
+    -- The format the AI draft was written in (general, product, film, explainer, review, singletake); '' for a video
+    -- made by hand or before this existed. A workflow started later reads it to know what kind of video this is.
+    mode        text       NOT NULL DEFAULT '',
     -- An explainer made by a model whose people speak inside the clip (Gemini Omni): the narration is spoken as an
     -- unseen narrator's voice-over, not by a person on screen.
     voiceover   boolean    NOT NULL DEFAULT false,

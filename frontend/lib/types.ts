@@ -243,6 +243,8 @@ export interface Video {
   /** What the owner typed as the topic when the AI drafted the video ("" for a video made by hand); shown
    *  read-only on the video page. */
   topic: string;
+  /** The format the AI draft was written in ("" for a video made by hand). */
+  mode: string;
   /** An explainer made by a model whose people speak (Gemini Omni): the narration is read by an unseen
    *  narrator inside the clip. */
   voiceover: boolean;

@@ -218,9 +218,9 @@ func (q *Queries) CreateShotWithPlan(ctx context.Context, arg CreateShotWithPlan
 }
 
 const createVideo = `-- name: CreateVideo :one
-INSERT INTO videos (profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, voiceover, created_at, updated_at, product_id
+INSERT INTO videos (profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, mode)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, mode, voiceover, created_at, updated_at, product_id
 `
 
 type CreateVideoParams struct {
@@ -233,6 +233,7 @@ type CreateVideoParams struct {
 	Aspect     string      `json:"aspect"`
 	Camera     string      `json:"camera"`
 	Topic      string      `json:"topic"`
+	Mode       string      `json:"mode"`
 }
 
 func (q *Queries) CreateVideo(ctx context.Context, arg CreateVideoParams) (Video, error) {
@@ -246,6 +247,7 @@ func (q *Queries) CreateVideo(ctx context.Context, arg CreateVideoParams) (Video
 		arg.Aspect,
 		arg.Camera,
 		arg.Topic,
+		arg.Mode,
 	)
 	var i Video
 	err := row.Scan(
@@ -259,6 +261,7 @@ func (q *Queries) CreateVideo(ctx context.Context, arg CreateVideoParams) (Video
 		&i.Aspect,
 		&i.Camera,
 		&i.Topic,
+		&i.Mode,
 		&i.Voiceover,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -365,7 +368,7 @@ func (q *Queries) GetShot(ctx context.Context, id pgtype.UUID) (VideoShot, error
 }
 
 const getVideo = `-- name: GetVideo :one
-SELECT id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, voiceover, created_at, updated_at, product_id FROM videos
+SELECT id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, mode, voiceover, created_at, updated_at, product_id FROM videos
 WHERE id = $1
 `
 
@@ -383,6 +386,7 @@ func (q *Queries) GetVideo(ctx context.Context, id pgtype.UUID) (Video, error) {
 		&i.Aspect,
 		&i.Camera,
 		&i.Topic,
+		&i.Mode,
 		&i.Voiceover,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1129,7 +1133,7 @@ UPDATE videos
 SET product_id = $2::uuid,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, voiceover, created_at, updated_at, product_id
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, mode, voiceover, created_at, updated_at, product_id
 `
 
 type SetVideoProductParams struct {
@@ -1152,6 +1156,7 @@ func (q *Queries) SetVideoProduct(ctx context.Context, arg SetVideoProductParams
 		&i.Aspect,
 		&i.Camera,
 		&i.Topic,
+		&i.Mode,
 		&i.Voiceover,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1162,7 +1167,7 @@ func (q *Queries) SetVideoProduct(ctx context.Context, arg SetVideoProductParams
 
 const setVideoVoiceover = `-- name: SetVideoVoiceover :one
 UPDATE videos SET voiceover = $2, updated_at = now() WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, voiceover, created_at, updated_at, product_id
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, mode, voiceover, created_at, updated_at, product_id
 `
 
 type SetVideoVoiceoverParams struct {
@@ -1184,6 +1189,7 @@ func (q *Queries) SetVideoVoiceover(ctx context.Context, arg SetVideoVoiceoverPa
 		&i.Aspect,
 		&i.Camera,
 		&i.Topic,
+		&i.Mode,
 		&i.Voiceover,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1323,7 +1329,7 @@ UPDATE videos
 SET aspect = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, voiceover, created_at, updated_at, product_id
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, mode, voiceover, created_at, updated_at, product_id
 `
 
 type UpdateVideoAspectParams struct {
@@ -1345,6 +1351,7 @@ func (q *Queries) UpdateVideoAspect(ctx context.Context, arg UpdateVideoAspectPa
 		&i.Aspect,
 		&i.Camera,
 		&i.Topic,
+		&i.Mode,
 		&i.Voiceover,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1358,7 +1365,7 @@ UPDATE videos
 SET camera = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, voiceover, created_at, updated_at, product_id
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, mode, voiceover, created_at, updated_at, product_id
 `
 
 type UpdateVideoCameraParams struct {
@@ -1380,6 +1387,7 @@ func (q *Queries) UpdateVideoCamera(ctx context.Context, arg UpdateVideoCameraPa
 		&i.Aspect,
 		&i.Camera,
 		&i.Topic,
+		&i.Mode,
 		&i.Voiceover,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1394,7 +1402,7 @@ SET video_model = $2,
     video_audio = $3,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, voiceover, created_at, updated_at, product_id
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, mode, voiceover, created_at, updated_at, product_id
 `
 
 type UpdateVideoModelParams struct {
@@ -1417,6 +1425,7 @@ func (q *Queries) UpdateVideoModel(ctx context.Context, arg UpdateVideoModelPara
 		&i.Aspect,
 		&i.Camera,
 		&i.Topic,
+		&i.Mode,
 		&i.Voiceover,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1431,7 +1440,7 @@ SET scene = $2,
     scene_th = $3,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, voiceover, created_at, updated_at, product_id
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, mode, voiceover, created_at, updated_at, product_id
 `
 
 type UpdateVideoSceneParams struct {
@@ -1454,6 +1463,7 @@ func (q *Queries) UpdateVideoScene(ctx context.Context, arg UpdateVideoScenePara
 		&i.Aspect,
 		&i.Camera,
 		&i.Topic,
+		&i.Mode,
 		&i.Voiceover,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -1467,7 +1477,7 @@ UPDATE videos
 SET title = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, voiceover, created_at, updated_at, product_id
+RETURNING id, profile_id, title, scene, scene_th, video_model, video_audio, aspect, camera, topic, mode, voiceover, created_at, updated_at, product_id
 `
 
 type UpdateVideoTitleParams struct {
@@ -1489,6 +1499,7 @@ func (q *Queries) UpdateVideoTitle(ctx context.Context, arg UpdateVideoTitlePara
 		&i.Aspect,
 		&i.Camera,
 		&i.Topic,
+		&i.Mode,
 		&i.Voiceover,
 		&i.CreatedAt,
 		&i.UpdatedAt,
