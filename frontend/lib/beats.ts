@@ -54,6 +54,48 @@ export function splitIntoBeats(prompt: string, promptTh: string, seconds: number
   ];
 }
 
+// --- spoken lines must fit their beat (mirrors studio.BeatSaySeconds and scriptwriter.fitBeatsToSay) ---
+
+/** Thai characters a person says in a second: the same guess as SPEECH_CHARS_PER_SECOND in narration.ts
+ *  (not imported, so this file stays runnable on its own). */
+const SAY_CHARS_PER_SECOND = 11;
+/** The pause left after a line, before the cut to the next beat. */
+export const SAY_TAIL_SECONDS = 0.3;
+
+/** Seconds a person needs to say a line (white space not counted) plus the pause; 0 for no line. */
+export function saySeconds(say?: string): number {
+  const n = [...(say ?? "").replace(/\s+/g, "")].length;
+  return n === 0 ? 0 : n / SAY_CHARS_PER_SECOND + SAY_TAIL_SECONDS;
+}
+
+/** The beat has a line that cannot be said in the beat's seconds. */
+export const sayOverflows = (b: Beat): boolean => saySeconds(b.say) > b.seconds + 1e-9;
+
+/**
+ * Gives every beat with a line at least the seconds its line needs, taking them from the beats with room
+ * to spare so the clip keeps its length. `beats` is null when the lines cannot fit even then (`needed` is
+ * what they would take, `total` what the clip has): the lines must be shortened.
+ */
+export function fitBeatsToSay(
+  beats: Beat[],
+  minSeconds: number,
+): { beats: Beat[] | null; needed: number; total: number } {
+  const total = beatsTotal(beats);
+  const floor = beats.map((b) => Math.max(minSeconds, Math.ceil(saySeconds(b.say) - 1e-9)));
+  const needed = floor.reduce((n, f) => n + f, 0);
+  if (needed > total) return { beats: null, needed, total };
+  const out = beats.map((b, i) => ({ ...b, seconds: Math.max(b.seconds, floor[i]) }));
+  while (beatsTotal(out) > total) {
+    let best = -1;
+    out.forEach((b, i) => {
+      if (b.seconds > floor[i] && (best < 0 || b.seconds - floor[i] > out[best].seconds - floor[best])) best = i;
+    });
+    if (best < 0) break;
+    out[best] = { ...out[best], seconds: out[best].seconds - 1 };
+  }
+  return { beats: out, needed, total };
+}
+
 /** Why a set of beats cannot be saved or made yet; "" when it can. */
 export function beatsProblem(beats: Beat[], rules: BeatRules = BEAT_LIMITS): string {
   if (beats.length === 0) return "";
