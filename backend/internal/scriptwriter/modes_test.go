@@ -221,3 +221,44 @@ func TestCastCallNameReachesTheWriter(t *testing.T) {
 		t.Errorf("the picture prompt must use the call name:\n%s", picture)
 	}
 }
+
+// The channel's tone and pacing reach every prompt that tells the model about the channel, and the system
+// prompt says how they rank against the studio's rules; a channel with neither reads exactly as before.
+func TestStoryToneAndPacingReachTheWriter(t *testing.T) {
+	b := Brief{Topic: "t", Shots: 2, Seconds: 4, ProfileName: "ช่องหมี", Niche: "kids",
+		StoryTone: "ขี้เล่น พูดกับผู้ชมเหมือนเพื่อน", StoryPacing: "ฮุคใน 3 วินาที ช็อตละหนึ่งไอเดีย"}
+	for name, p := range map[string]string{
+		"draft":    userPrompt(b),
+		"revise":   revisePrompt(ReviseRequest{Instruction: "x", Brief: b}),
+		"review":   reviewPrompt(ReviewRequest{Brief: b}),
+		"proposal": briefBlock(b),
+	} {
+		for _, want := range []string{
+			"TONE of its storytelling",
+			"ขี้เล่น พูดกับผู้ชมเหมือนเพื่อน",
+			"PACING of its storytelling",
+			"ฮุคใน 3 วินาที ช็อตละหนึ่งไอเดีย",
+		} {
+			if !strings.Contains(p, want) {
+				t.Errorf("%s prompt lacks %q:\n%s", name, want, p)
+			}
+		}
+	}
+	sys := systemFor(b)
+	if !strings.Contains(sys, "STORYTELLING STYLE") || !strings.Contains(sys, "never override a length") {
+		t.Errorf("the system prompt must carry the style rules:\n%s", sys)
+	}
+	// Only a tone, or only a pacing, is enough.
+	if !strings.Contains(systemFor(Brief{StoryPacing: "fast"}), "STORYTELLING STYLE") || !strings.Contains(systemFor(Brief{StoryTone: "dry"}), "STORYTELLING STYLE") {
+		t.Error("either one alone turns the style rules on")
+	}
+	// A channel with neither: no rules, no lines.
+	plain := Brief{Topic: "t", Shots: 2, Seconds: 4, ProfileName: "ช่องหมี", Niche: "kids"}
+	if strings.Contains(systemFor(plain), "STORYTELLING STYLE") || strings.Contains(userPrompt(plain), "storytelling") {
+		t.Error("a channel without a tone or pacing must read as before")
+	}
+	// A tone alone still makes the channel block (a profile with no other notes).
+	if got := channelBlock(Brief{StoryTone: "dry"}); !strings.HasPrefix(got, "The channel this is for:\n") || !strings.Contains(got, "dry") {
+		t.Errorf("tone alone: %q", got)
+	}
+}

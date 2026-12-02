@@ -48,6 +48,7 @@ func (h *Handler) reviseShot(w http.ResponseWriter, r *http.Request) {
 		Scene:       v.Scene,
 		Brief: scriptwriter.Brief{
 			ProfileName: profile.Name, Niche: profile.Niche, Description: profile.Description,
+			StoryTone: profile.StoryTone, StoryPacing: profile.StoryPacing,
 			VideoStyle: profile.VideoStyle, Camera: v.Camera,
 		},
 		Shot: scriptwriter.ShotText{

@@ -107,6 +107,11 @@ export interface Profile {
   /** How the camera behaves in the clips of its videos, the default a new video starts on: "gentle" (a slow
    *  small push-in on most shots) or "static". */
   defaultCamera: string;
+  /** How the channel tells a story, in the owner's words (any language): the TONE (voice, humour, how it talks
+   *  to the viewer) and the PACING (rhythm: how fast it moves, where the hook, the peak and the close fall).
+   *  Read by the script helper so every video sounds like the channel. "" = none. */
+  storyTone: string;
+  storyPacing: string;
   /** The cover picture shown beside the colour stripe in the Profiles list and cards
    *  (GET /images/{id}); "" when none. Changed by its own call, not with ProfileInput. */
   coverImageId: string;
@@ -121,7 +126,11 @@ export interface Profile {
 export type ProfileInput = Pick<
   Profile,
   "name" | "niche" | "description" | "provider" | "videoStyle" | "videoModel" | "videoAudio" | "lookNotes" | "narratorVoice" | "defaultFormat" | "defaultCamera"
->;
+> & {
+  /** Left out = unchanged on the server (a caller that does not know them cannot blank them). */
+  storyTone?: string;
+  storyPacing?: string;
+};
 
 export interface Channel {
   id: string;

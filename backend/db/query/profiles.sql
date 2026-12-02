@@ -7,8 +7,8 @@ SELECT * FROM profiles
 WHERE id = $1;
 
 -- name: CreateProfile :one
-INSERT INTO profiles (name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO profiles (name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING *;
 
 -- name: UpdateProfile :one
@@ -24,6 +24,9 @@ SET name = $2,
     narrator_voice = $10,
     default_format = $11,
     default_camera = $12,
+    -- Left out of a request (NULL) = unchanged, so a client that does not know these fields cannot blank them.
+    story_tone = COALESCE(sqlc.narg('story_tone')::text, story_tone),
+    story_pacing = COALESCE(sqlc.narg('story_pacing')::text, story_pacing),
     updated_at = now()
 WHERE id = $1
 RETURNING *;

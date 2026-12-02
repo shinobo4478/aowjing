@@ -316,6 +316,7 @@ func (h *Handler) proposalContext(w http.ResponseWriter, r *http.Request, row sq
 func (pc proposalContext) brief() scriptwriter.Brief {
 	return scriptwriter.Brief{
 		ProfileName: pc.profile.Name, Niche: pc.profile.Niche, Description: pc.profile.Description,
+		StoryTone: pc.profile.StoryTone, StoryPacing: pc.profile.StoryPacing,
 		VideoStyle: pc.profile.VideoStyle,
 	}
 }

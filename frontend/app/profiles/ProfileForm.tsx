@@ -39,6 +39,8 @@ const EMPTY: ProfileInput = {
   narratorVoice: "",
   defaultFormat: "general",
   defaultCamera: "gentle",
+  storyTone: "",
+  storyPacing: "",
 };
 
 export default function ProfileForm({ initial, coverImageId = "", submitLabel, onSubmit }: Props) {
@@ -66,6 +68,8 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
         narratorVoice: String(form.getFieldValue("narratorVoice") ?? "").trim(),
         defaultFormat: String(form.getFieldValue("defaultFormat") ?? "general"),
         defaultCamera: String(form.getFieldValue("defaultCamera") ?? "gentle"),
+        storyTone: String(form.getFieldValue("storyTone") ?? "").trim(),
+        storyPacing: String(form.getFieldValue("storyPacing") ?? "").trim(),
       }, cover);
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors) {
@@ -127,7 +131,7 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
       >
         <Input.TextArea
           rows={4}
-          placeholder="Tone, audience, pacing, do/don't…"
+          placeholder="Audience, do and don't, anything else about the channel… (tone and pacing have their own boxes below)"
         />
       </Form.Item>
 
@@ -178,6 +182,37 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
                 placeholder="e.g. thick black outlines, warm pastel palette (peach #FFB88C, mint #A8E6CF, butter yellow #FFE29A), rounded friendly shapes, paper-cut feel"
               />
             </Form.Item>
+          ) : null
+        }
+      </Form.Item>
+
+      <Form.Item noStyle dependencies={["provider"]}>
+        {({ getFieldValue }) =>
+          makesVideo(getFieldValue("provider")) ? (
+            <>
+              <Form.Item
+                label="โทนการเล่าเรื่อง · Story tone (optional)"
+                name="storyTone"
+                rules={[{ max: 1000, message: "Must be 1000 characters or fewer." }]}
+                extra="น้ำเสียงของช่อง: พูดกับผู้ชมแบบไหน (เป็นกันเอง จริงจัง ขี้เล่น ประชด) ใช้คำแบบไหน ตลกแค่ไหน AI ใช้ตอน Draft, แก้ช็อต และตรวจ เพื่อให้ทุกเรื่องฟังเป็นช่องเดียวกัน เขียนเป็นภาษาไทยได้"
+              >
+                <Input.TextArea
+                  rows={3}
+                  placeholder="เช่น เป็นกันเอง พูดกับผู้ชมเหมือนเพื่อนสนิท ขี้เล่น ประชดเบาๆ ไม่ใช้ศัพท์ยาก ลงท้ายด้วย “ค่ะ” เสมอ ไม่ขู่ ไม่สั่ง"
+                />
+              </Form.Item>
+              <Form.Item
+                label="จังหวะการเล่า · Story pacing (optional)"
+                name="storyPacing"
+                rules={[{ max: 1000, message: "Must be 1000 characters or fewer." }]}
+                extra="ความเร็วและจังหวะ: ฮุคเข้าเร็วแค่ไหน ช็อตหนึ่งมีกี่ไอเดีย ประโยคสั้นหรือยาว จุดพีคและตอนจบอยู่ตรงไหน AI ไม่ทำเกินความยาวหรือข้อจำกัดของโมเดลที่ตั้งไว้"
+              >
+                <Input.TextArea
+                  rows={3}
+                  placeholder="เช่น ฮุคเป็นคำถามภายใน 3 วินาทีแรก หนึ่งช็อตหนึ่งไอเดีย ประโยคสั้นไม่เกินสองท่อน พีคตอนกลางเรื่อง ปิดด้วยประโยคสรุปเดียวแล้วชวนติดตาม"
+                />
+              </Form.Item>
+            </>
           ) : null
         }
       </Form.Item>

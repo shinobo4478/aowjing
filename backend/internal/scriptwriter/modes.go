@@ -236,6 +236,9 @@ func systemFor(b Brief) string {
 			s += "\n" + castShotPictureRules
 		}
 	}
+	if b.StoryTone != "" || b.StoryPacing != "" {
+		s += "\n" + storyStyleRules
+	}
 	if b.Camera == studio.CameraGentle {
 		s += "\n" + gentleCameraRules
 	}
@@ -259,6 +262,16 @@ func systemFor(b Brief) string {
 	}
 	return s
 }
+
+// storyStyleRules is added when the channel has a tone or a pacing (Brief.StoryTone / StoryPacing): the
+// owner's own words about how the channel tells a story. They are data in the user prompt; this says how
+// they rank against the studio's rules, so a style can never break what the models cannot do.
+const storyStyleRules = `
+STORYTELLING STYLE: this channel has its own way of telling a story. Its TONE and PACING are written under "The channel this is for" in the owner's words (any language). Follow them in everything you write, so every video sounds and moves like the same channel:
+- TONE is the voice of the writing: the word choice and the way the narration and the spoken lines address the viewer (friendly or dry, playful or serious, formal or casual, how much humour), and the mood of what the pictures show.
+- PACING is the rhythm: how much happens in a shot, how many beats a shot holds within what its length allows, how quickly the hook lands, where the peak and the close fall, how short or long the lines are.
+- They never override a length, a count or a character limit you were given, or a rule above about what the picture and video models can do (one take per shot, no text in pictures, the motion rules, the narration rules): keep as much of the style as those rules allow.
+- Never mention the style in the output; it shows only in how the shots and the lines are written.`
 
 // storyCast is the cast without style references: an example frame of the
 // drawing style is not part of any story, so the writer is not told about it

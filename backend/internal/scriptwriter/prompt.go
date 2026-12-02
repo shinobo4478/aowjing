@@ -68,22 +68,40 @@ func userPrompt(b Brief) string {
 	} else {
 		fmt.Fprintf(&s, "Each shot is about %d seconds long, so give each only as much action as fits.\n", b.Seconds)
 	}
-	if b.ProfileName != "" || b.Niche != "" || b.Description != "" {
-		s.WriteString("\nThe channel this is for:\n")
-		if b.ProfileName != "" {
-			fmt.Fprintf(&s, "- Name: %s\n", b.ProfileName)
-		}
-		if b.Niche != "" {
-			fmt.Fprintf(&s, "- Niche: %s\n", b.Niche)
-		}
-		if b.Description != "" {
-			fmt.Fprintf(&s, "- Notes (tone, audience, do and don't): %s\n", b.Description)
-		}
+	if block := channelBlock(b); block != "" {
+		s.WriteString("\n" + block)
 	}
 	s.WriteString(userCastBlock(b.Cast))
 	s.WriteString(userProductBlock(b.Product))
 	s.WriteString(userSourceBlock(b.Source))
 	s.WriteString("\nReply with the JSON only.")
+	return s.String()
+}
+
+// channelBlock tells the model about the channel a video is for: its name, niche and notes, and how it
+// tells a story (its tone and its pacing, written by the owner in any language). "" when the profile says
+// nothing. Without a tone and a pacing it reads exactly as it always did.
+func channelBlock(b Brief) string {
+	if b.ProfileName == "" && b.Niche == "" && b.Description == "" && b.StoryTone == "" && b.StoryPacing == "" {
+		return ""
+	}
+	var s strings.Builder
+	s.WriteString("The channel this is for:\n")
+	if b.ProfileName != "" {
+		fmt.Fprintf(&s, "- Name: %s\n", b.ProfileName)
+	}
+	if b.Niche != "" {
+		fmt.Fprintf(&s, "- Niche: %s\n", b.Niche)
+	}
+	if b.Description != "" {
+		fmt.Fprintf(&s, "- Notes (tone, audience, do and don't): %s\n", b.Description)
+	}
+	if b.StoryTone != "" {
+		fmt.Fprintf(&s, "- TONE of its storytelling (the owner's words, any language; follow it in every line you write): %s\n", b.StoryTone)
+	}
+	if b.StoryPacing != "" {
+		fmt.Fprintf(&s, "- PACING of its storytelling (the owner's words, any language; follow it in the rhythm of the shots, the beats and the lines): %s\n", b.StoryPacing)
+	}
 	return s.String()
 }
 

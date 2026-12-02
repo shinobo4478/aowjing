@@ -133,6 +133,8 @@ type Profile struct {
 	NarratorVoice string             `json:"narrator_voice"`
 	DefaultFormat string             `json:"default_format"`
 	DefaultCamera string             `json:"default_camera"`
+	StoryTone     string             `json:"story_tone"`
+	StoryPacing   string             `json:"story_pacing"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 	CoverImageID  pgtype.UUID        `json:"cover_image_id"`

@@ -160,17 +160,8 @@ func reviewPrompt(r ReviewRequest) string {
 		}
 		s.WriteString("\n")
 	}
-	if r.Brief.ProfileName != "" || r.Brief.Niche != "" || r.Brief.Description != "" {
-		s.WriteString("The channel this is for:\n")
-		if r.Brief.ProfileName != "" {
-			fmt.Fprintf(&s, "- Name: %s\n", r.Brief.ProfileName)
-		}
-		if r.Brief.Niche != "" {
-			fmt.Fprintf(&s, "- Niche: %s\n", r.Brief.Niche)
-		}
-		if r.Brief.Description != "" {
-			fmt.Fprintf(&s, "- Notes (tone, audience, do and don't): %s\n", r.Brief.Description)
-		}
+	if block := channelBlock(r.Brief); block != "" {
+		s.WriteString(block)
 	}
 	s.WriteString(userCastBlock(r.Brief.Cast))
 	s.WriteString("\nReply with the JSON only.")

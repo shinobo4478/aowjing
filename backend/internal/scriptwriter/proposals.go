@@ -115,20 +115,10 @@ func shotsBlock(shots []string) string {
 }
 
 func briefBlock(b Brief) string {
-	var s strings.Builder
-	if b.ProfileName != "" || b.Niche != "" || b.Description != "" {
-		s.WriteString("\nThe channel this is for:\n")
-		if b.ProfileName != "" {
-			fmt.Fprintf(&s, "- Name: %s\n", b.ProfileName)
-		}
-		if b.Niche != "" {
-			fmt.Fprintf(&s, "- Niche: %s\n", b.Niche)
-		}
-		if b.Description != "" {
-			fmt.Fprintf(&s, "- Notes (tone, audience, do and don't): %s\n", b.Description)
-		}
+	if block := channelBlock(b); block != "" {
+		return "\n" + block
 	}
-	return s.String()
+	return ""
 }
 
 // castPrompt starts with "Propose the cast." which is also how the fake model (local
