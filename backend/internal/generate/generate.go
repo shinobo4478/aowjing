@@ -68,6 +68,10 @@ type Request struct {
 	// Task, when set, forces Gemini Omni's mode (generation_config.video_config.task), e.g. "reference_to_video"
 	// (an experiment: without it the model guesses each picture's role from the prompt).
 	Task string
+	// NoFirstFrame (an experiment, with Task): the pictures sent are only the References, no first frame; Opening says what
+	// the clip starts on, in words.
+	NoFirstFrame bool
+	Opening      string
 }
 
 // Reference is one reference picture: its bytes and a short English label saying who or what it shows
