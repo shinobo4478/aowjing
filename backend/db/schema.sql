@@ -288,10 +288,10 @@ CREATE TABLE IF NOT EXISTS video_shots (
     -- Who is IN this shot, as ids of the video's cast members (the reference pictures a clip is given):
     -- NULL = the whole cast of the video (what it was before this column), '{}' = nobody.
     cast_ids    uuid[],
-    -- Which pictures a Gemini Omni clip is given besides its first frame: 'auto' = the cast's reference pictures when the
-    -- clip is 10 s or less, the first frame alone above that (Google refuses more over 10 s); 'frame' = the first frame
-    -- alone (who is in it is already drawn in the picture); 'refs' = always the references (refused over 10 s); 'task' = EXPERIMENT: the references go along and Omni's mode is forced to reference_to_video (no 10 s limit); 'refonly' = EXPERIMENT: no first frame at all, only the references + reference_to_video, the opening scene told in words.
-    clip_refs   text        NOT NULL DEFAULT 'auto' CHECK (clip_refs IN ('auto', 'frame', 'refs', 'task', 'refonly')),
+    -- Which pictures a Gemini Omni clip is given: 'auto' = the shot's first frame, plus the cast's reference pictures when
+    -- the clip is 10 s or less (Google refuses a longer clip with references); 'refonly' = no first frame at all, only the
+    -- references with Omni's reference_to_video mode, the opening scene told in words (no 10 s limit).
+    clip_refs   text        NOT NULL DEFAULT 'auto' CHECK (clip_refs IN ('auto', 'refonly')),
     -- The shot as an ordered list of BEATS, each [{"prompt": English, "promptTh": Thai, "seconds": n}], for a
     -- clip that cuts between views inside one take (Kling 4.0 multi_prompt: one start picture, a prompt and
     -- a length per beat). '[]' = an ordinary shot (prompt + seconds as before). When it is set, the shot's

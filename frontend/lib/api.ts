@@ -968,7 +968,7 @@ export function assignShotCast(videoId: string, all = false) {
 }
 
 /** Chooses which pictures an Omni clip of the shot gets besides its first frame: auto | frame | refs. */
-export function setShotClipRefs(videoId: string, shotId: string, mode: "auto" | "frame" | "refs" | "task" | "refonly") {
+export function setShotClipRefs(videoId: string, shotId: string, mode: "auto" | "refonly") {
   return request<{ shot: Shot }>(`/videos/${videoId}/shots/${shotId}/clip-refs`, {
     method: "PUT",
     body: JSON.stringify({ mode }),

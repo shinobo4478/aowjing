@@ -7,8 +7,9 @@ import (
 )
 
 // clipRefsModes are the choices of "which pictures does an Omni clip get besides its first frame".
-// "task" is an experiment: the references go along and Omni's mode is forced to reference_to_video.
-var clipRefsModes = map[string]bool{"auto": true, "frame": true, "refs": true, "task": true, "refonly": true}
+// Two choices: "auto" (the shot's first frame; the cast's references too when the clip is 10 s or less) and
+// "refonly" (no first frame: the references and Omni's reference_to_video mode, the opening scene in words).
+var clipRefsModes = map[string]bool{"auto": true, "refonly": true}
 
 // setShotClipRefs chooses what an Omni clip of the shot is given: "auto" (the cast's reference pictures
 // up to 10 s, the first frame alone above that), "frame" (the first frame alone: who is in it is already
@@ -30,7 +31,7 @@ func (h *Handler) setShotClipRefs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !clipRefsModes[body.Mode] {
-		writeFieldError(w, "mode", "Choose auto, frame, refs, task or refonly.")
+		writeFieldError(w, "mode", "Choose auto or refonly.")
 		return
 	}
 	updated, err := h.q.SetShotClipRefs(r.Context(), sqlc.SetShotClipRefsParams{ID: shot.ID, ClipRefs: body.Mode})

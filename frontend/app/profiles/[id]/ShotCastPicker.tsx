@@ -33,7 +33,7 @@ export default function ShotCastPicker({
   if (members.length === 0) return null;
   const custom = shot.castIds !== null;
 
-  async function saveClipRefs(mode: "auto" | "frame" | "refs" | "task" | "refonly") {
+  async function saveClipRefs(mode: "auto" | "refonly") {
     setSaving(true);
     try {
       onChanged(await setShotClipRefs(videoId, shot.id, mode));
@@ -94,17 +94,14 @@ export default function ShotCastPicker({
               value={shot.clipRefs ?? "auto"}
               disabled={disabled || saving}
               options={[
-                { value: "auto", label: "อัตโนมัติ" },
-                { value: "frame", label: "รูปที่เจนเอง (เฟรมแรกอย่างเดียว)" },
-                { value: "refs", label: "รูปอ้างอิง (ไม่เกิน 10 วินาที)" },
-                { value: "task", label: "ทดลอง: บังคับโหมดรูปอ้างอิง" },
-                { value: "refonly", label: "ทดลอง: รูปอ้างอิงล้วน (ไม่ส่งเฟรมแรก)" },
+                { value: "auto", label: "อัตโนมัติ (ใช้รูปเริ่มต้น)" },
+                { value: "refonly", label: "รูปอ้างอิงล้วน (reference to video)" },
               ]}
-              onChange={(v) => void saveClipRefs(v as "auto" | "frame" | "refs" | "task" | "refonly")}
+              onChange={(v) => void saveClipRefs(v as "auto" | "refonly")}
             />
           </Space>
           <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 2 }}>
-            Gemini ไม่รับรูปอ้างอิงถ้าคลิปยาวเกิน 10 วินาที: อัตโนมัติ = ส่งรูปอ้างอิงเมื่อคลิปไม่เกิน 10 วินาที นอกนั้นส่งเฟรมแรกอย่างเดียว (ยาน/ตัวละครที่อยู่ในรูปเริ่มต้นแล้วจะยังอยู่) · ตัวเลือกทดลอง: ส่งรูปอ้างอิงพร้อมสั่ง Google ให้ใช้โหมด reference_to_video ได้ทุกความยาว ผลลองแล้ว: เฟรมแรกไม่ถูกล็อกและพื้นหลังรูป caster รั่ว · ตัวเลือกรูปอ้างอิงล้วน ไม่ส่งเฟรมแรกเลย ให้ตัวละครมาจากรูป caster อย่างเดียว ฉากเปิดบอกด้วยข้อความ (ต้องมีตัวละครในช็อตอย่างน้อยหนึ่งตัว)
+            อัตโนมัติ: ส่งรูปเริ่มต้นของช็อตเป็นเฟรมแรก และถ้าคลิปไม่เกิน 10 วินาทีส่งรูป caster ไปด้วย (Gemini ไม่รับรูปอ้างอิงเพิ่มเมื่อคลิปยาวเกิน 10 วินาที ตัวละครที่อยู่ในรูปเริ่มต้นแล้วจะยังอยู่) · รูปอ้างอิงล้วน: ไม่ส่งรูปเริ่มต้นเลย ตัวละครมาจากรูป caster ฉากมาจากข้อความ ใช้ได้ทุกความยาว (ต้องมี caster ในช็อตอย่างน้อยหนึ่งตัว ฉากข้ามช็อตยังไม่ได้ทดสอบ)
           </Typography.Text>
         </div>
       )}
