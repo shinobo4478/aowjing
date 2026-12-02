@@ -32,10 +32,12 @@ const (
 )
 
 type castDTO struct {
-	ID       string   `json:"id"`
-	Role     string   `json:"role"`
-	Name     string   `json:"name"`
-	Note     string   `json:"note"`
+	ID   string `json:"id"`
+	Role string `json:"role"`
+	Name string `json:"name"`
+	Note string `json:"note"`
+	// CallName is the English words the prompts use for this member ("" = its role's own words).
+	CallName string   `json:"callName"`
 	ImageIDs []string `json:"imageIds"`
 }
 
@@ -43,19 +45,22 @@ func toCastDTO(m sqlc.CastMember, imageIDs []string) castDTO {
 	if imageIDs == nil {
 		imageIDs = []string{}
 	}
-	return castDTO{ID: pgconv.UUIDString(m.ID), Role: m.Role, Name: m.Name, Note: m.Note, ImageIDs: imageIDs}
+	return castDTO{ID: pgconv.UUIDString(m.ID), Role: m.Role, Name: m.Name, Note: m.Note, CallName: m.CallName, ImageIDs: imageIDs}
 }
 
 type castInput struct {
 	Role string `json:"role"`
 	Name string `json:"name"`
 	Note string `json:"note"`
+	// CallName: see castDTO. Optional; English only.
+	CallName string `json:"callName"`
 }
 
 // validate trims the input and returns the field errors, empty when fine.
 func (in *castInput) validate() map[string]string {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Note = strings.TrimSpace(in.Note)
+	in.CallName = strings.TrimSpace(in.CallName)
 	errs := map[string]string{}
 	if !studio.ValidCastRole(in.Role) || in.Role == string(studio.RoleStyle) {
 		// A style frame is the profile's look, kept on the profile (profiles/style_frame.go), never in a film's cast.
@@ -68,6 +73,9 @@ func (in *castInput) validate() map[string]string {
 	}
 	if utf8.RuneCountInString(in.Note) > maxCastNoteRunes {
 		errs["note"] = "The note must be " + strconv.Itoa(maxCastNoteRunes) + " characters or fewer."
+	}
+	if msg := studio.CallNameProblem(in.CallName); msg != "" {
+		errs["callName"] = msg
 	}
 	return errs
 }
@@ -125,6 +133,22 @@ func (h *Handler) listCast(w http.ResponseWriter, r *http.Request) {
 	h.castFull(w, r, v, http.StatusOK)
 }
 
+// callNameTaken: another member of list (not self) already has this call name.
+func callNameTaken(list []sqlc.CastMember, self pgtype.UUID, call string) bool {
+	for _, m := range list {
+		if m.ID != self && studio.SameCallName(m.CallName, call) {
+			return true
+		}
+	}
+	return false
+}
+
+func callNameTakenBody() map[string]any {
+	return map[string]any{"errors": map[string]string{
+		"callName": "Another member of this cast already has that call name. Give each one its own words.",
+	}}
+}
+
 // castFullBody is the 422 for a video whose cast has reached the limit.
 func castFullBody() map[string]any {
 	return map[string]any{"errors": map[string]string{
@@ -142,17 +166,21 @@ func (h *Handler) createCast(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	n, err := h.q.CountVideoCastMembers(r.Context(), v.ID)
+	own, err := h.q.ListVideoCastMembers(r.Context(), v.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
 		return
 	}
-	if n >= studio.MaxCastMembers {
+	if len(own) >= studio.MaxCastMembers {
 		writeJSON(w, http.StatusUnprocessableEntity, castFullBody())
 		return
 	}
+	if callNameTaken(own, pgtype.UUID{}, in.CallName) {
+		writeJSON(w, http.StatusUnprocessableEntity, callNameTakenBody())
+		return
+	}
 	m, err := h.q.CreateVideoCastMember(r.Context(), sqlc.CreateVideoCastMemberParams{
-		ProfileID: v.ProfileID, VideoID: v.ID, Role: in.Role, Name: in.Name, Note: in.Note,
+		ProfileID: v.ProfileID, VideoID: v.ID, Role: in.Role, Name: in.Name, Note: in.Note, CallName: in.CallName,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
@@ -206,6 +234,10 @@ func (h *Handler) importCast(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "This video's cast already has that library member.")
 		return
 	}
+	if callNameTaken(own, pgtype.UUID{}, src.CallName) {
+		writeError(w, http.StatusConflict, "Another member of this video's cast already has the call name \""+src.CallName+"\". Change one of them first.")
+		return
+	}
 	// One transaction: a member without its pictures would be a half copy.
 	tx, err := h.db.Begin(r.Context())
 	if err != nil {
@@ -215,7 +247,7 @@ func (h *Handler) importCast(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context()) // a no-op after Commit
 	qtx := h.q.WithTx(tx)
 	m, err := qtx.CreateVideoCastMember(r.Context(), sqlc.CreateVideoCastMemberParams{
-		ProfileID: v.ProfileID, VideoID: v.ID, Role: src.Role, Name: src.Name, Note: src.Note,
+		ProfileID: v.ProfileID, VideoID: v.ID, Role: src.Role, Name: src.Name, Note: src.Note, CallName: src.CallName,
 	})
 	if err == nil {
 		err = qtx.CopyCastImages(r.Context(), sqlc.CopyCastImagesParams{CastID: src.ID, Column2: m.ID})
@@ -271,6 +303,10 @@ func (h *Handler) toLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "The library already has that member.")
 		return
 	}
+	if callNameTaken(lib, pgtype.UUID{}, src.CallName) {
+		writeError(w, http.StatusConflict, "Another library member already has the call name \""+src.CallName+"\". Change one of them first.")
+		return
+	}
 	if len(lib) >= studio.MaxCastMembers {
 		writeJSON(w, http.StatusUnprocessableEntity, castFullBody())
 		return
@@ -283,7 +319,7 @@ func (h *Handler) toLibrary(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	qtx := h.q.WithTx(tx)
 	m, err := qtx.CreateCastMember(r.Context(), sqlc.CreateCastMemberParams{
-		ProfileID: v.ProfileID, Role: src.Role, Name: src.Name, Note: src.Note,
+		ProfileID: v.ProfileID, Role: src.Role, Name: src.Name, Note: src.Note, CallName: src.CallName,
 	})
 	if err == nil {
 		err = qtx.CopyCastImages(r.Context(), sqlc.CopyCastImagesParams{CastID: src.ID, Column2: m.ID})
@@ -330,8 +366,17 @@ func (h *Handler) updateCast(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	own, err := h.q.ListVideoCastMembers(r.Context(), v.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to update the cast member.")
+		return
+	}
+	if callNameTaken(own, castID, in.CallName) {
+		writeJSON(w, http.StatusUnprocessableEntity, callNameTakenBody())
+		return
+	}
 	m, err := h.q.UpdateVideoCastMember(r.Context(), sqlc.UpdateVideoCastMemberParams{
-		ID: castID, VideoID: v.ID, Role: in.Role, Name: in.Name, Note: in.Note,
+		ID: castID, VideoID: v.ID, Role: in.Role, Name: in.Name, Note: in.Note, CallName: in.CallName,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "Cast member not found.")
@@ -381,7 +426,7 @@ func (h *Handler) deleteCast(w http.ResponseWriter, r *http.Request) {
 // and note and the same stored pictures (linked). q may be a transaction.
 func copyIntoVideo(ctx context.Context, q *sqlc.Queries, v sqlc.Video, src sqlc.CastMember) (sqlc.CastMember, error) {
 	m, err := q.CreateVideoCastMember(ctx, sqlc.CreateVideoCastMemberParams{
-		ProfileID: v.ProfileID, VideoID: v.ID, Role: src.Role, Name: src.Name, Note: src.Note,
+		ProfileID: v.ProfileID, VideoID: v.ID, Role: src.Role, Name: src.Name, Note: src.Note, CallName: src.CallName,
 	})
 	if err != nil {
 		return m, err

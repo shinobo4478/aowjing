@@ -25,14 +25,14 @@ WHERE id = $1 AND profile_id = $2;
 SELECT count(*) FROM cast_members WHERE profile_id = $1 AND video_id IS NULL;
 
 -- name: CreateCastMember :one
-INSERT INTO cast_members (profile_id, role, name, note, position)
-VALUES ($1, $2, $3, $4,
+INSERT INTO cast_members (profile_id, role, name, note, call_name, position)
+VALUES ($1, $2, $3, $4, $5,
         COALESCE((SELECT max(position) FROM cast_members WHERE profile_id = $1 AND video_id IS NULL), 0) + 1)
 RETURNING *;
 
 -- name: UpdateCastMember :one
 UPDATE cast_members
-SET role = $3, name = $4, note = $5
+SET role = $3, name = $4, note = $5, call_name = $6
 WHERE id = $1 AND profile_id = $2
 RETURNING *;
 
@@ -97,14 +97,14 @@ WHERE id = $1 AND video_id = $2;
 SELECT count(*) FROM cast_members WHERE video_id = $1;
 
 -- name: CreateVideoCastMember :one
-INSERT INTO cast_members (profile_id, video_id, role, name, note, position)
-VALUES ($1, $2, $3, $4, $5,
+INSERT INTO cast_members (profile_id, video_id, role, name, note, call_name, position)
+VALUES ($1, $2, $3, $4, $5, $6,
         COALESCE((SELECT max(position) FROM cast_members WHERE video_id = $2), 0) + 1)
 RETURNING *;
 
 -- name: UpdateVideoCastMember :one
 UPDATE cast_members
-SET role = $3, name = $4, note = $5
+SET role = $3, name = $4, note = $5, call_name = $6
 WHERE id = $1 AND video_id = $2
 RETURNING *;
 

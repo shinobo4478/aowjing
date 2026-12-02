@@ -155,7 +155,7 @@ func inShot(ids []pgtype.UUID, id pgtype.UUID) bool {
 
 // omniLabel says who a picture shows, with the role words the rest of the app uses.
 func omniLabel(m sqlc.CastMember) string {
-	s := fmt.Sprintf("%q, %s", strings.TrimSpace(m.Name), studio.RolePhrase(studio.CastRole(m.Role)))
+	s := fmt.Sprintf("%q, %s", strings.TrimSpace(m.Name), studio.MemberPhrase(studio.CastRole(m.Role), m.CallName))
 	if note := strings.TrimSpace(m.Note); note != "" {
 		s += " (" + note + ")"
 	}

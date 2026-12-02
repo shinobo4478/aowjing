@@ -208,8 +208,11 @@ export function noteHeadNoun(note: string): string {
 }
 
 /** True when a prompt names the member: by its name, or by the plain noun its note is about. */
-export function memberNamedIn(m: { name: string; note?: string }, ...prompts: string[]): boolean {
+export function memberNamedIn(m: { name: string; note?: string; callName?: string }, ...prompts: string[]): boolean {
   if (isNamedIn(m.name, ...prompts)) return true;
+  // The call name is the very words the writer was told to use for this member.
+  const call = (m.callName ?? "").trim().toLowerCase();
+  if (call !== "" && prompts.join("\n").toLowerCase().includes(call)) return true;
   const noun = noteHeadNoun(m.note ?? "");
   return noun !== "" && new RegExp("\\b" + noun + "s?\\b", "i").test(prompts.join("\n"));
 }
@@ -221,6 +224,8 @@ export interface ShotCastMember {
   name: string;
   /** The member's English note (optional): its noun counts as naming it. */
   note?: string;
+  /** Its call name (optional): the words the English prompts use for it. */
+  callName?: string;
 }
 
 /**

@@ -282,6 +282,8 @@ export interface CastInput {
   role: CastRole;
   name: string;
   note: string;
+  /** English, optional; unique within one cast. */
+  callName?: string;
 }
 
 export function createCastMember(profileId: string, input: CastInput) {

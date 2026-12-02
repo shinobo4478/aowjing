@@ -112,8 +112,8 @@ export default function CastSection({
     form.resetFields();
     form.setFieldsValue(
       target === "new"
-        ? { role: members.some((m) => m.role === "hero") ? "costar" : "hero", name: "", note: "" }
-        : { role: target.role, name: target.name, note: target.note },
+        ? { role: members.some((m) => m.role === "hero") ? "costar" : "hero", name: "", note: "", callName: "" }
+        : { role: target.role, name: target.name, note: target.note, callName: target.callName ?? "" },
     );
     setEditing(target);
   }
@@ -209,6 +209,11 @@ export default function CastSection({
                   <span>
                     <Tag color={m.role === "hero" ? "gold" : undefined}>{roleLabel(m.role)}</Tag>
                     {m.name}
+                    {m.callName && (
+                      <Tag style={{ marginLeft: 8 }} variant="outlined">
+                        {m.callName}
+                      </Tag>
+                    )}
                     {m.note && (
                       <Typography.Text type="secondary" style={{ marginLeft: 8, fontWeight: 400 }}>
                         {m.note}
@@ -367,6 +372,14 @@ export default function CastSection({
             extra="สภาพหรือรายละเอียดที่รูปแสดง เขียนเป็นภาษาอังกฤษ เช่น “red jersey”, “cap open” เพราะโน้ตถูกส่งให้โมเดลภาพตามที่พิมพ์ (ชื่อเป็นภาษาไทยได้)"
           >
             <Input maxLength={150} autoComplete="off" placeholder="e.g. cap open" />
+          </Form.Item>
+          <Form.Item
+            label="คำเรียกในพรอมต์ · Call name (optional)"
+            name="callName"
+            extra="คำภาษาอังกฤษที่ AI ใช้เรียกตัวนี้ในพรอมต์ภาพและคลิป ตั้งให้ไม่ซ้ำกันเมื่อมีตัวละครที่คล้ายกัน เช่น “the older sister” กับ “the younger sister” ถ้าเว้นว่าง ระบบเรียกตามบทบาท (the lead character, another character) ซึ่งแยกสองคนที่เหมือนกันไม่ได้"
+            rules={[{ pattern: /^[^\u0E00-\u0E7F"\\]*$/, message: "English only, no quotation marks." }]}
+          >
+            <Input maxLength={60} autoComplete="off" placeholder="e.g. the older sister" />
           </Form.Item>
         </Form>
       </Modal>

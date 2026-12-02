@@ -308,7 +308,7 @@ func (h *Handler) proposalContext(w http.ResponseWriter, r *http.Request, row sq
 		return pc, false
 	}
 	for _, m := range members {
-		pc.cast = append(pc.cast, scriptwriter.CastNote{Role: m.Role, Name: m.Name, Note: m.Note})
+		pc.cast = append(pc.cast, scriptwriter.CastNote{Role: m.Role, Name: m.Name, Note: m.Note, Call: m.CallName})
 	}
 	return pc, true
 }

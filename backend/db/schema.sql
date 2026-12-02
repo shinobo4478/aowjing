@@ -237,6 +237,11 @@ ALTER TABLE cast_members
     ADD COLUMN IF NOT EXISTS video_id uuid REFERENCES videos (id) ON DELETE CASCADE;
 CREATE INDEX IF NOT EXISTS cast_members_video_id_idx ON cast_members (video_id) WHERE video_id IS NOT NULL;
 
+-- The words the English prompts use for this member ("the older sister"): English only, one per member
+-- of a library or of a video. '' = the role's own words ("the lead character", "another character").
+ALTER TABLE cast_members
+    ADD COLUMN IF NOT EXISTS call_name text NOT NULL DEFAULT '';
+
 -- One shot of a video: the editable PLAN (prompt, length, starting picture).
 -- Every press of Generate on it makes a normal row in `generations` (see
 -- generations.shot_id), so retakes keep their history and cost. At most 12 per

@@ -1146,7 +1146,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, m := range chosen {
-		brief.Cast = append(brief.Cast, scriptwriter.CastNote{Role: m.Role, Name: m.Name, Note: m.Note})
+		brief.Cast = append(brief.Cast, scriptwriter.CastNote{Role: m.Role, Name: m.Name, Note: m.Note, Call: m.CallName})
 	}
 	if brief.Mode == scriptwriter.ModeProduct || brief.Mode == scriptwriter.ModeReview {
 		product, msg, err := h.productNote(r.Context(), body.ProductID)
@@ -1288,7 +1288,7 @@ func (h *Handler) castNotes(ctx context.Context, videoID pgtype.UUID) ([]scriptw
 	}
 	out := make([]scriptwriter.CastNote, len(members))
 	for i, m := range members {
-		out[i] = scriptwriter.CastNote{Role: m.Role, Name: m.Name, Note: m.Note}
+		out[i] = scriptwriter.CastNote{Role: m.Role, Name: m.Name, Note: m.Note, Call: m.CallName}
 	}
 	return out, nil
 }

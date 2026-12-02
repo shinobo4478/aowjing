@@ -385,6 +385,8 @@ export interface CastMember {
   name: string;
   /** Optional, e.g. "red kit" or "cap open"; goes into the prompt. */
   note: string;
+  /** The English words every prompt uses for this member ("the older sister"); "" = its role's own words. */
+  callName: string;
   /** Served by GET /images/{id}. */
   imageIds: string[];
 }

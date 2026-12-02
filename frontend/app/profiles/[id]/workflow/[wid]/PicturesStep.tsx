@@ -210,7 +210,7 @@ export default function PicturesStep({ ctx, status }: { ctx: WfCtx; status: Step
       const budget = c.models.maxPictures - (anySceneImage ? 1 : 0) - (c.state.format === "review" ? PRODUCT_PICTURES_IN_FRAME : 0);
       const preferred = c.state.cast?.done ? c.state.cast.castIds : null;
       const members = list.cast;
-      shotMembers = members.map((m) => ({ id: m.id, role: m.role, name: m.name, note: m.note }));
+      shotMembers = members.map((m) => ({ id: m.id, role: m.role, name: m.name, note: m.note, callName: m.callName }));
       castIds = pickCastIds(
         // Once the places are chosen a cast "place" would be a second, different picture of the
         // place in every shot: leave it out (the scene step owns the places).

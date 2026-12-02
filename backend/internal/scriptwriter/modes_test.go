@@ -192,3 +192,32 @@ func TestFlatRulesKeepSceneToBackgroundAndLayerIdeasOnTheCharacter(t *testing.T)
 		t.Error("other styles keep the place-style scene")
 	}
 }
+
+// A call name is what tells two similar characters apart: the writer is shown it beside the member, told
+// to use exactly those words (the picture step names the picture with the same words), and a member
+// without one is written as before.
+func TestCastCallNameReachesTheWriter(t *testing.T) {
+	cast := []CastNote{
+		{Role: "hero", Name: "มะลิ", Call: "the older sister"},
+		{Role: "costar", Name: "ดอกไม้", Note: "pink dress", Call: "the younger sister"},
+		{Role: "prop", Name: "ตุ๊กตา"},
+	}
+	p := userPrompt(Brief{Topic: "t", Shots: 2, Seconds: 4, Cast: cast})
+	for _, want := range []string{
+		`- hero: "มะลิ" | call name in the English fields: "the older sister"`,
+		`- costar: "ดอกไม้" (pink dress) | call name in the English fields: "the younger sister"`,
+		`- prop: "ตุ๊กตา"` + "\n",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("user prompt lacks %q:\n%s", want, p)
+		}
+	}
+	if sys := systemFor(Brief{Cast: cast}); !strings.Contains(sys, "CALL NAME") || !strings.Contains(sys, "exactly those words") {
+		t.Errorf("the cast rules must tell the writer to use the call names:\n%s", sys)
+	}
+	// The picture step names each picture with the same words.
+	picture := studio.Recipe{}.KeyframePrompt("x", 0, []studio.CastRef{{Role: studio.RoleHero, Name: "มะลิ", Call: "the older sister", Pictures: 1}}, false)
+	if !strings.Contains(picture, `"มะลิ", the older sister.`) {
+		t.Errorf("the picture prompt must use the call name:\n%s", picture)
+	}
+}

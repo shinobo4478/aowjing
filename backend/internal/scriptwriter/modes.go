@@ -51,6 +51,9 @@ type CastNote struct {
 	Role string // hero, costar, prop, place
 	Name string // as the owner typed it, often Thai
 	Note string
+	// Call is the member's call name, the English words every English prompt must use for it ("the older
+	// sister"); "" = the role's own words (see castRules).
+	Call string
 }
 
 // ProductNote is the catalog product a product video is about.
@@ -140,7 +143,7 @@ When the idea happens ON or INSIDE the character (digestion, weight on a body, a
 // English fields must hold no Thai letters, and a name is often Thai.
 const castRules = `
 CAST: the channel has these recurring subjects. Reference pictures fix how each one looks, and the studio sends those pictures when it makes a shot's picture, so use them wherever the story needs them (a shot may show any of them, or none).
-- In the English fields refer to them ONLY like this: the hero is "the lead character"; another character or a prop is a plain generic noun for what it is, taken from its name or note, never its looks (for example "the cat", "the coach", "the bottle"), and if two would get the same noun add "first" and "second"; a place is "the location". Never write their names in the English fields (names may be Thai and the English must hold no Thai letters), and never describe how they look.
+- In the English fields refer to them ONLY like this. A member that has a CALL NAME in the CAST list is always written with exactly those words (for example "the older sister"), in picture prompts AND in motion prompts, never another word for it and never shortened: the call names are what tells two similar characters apart, and the studio names each reference picture with the same words. A member without a call name: the hero is "the lead character"; another character or a prop is a plain generic noun for what it is, taken from its name or note, never its looks (for example "the cat", "the coach", "the bottle"), and if two would get the same noun add "first" and "second"; a place is "the location". Never write their names in the English fields (names may be Thai and the English must hold no Thai letters), and never describe how they look.
 - In the Thai twins, write the names as given.`
 
 // castShotRules is added when the video model is given reference pictures of the characters (Gemini Omni).
@@ -164,6 +167,9 @@ func userCastBlock(cast []CastNote) string {
 		fmt.Fprintf(&s, "- %s: %q", c.Role, c.Name)
 		if n := strings.TrimSpace(c.Note); n != "" {
 			fmt.Fprintf(&s, " (%s)", n)
+		}
+		if call := strings.TrimSpace(c.Call); call != "" {
+			fmt.Fprintf(&s, " | call name in the English fields: %q", call)
 		}
 		s.WriteString("\n")
 	}
