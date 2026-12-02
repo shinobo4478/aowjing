@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Checkbox, Segmented, Select, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Segmented, Select, Typography, Upload } from "antd";
 import {
   ApiError,
   createKeyframe,
@@ -9,11 +9,14 @@ import {
   getKeyframe,
   getKeyframeModels,
   getLatestKeyframe,
+  getProfile,
   imageSrc,
   listCast,
   listVideoCast,
   listPickableProducts,
+  uploadImage,
 } from "@/lib/api";
+import { shrinkPhoto } from "@/lib/photo";
 import { formatUsd } from "@/lib/format";
 import { memberNamedIn } from "@/lib/workflowPictures";
 import { hasThaiLetters, usePromptPair, type PromptPair, type PromptTexts } from "@/lib/promptPair";
@@ -24,6 +27,9 @@ import PromptPairField from "./PromptPairField";
 
 const POLL_EVERY_MS = 3000;
 const POLL_MAX_TRIES = 120; // 6 minutes; an image takes seconds to a minute
+
+/** What a redrawn photo becomes, for the hint above the photo box. */
+const videoStyleName = (s: string) => (s === "3d" ? "3D แบบ Pixar" : s === "2d" ? "2D แบบวาดแบน" : s);
 
 /** Most same-scene pictures one request may carry. Mirrors studio.MaxSceneReferences. */
 const MAX_SCENE_PICTURES = 2;
@@ -56,8 +62,12 @@ export default function KeyframePicker({
   context,
   scenePrefix,
   aspect,
+  restyleOnly = false,
 }: {
   profileId: string;
+  /** Making a picture for a CAST member from a real photo: the photo is required and nothing else
+   *  (no scene, no other cast, no product) goes along. */
+  restyleOnly?: boolean;
   /** The video the pictures are for: who may appear is THAT video's cast (plus the profile's style frame). Without it
    *  (the Generate dialog of a clip made from a template) the profile's library is offered. */
   videoId?: string;
@@ -148,6 +158,44 @@ export default function KeyframePicker({
   );
   const [keyframe, setKeyframe] = useState<Keyframe | null>(null);
   const [busy, setBusy] = useState(false);
+  // A real photograph to redraw in the profile's style (3d or 2d), once uploaded: its stored id.
+  const [sourceId, setSourceId] = useState("");
+  const [uploadingSource, setUploadingSource] = useState(false);
+  const [style, setStyle] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    getProfile(profileId)
+      .then((p) => {
+        if (!cancelled) setStyle(p.videoStyle);
+      })
+      .catch(() => {
+        /* the photo box simply stays hidden */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profileId]);
+  // (Not for an END picture: that one is made from the shot's own starting picture, only the pose changes.)
+  const canRestyle = style !== "" && style !== "realistic" && !sameCamera;
+  const restyling = canRestyle && sourceId !== "";
+
+  async function pickSource(file: File) {
+    if (file.type !== "image/jpeg" && file.type !== "image/png") {
+      message.error("Use a JPG or PNG photo.");
+      return;
+    }
+    setUploadingSource(true);
+    try {
+      const small = await shrinkPhoto(file);
+      const img = await uploadImage(small);
+      setSourceId(img.id);
+    } catch (err) {
+      const field = err instanceof ApiError && err.fieldErrors ? Object.values(err.fieldErrors)[0] : undefined;
+      message.error(field ?? (err instanceof Error ? err.message : "Could not upload the photo."));
+    } finally {
+      setUploadingSource(false);
+    }
+  }
 
   // The newest request's id, kept for the unmount cleanup below.
   const keyframeIdRef = useRef<string | null>(null);
@@ -248,24 +296,29 @@ export default function KeyframePicker({
         (shotCastIds != null
           ? shotCastIds.includes(m.id)
           : m.role === "hero" || (m.role !== "place" && memberNamedIn(m, pair.en, pair.th)))));
-  const tickedCast = cast.filter(isTicked);
+  const tickedCast = restyleOnly ? [] : cast.filter(isTicked);
   const castPictures = tickedCast.reduce((n, m) => n + m.imageIds.length, 0);
   // The ticked product pictures, in the list's order (the order they are sent).
-  const tickedProductPictures = products.flatMap((p) =>
-    p.pictures.filter((pic) => productTicks[pic.imageId]).map((pic) => ({ ...pic, product: p })),
-  );
+  const tickedProductPictures = restyleOnly
+    ? []
+    : products.flatMap((p) =>
+        p.pictures.filter((pic) => productTicks[pic.imageId]).map((pic) => ({ ...pic, product: p })),
+      );
   // Which products the dialog lists: in a video, only the video's own product until the owner asks for more
   // (a video that is not about a product shows none, so a product never looks as if it were chosen).
   const shownProducts =
     videoId && !moreProducts ? products.filter((p) => videoProductId && p.id === videoProductId) : products;
   const hiddenProducts = products.length - shownProducts.length;
   const tickedProductIds = new Set(tickedProductPictures.map((x) => x.product.id));
-  const effectiveRefs = castPictures + sceneIds.length + tickedProductPictures.length;
+  // A redrawn photo takes the place of the scene pictures (the two cannot be combined).
+  const effectiveRefs = castPictures + (restyling ? 1 : sceneIds.length) + tickedProductPictures.length;
   const maxPictures = info?.maxPictures ?? 6;
   const tooManyPictures = effectiveRefs > maxPictures;
   // A picture needs a description in either language (the Thai is translated
   // when the pictures are made).
-  const promptTooShort = Math.max(pair.th.trim().length, pair.en.trim().length) < 3;
+  // With a photo to redraw the description is only notes and may be empty.
+  const promptTooShort = !restyling && Math.max(pair.th.trim().length, pair.en.trim().length) < 3;
+  const needsPhoto = restyleOnly && !restyling;
   // A count in the description ("exactly three bottles"): image models often get
   // it wrong, so a few candidates give a chance of one with the right number.
   const countHint = pair.en.match(/\b(?:exactly\s+)?(?:two|three|four|five|six|seven|eight|nine|ten|[2-9]|10)\s+(?:[a-z-]+\s+){0,2}[a-z]+s\b/i)?.[0] ?? "";
@@ -290,13 +343,14 @@ export default function KeyframePicker({
         return;
       }
     }
-    if (english.trim() === "") return;
+    if (!restyling && english.trim() === "") return;
     if (hasThaiLetters(english)) {
       message.error("The English box contains Thai. Press “แปลเป็นอังกฤษ” first.");
       return;
     }
     // The scene (kept once on the video) goes in front of this shot's own description.
-    const full = scenePrefix?.trim() ? `${scenePrefix.trim()} ${english.trim()}` : english;
+    // (The photo already shows the place, so a redrawn photo gets no scene text.)
+    const full = !restyling && scenePrefix?.trim() ? `${scenePrefix.trim()} ${english.trim()}` : english;
     const total = chosenModel.priceUsd * count;
     modal.confirm({
       title: `Make ${count} picture${count === 1 ? "" : "s"}?`,
@@ -307,10 +361,12 @@ export default function KeyframePicker({
             <strong>{formatUsd(total)}</strong>, charged to your fal.ai credits.
           </p>
           <p style={{ margin: "0 0 8px", fontSize: 13 }}>
-            <strong>English sent to the AI:</strong> {full}
+            <strong>English sent to the AI:</strong> {full || "(no notes)"}
           </p>
           <p style={{ margin: 0 }}>
-            {sceneIds.length > 0
+            {restyling
+              ? "The photo will be redrawn in this profile's style, keeping its composition. "
+              : sceneIds.length > 0
               ? sameCamera
                 ? "The starting picture will be kept exactly, except for the pose. "
                 : `The scene of ${sceneIds.length} other shot${sceneIds.length === 1 ? "" : "s"} will be kept. `
@@ -345,8 +401,9 @@ export default function KeyframePicker({
           count,
           castIds: tickedCast.map((m) => m.id),
           productPictureIds: tickedProductPictures.map((x) => x.imageId),
-          sceneImageIds: sceneIds,
-          sameCamera: sameCamera && sceneIds.length > 0,
+          sceneImageIds: restyling ? [] : sceneIds,
+          sameCamera: !restyling && sameCamera && sceneIds.length > 0,
+          sourceImageId: restyling ? sourceId : undefined,
           context,
           aspect,
         }),
@@ -367,12 +424,59 @@ export default function KeyframePicker({
 
   return (
     <div style={{ marginTop: 8 }}>
+      {canRestyle ? (
+        <div style={{ marginBottom: 12, padding: 12, border: "1px dashed var(--ant-color-border, #d9d9d9)", borderRadius: 8 }}>
+          <Typography.Text strong>
+            {restyleOnly ? "รูปจริงต้นแบบ · Source photo" : "แปลงจากรูปจริง · Redraw a real photo (optional)"}
+          </Typography.Text>
+          <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: "4px 0 8px" }}>
+            ใส่รูปถ่ายจริง AI จะวาดใหม่เป็นสไตล์ของช่องนี้ ({videoStyleName(style)}) โดยคงองค์ประกอบ ท่าทาง และสิ่งที่อยู่ในภาพ
+            ช่องคำอธิบายด้านล่างใช้บอกสิ่งที่อยากเปลี่ยน (เว้นว่างได้) · ใช้เฉพาะรูปที่คุณมีสิทธิ์ใช้
+            {restyleOnly ? "" : " · รูปต้นแบบแทนที่ “รูปฉากเดียวกัน” ด้านล่าง"}
+          </Typography.Paragraph>
+          {sourceId ? (
+            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              {/* Served by the API with the session cookie, so next/image cannot optimize it. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={imageSrc(sourceId)}
+                alt="Source photo"
+                style={{ width: 64, height: 64, objectFit: "cover", borderRadius: 8 }}
+              />
+              <Button type="text" size="small" onClick={() => setSourceId("")}>
+                เอารูปต้นแบบออก
+              </Button>
+            </div>
+          ) : (
+            <Upload
+              accept="image/png,image/jpeg"
+              maxCount={1}
+              showUploadList={false}
+              beforeUpload={(file) => {
+                void pickSource(file);
+                return false;
+              }}
+            >
+              <Button loading={uploadingSource}>เลือกรูปจริง…</Button>
+            </Upload>
+          )}
+        </div>
+      ) : restyleOnly && style !== "" ? (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title="ช่องแบบ realistic ใช้รูปถ่ายจริงได้เลย ไม่ต้องแปลงเป็นสไตล์"
+        />
+      ) : null}
       <PromptPairField
         pair={pair}
         kind={sameCamera ? "endPicture" : "picture"}
-        title={sameCamera ? "ภาพจบ · End picture" : "ภาพ · Picture"}
+        title={restyling ? "สิ่งที่อยากเปลี่ยน · Notes (optional)" : sameCamera ? "ภาพจบ · End picture" : "ภาพ · Picture"}
         hint={
-          sameCamera
+          restyling
+            ? "เว้นว่างได้ หรือบอกสิ่งที่อยากให้ต่างจากรูปจริง เช่น ให้ตัวละครเป็นหมีสีน้ำตาล ฉากหลังเรียบสีอ่อน"
+            : sameCamera
             ? "เฉพาะสิ่งที่เปลี่ยน (ท่าหรือตำแหน่ง) กล้อง ห้อง และแสงเหมือนภาพเริ่มต้นทุกอย่าง"
             : "ใครอยู่ในภาพ อยู่ที่ไหน แสงและบรรยากาศ พิมพ์เป็นภาษาไทยได้ ระบบแปลเป็นอังกฤษให้ตอนกดสร้างภาพ"
         }
@@ -413,7 +517,7 @@ export default function KeyframePicker({
         </Typography.Text>
       )}
 
-      {scenePictures.length > 0 && (
+      {!restyleOnly && !restyling && scenePictures.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <Typography.Text>
             {sameCamera
@@ -451,7 +555,7 @@ export default function KeyframePicker({
         </div>
       )}
 
-      {cast.length > 0 ? (
+      {restyleOnly ? null : cast.length > 0 ? (
         <div style={{ marginTop: 12 }}>
           <Typography.Text>ใครอยู่ในภาพนี้ · Who is in this picture:</Typography.Text>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 6 }}>
@@ -497,7 +601,7 @@ export default function KeyframePicker({
         </Typography.Paragraph>
       )}
 
-      {shownProducts.length > 0 && (
+      {!restyleOnly && shownProducts.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <Typography.Text>สินค้าในภาพนี้ · Product in this picture:</Typography.Text>
           {shownProducts.map((p) => (
@@ -542,7 +646,7 @@ export default function KeyframePicker({
         </div>
       )}
 
-      {hiddenProducts > 0 && (
+      {!restyleOnly && hiddenProducts > 0 && (
         <Button type="link" size="small" style={{ padding: 0, marginTop: 8 }} onClick={() => setMoreProducts(true)}>
           ＋ ใส่สินค้าในภาพนี้ ({hiddenProducts} รายการในแคตตาล็อก)
         </Button>
@@ -552,7 +656,7 @@ export default function KeyframePicker({
         <Button
           onClick={confirmMake}
           loading={busy || pair.busy || keyframe?.status === "pending"}
-          disabled={!chosenModel || promptTooShort || tooManyPictures}
+          disabled={!chosenModel || promptTooShort || tooManyPictures || needsPhoto}
         >
           {keyframe ? "Make new pictures" : "Make pictures"}
         </Button>

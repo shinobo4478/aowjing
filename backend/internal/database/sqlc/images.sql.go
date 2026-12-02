@@ -49,6 +49,7 @@ WHERE i.id = $1
   AND NOT EXISTS (SELECT 1 FROM cast_member_images c WHERE c.image_id = i.id)
   AND NOT EXISTS (SELECT 1 FROM product_images pi WHERE pi.image_id = i.id)
   AND NOT EXISTS (SELECT 1 FROM keyframe_images k WHERE k.image_id = i.id)
+  AND NOT EXISTS (SELECT 1 FROM keyframes kf WHERE i.id = ANY (kf.extra_image_ids) OR i.id = ANY (kf.cast_image_ids))
   AND NOT EXISTS (SELECT 1 FROM video_shots s WHERE s.image_id = i.id OR s.end_image_id = i.id)
   AND NOT EXISTS (SELECT 1 FROM profiles p WHERE p.cover_image_id = i.id)
 `

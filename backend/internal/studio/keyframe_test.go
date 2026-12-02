@@ -188,3 +188,21 @@ func TestKeyframePromptStyleReference(t *testing.T) {
 		t.Error("style must be a valid cast role")
 	}
 }
+
+func TestRestylePrompt(t *testing.T) {
+	r := For("3d")
+	got := r.RestylePrompt("", nil)
+	for _, want := range []string{"Picture 1 is a real photograph", "Pixar", "nothing in the result looks like a photograph"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("restyle prompt misses %q: %q", want, got)
+		}
+	}
+	if strings.Contains(got, "Notes for the redrawing") {
+		t.Errorf("no notes were given: %q", got)
+	}
+	// Notes and cast: the cast is numbered from 2 because the photo is picture 1.
+	got = r.RestylePrompt("the man is a bear", []CastRef{{Role: RoleHero, Name: "Bad", Pictures: 2}})
+	if !strings.Contains(got, "Pictures 2-3 are") || !strings.Contains(got, "Notes for the redrawing: the man is a bear") {
+		t.Errorf("cast must be numbered after the photo and the notes kept: %q", got)
+	}
+}
