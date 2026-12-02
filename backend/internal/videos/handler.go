@@ -89,6 +89,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Put("/{id}/shots/{shotId}/approved", h.setApproved)
 	r.Put("/{id}/shots/{shotId}/lipsync", h.setLipsync)
 	r.Put("/{id}/shots/{shotId}/cast", h.setShotCast)
+	r.Put("/{id}/shots/{shotId}/clip-refs", h.setShotClipRefs)
 	r.Get("/{id}/shots/{shotId}/attempts", h.listAttempts)
 	r.Put("/{id}/shots/{shotId}/take", h.setTake)
 	r.Post("/{id}/generate", h.generateShots)

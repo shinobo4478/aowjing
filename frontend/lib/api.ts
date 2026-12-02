@@ -967,6 +967,14 @@ export function assignShotCast(videoId: string, all = false) {
   );
 }
 
+/** Chooses which pictures an Omni clip of the shot gets besides its first frame: auto | frame | refs. */
+export function setShotClipRefs(videoId: string, shotId: string, mode: "auto" | "frame" | "refs") {
+  return request<{ shot: Shot }>(`/videos/${videoId}/shots/${shotId}/clip-refs`, {
+    method: "PUT",
+    body: JSON.stringify({ mode }),
+  }).then((r) => r.shot);
+}
+
 export function setShotLipsync(videoId: string, shotId: string, lipsyncModel: string) {
   return request<{ shot: Shot }>(`/videos/${videoId}/shots/${shotId}/lipsync`, {
     method: "PUT",

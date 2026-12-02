@@ -99,6 +99,8 @@ type shotDTO struct {
 	LipsyncModel string `json:"lipsyncModel"`
 	// CastIDs: who is in the shot (ids of the video's cast); null = the whole cast, [] = nobody.
 	CastIDs []string `json:"castIds"`
+	// ClipRefs: what an Omni clip is given besides its first frame: auto | frame | refs.
+	ClipRefs string `json:"clipRefs"`
 	// Beats: the shot told as ordered beats (a cut between them, Kling 4.0); [] for an ordinary shot.
 	// While it has beats, Seconds and Prompt are the beats added up and joined.
 	Beats []beat `json:"beats"`
@@ -153,6 +155,7 @@ func toShotDTO(s sqlc.VideoShot, latest *sqlc.ListShotLatestGenerationsRow, take
 		Approved:           s.Approved,
 		LipsyncModel:       s.LipsyncModel,
 		CastIDs:            castIDStrings(s.CastIds),
+		ClipRefs:           s.ClipRefs,
 		Beats:              beatsOrEmpty(s.Beats),
 		SceneID:            sceneIDString(s.SceneID),
 	}

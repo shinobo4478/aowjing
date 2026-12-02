@@ -770,6 +770,7 @@ export default function VideoEditor({
               shot={shot}
               cast={videoCast}
               disabled={busy}
+              clipRefsEnabled={(pricingFor(pricing, video.videoModel)?.referenceImages ?? 0) > 0}
               onChanged={(changed) => setShots((cur) => cur.map((s) => (s.id === changed.id ? changed : s)))}
             />
           )}
