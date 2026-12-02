@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { App, Checkbox, Segmented, Space, Typography } from "antd";
-import { setShotCast } from "@/lib/api";
+import { setShotCast, setShotClipRefs } from "@/lib/api";
 import type { CastMember, Shot } from "@/lib/types";
 
 /**
@@ -16,12 +16,15 @@ export default function ShotCastPicker({
   shot,
   cast,
   disabled,
+  clipRefsEnabled,
   onChanged,
 }: {
   videoId: string;
   shot: Shot;
   cast: CastMember[];
   disabled?: boolean;
+  /** The video's model sends reference pictures with a clip (Gemini Omni): show the choice of what the clip is given. */
+  clipRefsEnabled?: boolean;
   onChanged: (shot: Shot) => void;
 }) {
   const { message } = App.useApp();
@@ -29,6 +32,17 @@ export default function ShotCastPicker({
   const members = cast.filter((m) => m.role !== "style");
   if (members.length === 0) return null;
   const custom = shot.castIds !== null;
+
+  async function saveClipRefs(mode: "auto" | "frame" | "refs") {
+    setSaving(true);
+    try {
+      onChanged(await setShotClipRefs(videoId, shot.id, mode));
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "Failed to save the choice.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function save(ids: string[] | null) {
     setSaving(true);
@@ -68,6 +82,29 @@ export default function ShotCastPicker({
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           ไม่มีใครในช็อตนี้ (ไม่ส่งรูปตัวละคร)
         </Typography.Text>
+      )}
+      {clipRefsEnabled && (
+        <div style={{ flexBasis: "100%" }}>
+          <Space size={8} wrap>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              รูปที่ส่งให้ตอนสร้างคลิป
+            </Typography.Text>
+            <Segmented
+              size="small"
+              value={shot.clipRefs ?? "auto"}
+              disabled={disabled || saving}
+              options={[
+                { value: "auto", label: "อัตโนมัติ" },
+                { value: "frame", label: "รูปที่เจนเอง (เฟรมแรกอย่างเดียว)" },
+                { value: "refs", label: "รูปอ้างอิง (ไม่เกิน 10 วินาที)" },
+              ]}
+              onChange={(v) => void saveClipRefs(v as "auto" | "frame" | "refs")}
+            />
+          </Space>
+          <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 2 }}>
+            Gemini ไม่รับรูปอ้างอิงถ้าคลิปยาวเกิน 10 วินาที: อัตโนมัติ = ส่งรูปอ้างอิงเมื่อคลิปไม่เกิน 10 วินาที นอกนั้นส่งเฟรมแรกอย่างเดียว (ยาน/ตัวละครที่อยู่ในรูปเริ่มต้นแล้วจะยังอยู่)
+          </Typography.Text>
+        </div>
       )}
     </Space>
   );

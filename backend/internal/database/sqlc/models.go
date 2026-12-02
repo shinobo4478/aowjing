@@ -217,6 +217,7 @@ type VideoShot struct {
 	Approved           bool               `json:"approved"`
 	LipsyncModel       string             `json:"lipsync_model"`
 	CastIds            []pgtype.UUID      `json:"cast_ids"`
+	ClipRefs           string             `json:"clip_refs"`
 	Beats              []byte             `json:"beats"`
 	SceneID            pgtype.UUID        `json:"scene_id"`
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`

@@ -326,6 +326,8 @@ export interface Shot {
   /** Who is in the shot: ids of the video's cast members whose reference pictures go with the clip; null = the
    *  whole cast, [] = nobody. Changed by its own call (setShotCast). */
   castIds: string[] | null;
+  /** What an Omni clip is given besides its first frame: auto (cast pictures up to 10 s), frame (first frame alone), refs (always). */
+  clipRefs: "auto" | "frame" | "refs";
   /** The shot told as ordered beats a clip cuts between (Kling 4.0 multi_prompt); [] = an ordinary
    *  shot. While it has beats, `seconds` is their sum and `prompt` their texts in order. */
   beats: Beat[];

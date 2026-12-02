@@ -33,6 +33,19 @@ func (rn *Runner) omniReferences(ctx context.Context, row sqlc.GetGenerationRow,
 	if err != nil {
 		return nil, err
 	}
+	// The shot's own choice: "frame" = the first frame alone (who is in it is already drawn in the picture);
+	// "auto" = references up to 10 s, the first frame alone above that (Google refuses a longer clip that
+	// carries reference pictures); "refs" = always, and the generator then refuses over 10 s.
+	switch shot.ClipRefs {
+	case "frame":
+		return nil, nil
+	case "refs":
+	default:
+		if int(row.Seconds) > generate.OmniMaxSecondsWithReferences {
+			log.Printf("omni: shot %s is %d s: sent with its first frame alone (references are only for clips up to %d s)", pgconv.UUIDString(shot.ID), row.Seconds, generate.OmniMaxSecondsWithReferences)
+			return nil, nil
+		}
+	}
 	video, err := rn.q.GetVideo(ctx, shot.VideoID)
 	if err != nil {
 		return nil, err

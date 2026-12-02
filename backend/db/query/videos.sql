@@ -320,6 +320,14 @@ SET cast_ids = sqlc.narg('cast_ids')::uuid[],
 WHERE id = $1
 RETURNING *;
 
+-- Which pictures an Omni clip of this shot gets besides its first frame: auto | frame | refs.
+-- name: SetShotClipRefs :one
+UPDATE video_shots
+SET clip_refs = $2,
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
 -- A cast member left the video: take it out of every shot's list (a list that was NULL stays NULL).
 -- name: RemoveCastFromShots :exec
 UPDATE video_shots
