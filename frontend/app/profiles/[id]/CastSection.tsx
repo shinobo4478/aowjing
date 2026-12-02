@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, App, Button, Card, Empty, Form, Input, Modal, Popconfirm, Select, Tag, Typography, Upload } from "antd";
 import {
   addCastImage,
+  attachCastImage,
   type CastInput,
   ApiError,
   createCastMember,
@@ -21,6 +22,7 @@ import {
   updateVideoCastMember,
 } from "@/lib/api";
 import { ZoomableImage } from "@/components/ZoomableImage";
+import KeyframePicker from "./KeyframePicker";
 import { CAST_ROLES, makesVideo, type CastList, type CastMember, type ProviderKey } from "@/lib/types";
 
 /** Checks a picked file before uploading it; null = fine. The backend checks
@@ -76,6 +78,10 @@ export default function CastSection({
   const [editing, setEditing] = useState<CastMember | "new" | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
+  // The member a picture is being redrawn for from a real photo, and the candidate picked so far.
+  const [redrawFor, setRedrawFor] = useState<CastMember | null>(null);
+  const [redrawPick, setRedrawPick] = useState("");
+  const [redrawSaving, setRedrawSaving] = useState(false);
   const [form] = Form.useForm<CastInput>();
   // The profile's library, offered for import into a video's cast.
   const [library, setLibrary] = useState<CastMember[]>([]);
@@ -162,6 +168,22 @@ export default function CastSection({
       message.error(errorText(err, "Upload failed."));
     } finally {
       setUploadingFor(null);
+    }
+  }
+
+  // Puts the picked candidate on the member. It is attached BEFORE the dialog closes: closing throws the
+  // request away together with every candidate nothing uses.
+  async function attachRedrawn() {
+    if (!redrawFor || !redrawPick) return;
+    setRedrawSaving(true);
+    try {
+      await attachCastImage(profileId, redrawFor.id, redrawPick);
+      setRedrawFor(null);
+      load();
+    } catch (err) {
+      message.error(errorText(err, "Could not add the picture."));
+    } finally {
+      setRedrawSaving(false);
     }
   }
 
@@ -296,6 +318,17 @@ export default function CastSection({
                       {full ? `All ${maxPictures} used` : m.imageIds.length === 0 ? "Add a picture…" : "Add another…"}
                     </Button>
                   </Upload>
+                  {makesVideo(provider) && (
+                    <Button
+                      disabled={full}
+                      onClick={() => {
+                        setRedrawPick("");
+                        setRedrawFor(m);
+                      }}
+                    >
+                      สร้างจากรูปจริง…
+                    </Button>
+                  )}
                 </div>
                 {m.imageIds.length === 0 && (
                   <Typography.Text type="secondary" style={{ display: "block", marginTop: 8, fontSize: 13 }}>
@@ -338,6 +371,20 @@ export default function CastSection({
       <Typography.Text type="secondary" style={{ marginLeft: 12 }}>
         {members.length} of {maxMembers}
       </Typography.Text>
+
+      <Modal
+        open={redrawFor !== null}
+        title={redrawFor ? `สร้างรูปของ “${redrawFor.name}” จากรูปจริง` : ""}
+        okText="ใช้รูปนี้"
+        okButtonProps={{ disabled: !redrawPick }}
+        confirmLoading={redrawSaving}
+        onCancel={() => setRedrawFor(null)}
+        onOk={() => void attachRedrawn()}
+        destroyOnHidden
+        width={620}
+      >
+        {redrawFor && <KeyframePicker profileId={profileId} restyleOnly value={redrawPick} onChange={setRedrawPick} />}
+      </Modal>
 
       <Modal
         open={editing !== null}

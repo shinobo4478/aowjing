@@ -387,6 +387,9 @@ export function createKeyframe(input: {
   /** The frame shape of the video the pictures are for; each picture is cut to exactly it. Left
    *  out = the default (9:16). */
   aspect?: string;
+  /** A stored REAL photograph to redraw in the profile's style (3d or 2d): it goes first among the
+   *  references and the prompt then holds only notes (it may be empty). Not with scene pictures. */
+  sourceImageId?: string;
 }) {
   return request<{ keyframe: Keyframe }>("/keyframes", {
     method: "POST",

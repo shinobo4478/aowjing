@@ -260,6 +260,28 @@ func (r Recipe) KeyframePrompt(prompt string, sceneRefs int, cast []CastRef, sam
 	return out
 }
 
+// restyleInstruction is for a picture made FROM A REAL PHOTOGRAPH (the first reference picture): the photo
+// gives the composition and who or what is in it, the profile's style (the suffix added after it) gives how it
+// is drawn. A starting guess, not yet tried on a real model.
+const restyleInstruction = "Picture 1 is a real photograph, used only as the source. Redraw it completely in the style described at the end of this prompt: keep its composition, camera angle, framing, poses, objects and the layout of the scene, and keep every person, animal and object recognisable (the same proportions, hair, clothes, colours and number of things); change only how it is rendered, so that nothing in the result looks like a photograph."
+
+// RestylePrompt is the prompt of a picture redrawn from a real photograph in this style. The photo is
+// picture 1, so the cast (if any) is numbered from 2; notes is what the owner wants changed or said about
+// the redrawing and may be empty.
+func (r Recipe) RestylePrompt(notes string, cast []CastRef) string {
+	out := restyleInstruction
+	if c := castInstruction(1, cast); c != "" {
+		out += " " + c
+	}
+	if n := strings.TrimSpace(notes); n != "" {
+		out += " Notes for the redrawing: " + n
+	}
+	if r.KeyframeSuffix != "" {
+		out += "\n\n" + r.KeyframeSuffix
+	}
+	return out
+}
+
 // RolePhrase is how a role reads in an English prompt ("the lead character", "an object"): the words the
 // picture step and the clip step share, so a name that is Thai never has to be matched.
 func RolePhrase(r CastRole) string { return rolePhrase(r) }

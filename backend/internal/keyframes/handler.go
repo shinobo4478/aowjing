@@ -114,6 +114,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		// for the same place, and is shown again when the dialog is reopened. Empty
 		// = thrown away when the dialog closes (the Generate dialog).
 		Context string `json:"context"`
+		// SourceImageID is a stored picture of a REAL photograph to redraw in the profile's style (3d or
+		// 2d): it goes first among the references and the prompt says to keep its composition and change
+		// only how it is drawn. The prompt then holds only notes and may be empty. Not with scene pictures.
+		SourceImageID string `json:"sourceImageId"`
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
@@ -147,7 +151,21 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	prompt := strings.TrimSpace(body.Prompt)
-	if n := utf8.RuneCountInString(prompt); n < minPromptRunes {
+	restyle := strings.TrimSpace(body.SourceImageID) != ""
+	if restyle {
+		if profile.VideoStyle == string(studio.StyleRealistic) {
+			writeFieldError(w, "sourceImageId", "Redrawing a photo is for the 3d and 2d styles; this profile is realistic, so use the photo as it is.")
+			return
+		}
+		if len(body.SceneImageIDs) > 0 || body.SameCamera {
+			writeFieldError(w, "sourceImageId", "A redrawn photo cannot be combined with scene pictures.")
+			return
+		}
+		if utf8.RuneCountInString(prompt) > maxPromptRunes {
+			writeFieldError(w, "prompt", "The notes must be 1500 characters or fewer.")
+			return
+		}
+	} else if n := utf8.RuneCountInString(prompt); n < minPromptRunes {
 		writeFieldError(w, "prompt", "Describe the picture (at least 3 characters).")
 		return
 	} else if n > maxPromptRunes {
@@ -176,6 +194,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if restyle {
+		// The photo rides first among the references, where scene pictures would.
+		if sceneIDs, ok = h.parseSceneImagesField(w, r, "sourceImageId", []string{strings.TrimSpace(body.SourceImageID)}, 1); !ok {
+			return
+		}
+	}
 	cast, castImageIDs, ok := h.resolveCast(w, r, profileID, body.CastIDs, len(sceneIDs))
 	if !ok {
 		return
@@ -198,11 +222,16 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	recipe := studio.For(profile.VideoStyle).WithLook(profile.LookNotes)
+	// The style's wording is added here, not in the worker, so the stored prompt is exactly what the
+	// image model receives.
+	finalPrompt := recipe.KeyframePrompt(prompt, len(sceneIDs), cast, body.SameCamera)
+	if restyle {
+		finalPrompt = recipe.RestylePrompt(prompt, cast)
+	}
 	row, err := h.q.CreateKeyframe(r.Context(), sqlc.CreateKeyframeParams{
-		ProfileID: profileID,
-		// The style's wording is added here, not in the worker, so the stored
-		// prompt is exactly what the image model receives.
-		Prompt:         studio.For(profile.VideoStyle).WithLook(profile.LookNotes).KeyframePrompt(prompt, len(sceneIDs), cast, body.SameCamera),
+		ProfileID:      profileID,
+		Prompt:         finalPrompt,
 		Model:          model.Key,
 		Count:          int16(body.Count),
 		ReferenceCount: int16(len(sceneIDs) + len(castImageIDs)),
@@ -366,8 +395,13 @@ func (h *Handler) resolveProducts(w http.ResponseWriter, r *http.Request, raw []
 // each a valid id that exists, no repeats. Order is kept (the first is the main
 // one). It writes the error response itself.
 func (h *Handler) parseSceneImages(w http.ResponseWriter, r *http.Request, raw []string) ([]pgtype.UUID, bool) {
-	if len(raw) > studio.MaxSceneReferences {
-		writeFieldError(w, "sceneImageIds", "Keep the scene of at most 2 pictures.")
+	return h.parseSceneImagesField(w, r, "sceneImageIds", raw, studio.MaxSceneReferences)
+}
+
+// parseSceneImagesField is parseSceneImages for any request field holding stored picture ids.
+func (h *Handler) parseSceneImagesField(w http.ResponseWriter, r *http.Request, field string, raw []string, max int) ([]pgtype.UUID, bool) {
+	if len(raw) > max {
+		writeFieldError(w, field, "Keep the scene of at most "+strconv.Itoa(max)+" pictures.")
 		return nil, false
 	}
 	ids := make([]pgtype.UUID, 0, len(raw))
@@ -375,12 +409,12 @@ func (h *Handler) parseSceneImages(w http.ResponseWriter, r *http.Request, raw [
 	for _, s := range raw {
 		id, err := pgconv.ParseUUID(s)
 		if err != nil {
-			writeFieldError(w, "sceneImageIds", "Invalid picture id.")
+			writeFieldError(w, field, "Invalid picture id.")
 			return nil, false
 		}
 		key := pgconv.UUIDString(id)
 		if seen[key] {
-			writeFieldError(w, "sceneImageIds", "The same picture is listed twice.")
+			writeFieldError(w, field, "The same picture is listed twice.")
 			return nil, false
 		}
 		seen[key] = true
@@ -390,7 +424,7 @@ func (h *Handler) parseSceneImages(w http.ResponseWriter, r *http.Request, raw [
 			return nil, false
 		}
 		if !ok {
-			writeFieldError(w, "sceneImageIds", "One of those pictures no longer exists.")
+			writeFieldError(w, field, "One of those pictures no longer exists.")
 			return nil, false
 		}
 		ids = append(ids, id)
@@ -457,6 +491,10 @@ func (h *Handler) discard(ctx context.Context, id pgtype.UUID) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	var extras []pgtype.UUID
+	if row, err := h.q.GetKeyframe(ctx, id); err == nil {
+		extras = row.ExtraImageIds
+	}
 	n, err := h.q.DeleteKeyframe(ctx, id)
 	if err != nil || n == 0 {
 		return n, err
@@ -464,6 +502,11 @@ func (h *Handler) discard(ctx context.Context, id pgtype.UUID) (int64, error) {
 	// A failure here only leaves a stray picture behind, so it is not returned.
 	for _, im := range imgs {
 		_ = h.q.DeleteImageIfUnused(ctx, im.ImageID)
+	}
+	// The pictures the request carried (a photo that was redrawn, or another shot's picture) go too when
+	// nothing else uses them: a shot's own picture is still used by its shot, so it stays.
+	for _, imgID := range extras {
+		_ = h.q.DeleteImageIfUnused(ctx, imgID)
 	}
 	return n, nil
 }
