@@ -65,6 +65,9 @@ type Request struct {
 	Say string
 	// Voiceover: Say is read by an unseen narrator (an explainer), not by a person in the picture.
 	Voiceover bool
+	// Task, when set, forces Gemini Omni's mode (generation_config.video_config.task), e.g. "reference_to_video"
+	// (an experiment: without it the model guesses each picture's role from the prompt).
+	Task string
 }
 
 // Reference is one reference picture: its bytes and a short English label saying who or what it shows

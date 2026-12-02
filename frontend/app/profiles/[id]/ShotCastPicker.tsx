@@ -33,7 +33,7 @@ export default function ShotCastPicker({
   if (members.length === 0) return null;
   const custom = shot.castIds !== null;
 
-  async function saveClipRefs(mode: "auto" | "frame" | "refs") {
+  async function saveClipRefs(mode: "auto" | "frame" | "refs" | "task") {
     setSaving(true);
     try {
       onChanged(await setShotClipRefs(videoId, shot.id, mode));
@@ -97,12 +97,13 @@ export default function ShotCastPicker({
                 { value: "auto", label: "อัตโนมัติ" },
                 { value: "frame", label: "รูปที่เจนเอง (เฟรมแรกอย่างเดียว)" },
                 { value: "refs", label: "รูปอ้างอิง (ไม่เกิน 10 วินาที)" },
+                { value: "task", label: "ทดลอง: บังคับโหมดรูปอ้างอิง" },
               ]}
-              onChange={(v) => void saveClipRefs(v as "auto" | "frame" | "refs")}
+              onChange={(v) => void saveClipRefs(v as "auto" | "frame" | "refs" | "task")}
             />
           </Space>
           <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 2 }}>
-            Gemini ไม่รับรูปอ้างอิงถ้าคลิปยาวเกิน 10 วินาที: อัตโนมัติ = ส่งรูปอ้างอิงเมื่อคลิปไม่เกิน 10 วินาที นอกนั้นส่งเฟรมแรกอย่างเดียว (ยาน/ตัวละครที่อยู่ในรูปเริ่มต้นแล้วจะยังอยู่)
+            Gemini ไม่รับรูปอ้างอิงถ้าคลิปยาวเกิน 10 วินาที: อัตโนมัติ = ส่งรูปอ้างอิงเมื่อคลิปไม่เกิน 10 วินาที นอกนั้นส่งเฟรมแรกอย่างเดียว (ยาน/ตัวละครที่อยู่ในรูปเริ่มต้นแล้วจะยังอยู่) · ตัวเลือกทดลอง: ส่งรูปอ้างอิงพร้อมสั่ง Google ให้ใช้โหมด reference_to_video ได้ทุกความยาว ยังไม่รู้ว่ายังใช้รูปเริ่มต้นเป็นเฟรมแรกหรือไม่
           </Typography.Text>
         </div>
       )}

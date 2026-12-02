@@ -39,7 +39,7 @@ func (rn *Runner) omniReferences(ctx context.Context, row sqlc.GetGenerationRow,
 	switch shot.ClipRefs {
 	case "frame":
 		return nil, nil
-	case "refs":
+	case "refs", "task":
 	default:
 		if int(row.Seconds) > generate.OmniMaxSecondsWithReferences {
 			log.Printf("omni: shot %s is %d s: sent with its first frame alone (references are only for clips up to %d s)", pgconv.UUIDString(shot.ID), row.Seconds, generate.OmniMaxSecondsWithReferences)

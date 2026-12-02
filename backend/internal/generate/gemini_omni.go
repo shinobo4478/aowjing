@@ -87,7 +87,8 @@ func (g *GeminiOmniGenerator) Generate(ctx context.Context, req Request) (Result
 	// reference picture went along with the first frame, and was made with the first frame alone. Google's docs say
 	// two pictures over 10 s are refused as a first/last-frame pair and that the model guesses each picture's role
 	// from the prompt, so a longer clip is not sent with references: say so before asking.
-	if len(req.References) > 0 && seconds > OmniMaxSecondsWithReferences {
+	// A forced mode (the "task" experiment) is the way to try longer clips with references, so it is not cut here.
+	if len(req.References) > 0 && seconds > OmniMaxSecondsWithReferences && req.Task == "" {
 		return Result{}, fmt.Errorf("Gemini Omni refuses a clip over %d s when the shot also has reference pictures (a cast member or the product): it answered INVALID_ARGUMENT. Shorten the shot to %d s, or set who is in the shot (ใครอยู่ในช็อต) to nobody", OmniMaxSecondsWithReferences, OmniMaxSecondsWithReferences)
 	}
 	first, err := g.firstFrame(ctx, req.ImageURL)
@@ -189,7 +190,11 @@ func omniRequestBody(spec OmniSpec, req Request, first Reference, seconds int) m
 	if spec.Resolution != "" {
 		rf["resolution"] = spec.Resolution
 	}
-	return map[string]any{"model": spec.Model, "background": true, "input": input, "response_format": rf}
+	body := map[string]any{"model": spec.Model, "background": true, "input": input, "response_format": rf}
+	if req.Task != "" {
+		body["generation_config"] = map[string]any{"video_config": map[string]any{"task": req.Task}}
+	}
+	return body
 }
 
 func omniImagePart(r Reference) map[string]any {
