@@ -1,7 +1,7 @@
 "use client";
 
 import { beatRulesFor } from "@/lib/beats";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Card, Popconfirm, Space, Spin, Typography } from "antd";
 import {
@@ -10,6 +10,9 @@ import {
   deleteShot,
   deleteShotVoice,
   assignShotCast,
+  createWorkflow,
+  listWorkflows,
+  saveWorkflowState,
   deleteVideo,
   generateShot,
   generateShots,
@@ -541,6 +544,44 @@ export default function VideoEditor({
     }, "Failed to change the frame shape.");
   }
 
+  const router = useRouter();
+  // The step-by-step workflow of this video, if one was started: its id ("" = none yet, null = not looked up).
+  const [workflowId, setWorkflowId] = useState<string | null>(null);
+  const [startingFlow, setStartingFlow] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    listWorkflows(profileId)
+      .then((all) => {
+        if (alive) setWorkflowId(all.find((w) => w.videoId === videoId)?.id ?? "");
+      })
+      .catch(() => {
+        if (alive) setWorkflowId("");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [profileId, videoId]);
+  /** Opens this video's workflow, starting one first when it has none (the draft's format comes from the video). */
+  async function openOrStartWorkflow() {
+    if (workflowId) {
+      router.push(`/profiles/${profileId}/workflow/${workflowId}`);
+      return;
+    }
+    if (!video) return;
+    setStartingFlow(true);
+    try {
+      const created = await createWorkflow({ profileId, videoId, idea: (video.topic || video.title).trim() });
+      if (video.mode === "review" || video.mode === "singletake") {
+        await saveWorkflowState(created.id, { v: 1, format: video.mode });
+      }
+      setWorkflowId(created.id);
+      router.push(`/profiles/${profileId}/workflow/${created.id}`);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "เริ่ม workflow ไม่สำเร็จ");
+    } finally {
+      setStartingFlow(false);
+    }
+  }
   const [assigningCast, setAssigningCast] = useState(false);
   /** Asks the AI who of the cast is in each shot; shots the owner set by hand stay as they are. */
   function confirmAssignCast() {
@@ -618,6 +659,12 @@ export default function VideoEditor({
         >
           {video.title}
         </Typography.Title>
+        <Space wrap>
+        {workflowId !== null && (
+          <Button type="primary" ghost loading={startingFlow} disabled={busy} onClick={() => void openOrStartWorkflow()}>
+            {workflowId ? "เปิด Workflow" : "✨ ทำต่อทีละขั้น (Workflow)"}
+          </Button>
+        )}
         <Popconfirm
           title="Delete this video?"
           description="Its shots are deleted. Clips already made stay in the Generations tab."
@@ -627,6 +674,7 @@ export default function VideoEditor({
         >
           <Button danger disabled={busy}>Delete video</Button>
         </Popconfirm>
+        </Space>
       </div>
 
       <Typography.Paragraph type="secondary">

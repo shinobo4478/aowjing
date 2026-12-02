@@ -17,7 +17,6 @@ import { mobileModal } from "@/lib/ui";
 import DraftModal from "./DraftModal";
 import { PlayAllModal } from "./PlayAll";
 import VideoEditor from "./VideoEditor";
-import WorkflowModal from "./WorkflowModal";
 
 // The layout is remembered in this browser (like the Profiles page); Cards by default.
 const VIEW_KEY = "acmp.videos.view";
@@ -62,7 +61,6 @@ export default function VideosSection({
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [drafting, setDrafting] = useState(false);
-  const [flowing, setFlowing] = useState(false);
   // The workflows of this profile, by the video they belong to.
   const [workflows, setWorkflows] = useState<Record<string, Workflow>>({});
   const [title, setTitle] = useState("");
@@ -294,17 +292,13 @@ export default function VideosSection({
           />
         </Flex>
         <Flex gap={8}>
-        {makesVideo(provider) && (
-          <Button
-            type="primary"
-            onClick={() => setFlowing(true)}
-            style={{ background: "linear-gradient(135deg, #7c3aed 0%, #2563eb 100%)", border: "none", color: "#fff" }}
-          >
-            ✨ New workflow
-          </Button>
-        )}
-        <Button disabled={!makesVideo(provider)} onClick={() => setDrafting(true)}>
-          Draft with AI
+        <Button
+          type="primary"
+          disabled={!makesVideo(provider)}
+          onClick={() => setDrafting(true)}
+          style={makesVideo(provider) ? { background: "linear-gradient(135deg, #7c3aed 0%, #2563eb 100%)", border: "none", color: "#fff" } : undefined}
+        >
+          ✨ Draft with AI
         </Button>
         <Button
           disabled={!makesVideo(provider)}
@@ -395,19 +389,6 @@ export default function VideosSection({
         <PlayAllModal videoId={playing.videoId} shots={playing.shots} open onClose={() => setPlaying(null)} />
       )}
 
-      <WorkflowModal
-        open={flowing}
-        profileId={profileId}
-        defaultFormat={defaultFormat}
-        defaultCamera={defaultCamera}
-        videoModel={videoModel}
-        videoAudio={videoAudio}
-        onClose={() => setFlowing(false)}
-        onCreated={(w) => {
-          setFlowing(false);
-          openWorkflow(w.id);
-        }}
-      />
       <DraftModal
         open={drafting}
         profileId={profileId}
@@ -419,6 +400,10 @@ export default function VideosSection({
         onDrafted={(v) => {
           setDrafting(false);
           open(v.id);
+        }}
+        onWorkflow={(w) => {
+          setDrafting(false);
+          openWorkflow(w.id);
         }}
       />
 

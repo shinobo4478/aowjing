@@ -1196,6 +1196,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		VideoModel: string(modelKey), VideoAudio: audio, Aspect: aspect, Camera: camera,
 		// What the owner typed, kept to show on the video page (the source material is not kept).
 		Topic: strings.TrimSpace(body.Topic),
+		Mode:  string(brief.Mode),
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "The draft was written but the video was not saved.")

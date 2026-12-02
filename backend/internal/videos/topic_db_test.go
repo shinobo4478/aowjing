@@ -79,6 +79,14 @@ func TestDraftKeepsTheTopicAgainstPostgres(t *testing.T) {
 	if video["topic"] != topic {
 		t.Fatalf("topic in the draft reply = %q (it is kept trimmed)", video["topic"])
 	}
+	// The format the draft was written in is kept too (a workflow started later reads it); here none was chosen.
+	if video["mode"] != "" {
+		t.Fatalf("mode in the draft reply = %q, want empty when no format was chosen", video["mode"])
+	}
+	code, out = call("POST", "/draft", map[string]any{"profileId": profileID, "topic": topic, "shots": 2, "seconds": 5, "mode": "film"})
+	if code != http.StatusCreated || out["video"].(map[string]any)["mode"] != "film" {
+		t.Fatalf("a film draft keeps its mode: %d %v", code, out["video"])
+	}
 	id := video["id"].(string)
 	code, out = call("GET", "/"+id, nil)
 	if code != http.StatusOK || out["video"].(map[string]any)["topic"] != topic {
