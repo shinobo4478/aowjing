@@ -8,6 +8,8 @@ costs, what it needs from the owner and what must be asked first.
 
 ## NEXT STEPS (updated 2026-12-01, after both PoCs): the order to work in
 
+**UPDATE 2026-12-02:** everything below is built. What was learned on real clips: a 14 s clip with the first frame plus a reference picture is refused (`INVALID_ARGUMENT`), without the reference it is made; the per-shot `clip_refs` choice (auto / first frame only / references) is in (CLAUDE.md "Omni clips: reference pictures or the picture made for the shot"). **Next experiment, owner to run with real money: `generation_config.video_config.task = "reference_to_video"`** (see the "Right now" block of CLAUDE.md for the open questions and where the code goes).
+
 **UPDATE 2026-12-01 (later): P1, P3a, P3b, and now P4 are BUILT** (see CLAUDE.md: "Stored clips", "Gemini Omni 1.2 Flash as a video model", "Single take", and "P4 and the Explainer on Gemini Omni"). What is left is real-money checking and the owner's list in item 6 below; the sentence "Nothing of P1, P3, P4 is built yet" is out of date.
 
 Status (as first written): P0 done, **P2 done** (cat test + timecode-cut test passed, about $1.26) and the **owner's own Thai product-review PoC passed** (cuts, product, face, Thai speech all fine, one sample).

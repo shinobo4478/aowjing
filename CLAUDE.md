@@ -3,7 +3,7 @@
 Personal-use content management system for creating and distributing AI-generated
 video content across multiple channels/profiles and social platforms. Deployed to cloud.
 
-## Current state & how we work (read this first; updated 2026-11-29)
+## Current state & how we work (read this first; updated 2026-12-02)
 
 **What exists:** profiles with a video style (3d / 2d / realistic), a cast and product pictures; a Videos tab where a video is an
 ordered list of shots, each with a Thai/English prompt pair, a starting and an end picture, a Thai narration, a voice-over, a
@@ -18,7 +18,14 @@ the real to-do for the owner: most were only tried with the fake model).
 voice-over", "Thai voice samples", "Narration and the voice-over of a shot". Pictures → "Phase 4" items 4 and "Pictures made for a shot…".
 Editor/export → "Shot card sections…", "Play the whole video and hand the clips to the editor". Money → "Price check, daily limit…".
 
-**Right now (2026-11-29 night; for a session picking this up mid-work, e.g. from the owner's phone; delete or refresh this block when it is stale):**
+**Right now (2026-12-02; for a session picking this up mid-work, e.g. from the owner's phone; refresh or delete this block when it is stale):**
+- *Dev machine:* the dev DB has every `ALTER` up to `video_shots.clip_refs`; api + worker run in real-key mode from `main` (restart both after pulling Go changes; the dev windows are titled 'ACMP api' / 'ACMP worker' / 'ACMP web'). PRs #119–#132 are merged (Draft/Workflow beats in every shot, the Explainer in the Workflow, cast per shot for every model + `assign-cast`, Explainer pictures that follow the narration and never chain, cast note limit 150, the end picture ignored by a model that cannot use it, Omni failure details, Omni `clip_refs`). No open PR. Untracked files in the repo root and `docs/ui-proposal*.html` are the owner's old notes: ignore.
+- *Gemini Omni, what the owner learned with real money (2026-12-02):* an Explainer's voice-over on Omni **works well**; a **14 s clip with the first frame plus a reference picture is refused (`INVALID_ARGUMENT`)**, the same without the reference is made; so `clip_refs` (auto / first frame only / references) decides what goes with the first frame and `auto` sends no references above 10 s (see "Omni clips: reference pictures or the picture made for the shot").
+- ***NEXT experiment (owner will try, with real money, ask first): `generation_config.video_config.task = "reference_to_video"`** on Omni (Google's docs, read 2026-12-02: a task field that forces the mode instead of letting the model guess each picture's role from the prompt; "adds strict constraints such as limiting input images or locking how multiple media inputs combine"; reference images "up to 6 across all durations"). Open questions: does it still keep the shot's first frame as the start of the clip, is it accepted with a first frame plus references, does a 11–15 s clip with references then pass. Where to put it: `omniRequestBody` in `generate/gemini_omni.go` (a `generation_config` beside `response_format`), probably as a fourth `clip_refs` value so the owner can compare; do not make it the default before a real clip proves it.
+- *Other Omni open items:* the reviewer ("ตรวจด้วย AI") does not know spoken lines yet; real speech speed of Omni against the 11 characters/second guess; the real Google bill against the $0.07/s estimate; Explainer pictures were fixed by rules only (no real draft since: judge on the next Voyager-like draft).
+- *The history block below (2026-11-29) is kept for the record: it is superseded where it disagrees with the above.*
+
+**(History) Right now, 2026-11-29 night:**
 - *Merged today (all by me except #68, which the owner merged):* #68 the Workflow, #69 the video model belongs to the video, #70–#72 talking shots (a lip-sync model
   makes a person say the voice-over; fal needs the audio AND the picture uploaded as links), #73/#74 UI fixes (rendering pill, Compare takes), #75 a talking clip plays with
   its own sound, #76 a 0.4 s lead-in of silence before the voice-over (owner: "just right"), #77–#81 docs. Details are in each section below.
