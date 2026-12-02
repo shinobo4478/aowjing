@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { App, Button, Collapse, Input, InputNumber, Typography } from "antd";
+import { Alert, App, Button, Collapse, Input, InputNumber, Typography } from "antd";
 import { translatePrompt } from "@/lib/api";
 import { hasThaiLetters } from "@/lib/promptPair";
-import { BEAT_LIMITS, beatsTotal, type Beat, type BeatRules } from "@/lib/beats";
+import { BEAT_LIMITS, beatsTotal, fitBeatsToSay, sayOverflows, saySeconds, type Beat, type BeatRules } from "@/lib/beats";
 
 const shorten = (s: string, n: number) => {
   const flat = s.replace(/\s+/g, " ").trim();
@@ -63,6 +63,19 @@ export default function BeatsEditor({
       message.error(err instanceof Error ? err.message : "The translation failed.");
     } finally {
       setTranslating(null);
+    }
+  }
+
+  // Gives every beat the seconds its spoken line needs (the clip keeps its length), or says the lines are too long.
+  function fitToLines() {
+    const r = fitBeatsToSay(beats, rules.minSeconds);
+    if (r.beats) {
+      onChange(r.beats);
+      message.success("ปรับเวลาแต่ละจังหวะให้พอดีกับบทพูดแล้ว ความยาวรวมเท่าเดิม");
+    } else {
+      message.warning(
+        `บทพูดทั้งหมดต้องใช้ราว ${r.needed} วินาที แต่คลิปมี ${r.total} วินาที ตัดบทพูดให้สั้นลง (รวมไม่เกิน ≈ ${Math.max(0, Math.floor((r.total - beats.length * 0.3) * 11))} ตัวอักษร) ${r.total < rules.maxTotal ? "หรือเพิ่มเวลาให้จังหวะ" : ""}`,
+      );
     }
   }
 
@@ -181,12 +194,31 @@ export default function BeatsEditor({
                       มีตัวเลขในบทพูด เขียนเป็นคำไทย เช่น ร้อยเจ็ดสิบสี่บาท เพื่อให้เสียงอ่านถูก
                     </Typography.Text>
                   )}
+                  {(b.say ?? "").trim() !== "" && (
+                    <Typography.Text type={sayOverflows(b) ? "danger" : "secondary"} style={{ display: "block", fontSize: 12 }}>
+                      {[...(b.say ?? "").replace(/\s+/g, "")].length} ตัวอักษร ≈ {saySeconds(b.say).toFixed(1)} วินาที
+                      {sayOverflows(b) ? ` แต่จังหวะนี้มี ${b.seconds} วินาที พูดไม่ทัน` : ""}
+                    </Typography.Text>
+                  )}
                 </div>
               )}
             </div>
           );
         })}
       </div>
+      {spokenLines && beats.some(sayOverflows) && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginTop: 8 }}
+          title="บทพูดบางจังหวะยาวเกินเวลาของจังหวะ เสียงจะถูกตัดหรือพูดรัว (คนพูดได้ราว 11 ตัวอักษรต่อวินาที)"
+          action={
+            <Button size="small" disabled={disabled} onClick={fitToLines}>
+              ปรับเวลาตามบทพูด
+            </Button>
+          }
+        />
+      )}
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
         <Button
           size="small"

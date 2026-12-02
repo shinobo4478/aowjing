@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -378,11 +379,70 @@ func readBeats(shot int, raw []replyBeat, opt parseOptions) ([]Beat, error) {
 		out = append(out, Beat{Prompt: p, PromptTh: th, Seconds: b.Seconds, Say: say})
 		total += b.Seconds
 	}
+	// The lines must be speakable inside their beats: the writer's seconds are only a guess, so each beat is
+	// given what its line needs (taken from beats with room to spare); lines that cannot fit at all are refused.
+	var ferr error
+	if out, ferr = fitBeatsToSay(out, minSeconds); ferr != nil {
+		return nil, fmt.Errorf("shot %d: %w", shot, ferr)
+	}
 	if (review || opt.SingleTake) && maxTotal > 0 && total > maxTotal {
 		return nil, fmt.Errorf("the beats of shot %d add up to %d seconds; this model makes at most %d", shot, total, maxTotal)
 	}
 	if total > maxDraftShotSeconds {
 		return nil, fmt.Errorf("the beats of shot %d add up to %d seconds; a shot is at most %d", shot, total, maxDraftShotSeconds)
+	}
+	return out, nil
+}
+
+// fitBeatsToSay gives every beat that has a spoken line at least the seconds its line needs (at
+// studio.SpeechCharsPerSecond, plus a pause before the cut) and takes those seconds from the beats with room to
+// spare, so the clip's length does not change. Beats without a line keep at least minSec. Returns an error that
+// tells the writer to shorten the lines when even that cannot fit. Beats without any line are returned as they are.
+func fitBeatsToSay(bs []Beat, minSec int) ([]Beat, error) {
+	any := false
+	for _, b := range bs {
+		if b.Say != "" {
+			any = true
+		}
+	}
+	if !any {
+		return bs, nil
+	}
+	out := append([]Beat(nil), bs...)
+	total := beatSeconds(out)
+	floor := make([]int, len(out)) // the least each beat may have
+	needed := 0
+	for i, b := range out {
+		floor[i] = minSec
+		if need := int(math.Ceil(studio.BeatSaySeconds(b.Say))); need > floor[i] {
+			floor[i] = need
+		}
+		needed += floor[i]
+	}
+	if needed > total {
+		chars := 0
+		for _, b := range out {
+			chars += studio.SpeechChars(b.Say)
+		}
+		return nil, fmt.Errorf("the spoken lines (%d Thai characters in all) need about %d seconds but the beats add up to %d: shorten the lines so that together they have at most about %d characters (a person says %d characters a second)", chars, needed, total, int(float64(total-len(out))*studio.SpeechCharsPerSecond), studio.SpeechCharsPerSecond)
+	}
+	for i := range out {
+		if out[i].Seconds < floor[i] {
+			out[i].Seconds = floor[i]
+		}
+	}
+	// Take the extra seconds back from the beats with the most room.
+	for beatSeconds(out) > total {
+		best := -1
+		for i := range out {
+			if out[i].Seconds > floor[i] && (best < 0 || out[i].Seconds-floor[i] > out[best].Seconds-floor[best]) {
+				best = i
+			}
+		}
+		if best < 0 {
+			break // cannot happen: the floors fit the total
+		}
+		out[best].Seconds--
 	}
 	return out, nil
 }

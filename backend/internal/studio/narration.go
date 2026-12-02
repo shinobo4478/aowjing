@@ -13,6 +13,29 @@ const SpeechCharsPerSecond = 11
 // not cut the voice off.
 const NarrationTailSeconds = 0.5
 
+// BeatSayTailSeconds is the pause left after a spoken line inside a beat, so a line ends before the cut to
+// the next beat instead of running into it.
+const BeatSayTailSeconds = 0.3
+
+// BeatSaySeconds is how long a person needs to say a line (Thai characters, white space not counted) at
+// SpeechCharsPerSecond, plus the pause before the cut. 0 for no line.
+func BeatSaySeconds(say string) float64 {
+	n := SpeechChars(say)
+	if n == 0 {
+		return 0
+	}
+	return float64(n)/SpeechCharsPerSecond + BeatSayTailSeconds
+}
+
+// BeatSayBudget is the most characters of a spoken line that fit a beat of the given seconds.
+func BeatSayBudget(seconds int) int {
+	b := int((float64(seconds) - BeatSayTailSeconds) * SpeechCharsPerSecond)
+	if b < 0 {
+		return 0
+	}
+	return b
+}
+
 // SpeechChars counts the characters that are spoken: everything but white space.
 func SpeechChars(text string) int {
 	n := 0
