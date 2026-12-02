@@ -31,10 +31,12 @@ const (
 // castDTO is one cast member with its pictures in order. ImageIDs are served by
 // GET /images/{id}.
 type castDTO struct {
-	ID       string   `json:"id"`
-	Role     string   `json:"role"`
-	Name     string   `json:"name"`
-	Note     string   `json:"note"`
+	ID   string `json:"id"`
+	Role string `json:"role"`
+	Name string `json:"name"`
+	Note string `json:"note"`
+	// CallName is the English words the prompts use for this member ("" = its role's own words).
+	CallName string   `json:"callName"`
 	ImageIDs []string `json:"imageIds"`
 }
 
@@ -42,19 +44,22 @@ func castToDTO(m sqlc.CastMember, imageIDs []string) castDTO {
 	if imageIDs == nil {
 		imageIDs = []string{}
 	}
-	return castDTO{ID: pgconv.UUIDString(m.ID), Role: m.Role, Name: m.Name, Note: m.Note, ImageIDs: imageIDs}
+	return castDTO{ID: pgconv.UUIDString(m.ID), Role: m.Role, Name: m.Name, Note: m.Note, CallName: m.CallName, ImageIDs: imageIDs}
 }
 
 type castInput struct {
 	Role string `json:"role"`
 	Name string `json:"name"`
 	Note string `json:"note"`
+	// CallName: see castDTO. Optional; English only.
+	CallName string `json:"callName"`
 }
 
 // validate trims the input and returns the field errors, empty when fine.
 func (in *castInput) validate() map[string]string {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Note = strings.TrimSpace(in.Note)
+	in.CallName = strings.TrimSpace(in.CallName)
 	errs := map[string]string{}
 	if !studio.ValidCastRole(in.Role) {
 		errs["role"] = "Choose hero, costar, prop, place or style."
@@ -67,7 +72,22 @@ func (in *castInput) validate() map[string]string {
 	if utf8.RuneCountInString(in.Note) > maxCastNoteRunes {
 		errs["note"] = "The note must be " + strconv.Itoa(maxCastNoteRunes) + " characters or fewer."
 	}
+	if msg := studio.CallNameProblem(in.CallName); msg != "" {
+		errs["callName"] = msg
+	}
 	return errs
+}
+
+const callNameTakenMessage = "Another member of this cast already has that call name. Give each one its own words."
+
+// callNameTaken: another member of list (not self) already has this call name.
+func callNameTaken(list []sqlc.CastMember, self pgtype.UUID, call string) bool {
+	for _, m := range list {
+		if m.ID != self && studio.SameCallName(m.CallName, call) {
+			return true
+		}
+	}
+	return false
 }
 
 func decodeCastInput(w http.ResponseWriter, r *http.Request) (castInput, bool) {
@@ -127,19 +147,23 @@ func (h *Handler) createCast(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	n, err := h.q.CountCastMembers(r.Context(), profileID)
+	own, err := h.q.ListCastMembers(r.Context(), profileID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
 		return
 	}
-	if n >= studio.MaxCastMembers {
+	if callNameTaken(own, pgtype.UUID{}, in.CallName) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"errors": map[string]string{"callName": callNameTakenMessage}})
+		return
+	}
+	if len(own) >= studio.MaxCastMembers {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"errors": map[string]string{"name": "A profile can keep up to " + strconv.Itoa(studio.MaxCastMembers) + " cast members. Remove one first."},
 		})
 		return
 	}
 	m, err := h.q.CreateCastMember(r.Context(), sqlc.CreateCastMemberParams{
-		ProfileID: profileID, Role: in.Role, Name: in.Name, Note: in.Note,
+		ProfileID: profileID, Role: in.Role, Name: in.Name, Note: in.Note, CallName: in.CallName,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to add to the cast.")
@@ -159,8 +183,17 @@ func (h *Handler) updateCast(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	own, err := h.q.ListCastMembers(r.Context(), profileID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to update the cast member.")
+		return
+	}
+	if callNameTaken(own, castID, in.CallName) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"errors": map[string]string{"callName": callNameTakenMessage}})
+		return
+	}
 	m, err := h.q.UpdateCastMember(r.Context(), sqlc.UpdateCastMemberParams{
-		ID: castID, ProfileID: profileID, Role: in.Role, Name: in.Name, Note: in.Note,
+		ID: castID, ProfileID: profileID, Role: in.Role, Name: in.Name, Note: in.Note, CallName: in.CallName,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "Cast member not found.")

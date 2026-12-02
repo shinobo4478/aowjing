@@ -77,10 +77,10 @@ func (q *Queries) CountVideoCastMembers(ctx context.Context, videoID pgtype.UUID
 }
 
 const createCastMember = `-- name: CreateCastMember :one
-INSERT INTO cast_members (profile_id, role, name, note, position)
-VALUES ($1, $2, $3, $4,
+INSERT INTO cast_members (profile_id, role, name, note, call_name, position)
+VALUES ($1, $2, $3, $4, $5,
         COALESCE((SELECT max(position) FROM cast_members WHERE profile_id = $1 AND video_id IS NULL), 0) + 1)
-RETURNING id, profile_id, role, name, note, position, created_at, video_id
+RETURNING id, profile_id, role, name, note, position, created_at, video_id, call_name
 `
 
 type CreateCastMemberParams struct {
@@ -88,6 +88,7 @@ type CreateCastMemberParams struct {
 	Role      string      `json:"role"`
 	Name      string      `json:"name"`
 	Note      string      `json:"note"`
+	CallName  string      `json:"call_name"`
 }
 
 func (q *Queries) CreateCastMember(ctx context.Context, arg CreateCastMemberParams) (CastMember, error) {
@@ -96,6 +97,7 @@ func (q *Queries) CreateCastMember(ctx context.Context, arg CreateCastMemberPara
 		arg.Role,
 		arg.Name,
 		arg.Note,
+		arg.CallName,
 	)
 	var i CastMember
 	err := row.Scan(
@@ -107,15 +109,16 @@ func (q *Queries) CreateCastMember(ctx context.Context, arg CreateCastMemberPara
 		&i.Position,
 		&i.CreatedAt,
 		&i.VideoID,
+		&i.CallName,
 	)
 	return i, err
 }
 
 const createVideoCastMember = `-- name: CreateVideoCastMember :one
-INSERT INTO cast_members (profile_id, video_id, role, name, note, position)
-VALUES ($1, $2, $3, $4, $5,
+INSERT INTO cast_members (profile_id, video_id, role, name, note, call_name, position)
+VALUES ($1, $2, $3, $4, $5, $6,
         COALESCE((SELECT max(position) FROM cast_members WHERE video_id = $2), 0) + 1)
-RETURNING id, profile_id, role, name, note, position, created_at, video_id
+RETURNING id, profile_id, role, name, note, position, created_at, video_id, call_name
 `
 
 type CreateVideoCastMemberParams struct {
@@ -124,6 +127,7 @@ type CreateVideoCastMemberParams struct {
 	Role      string      `json:"role"`
 	Name      string      `json:"name"`
 	Note      string      `json:"note"`
+	CallName  string      `json:"call_name"`
 }
 
 func (q *Queries) CreateVideoCastMember(ctx context.Context, arg CreateVideoCastMemberParams) (CastMember, error) {
@@ -133,6 +137,7 @@ func (q *Queries) CreateVideoCastMember(ctx context.Context, arg CreateVideoCast
 		arg.Role,
 		arg.Name,
 		arg.Note,
+		arg.CallName,
 	)
 	var i CastMember
 	err := row.Scan(
@@ -144,6 +149,7 @@ func (q *Queries) CreateVideoCastMember(ctx context.Context, arg CreateVideoCast
 		&i.Position,
 		&i.CreatedAt,
 		&i.VideoID,
+		&i.CallName,
 	)
 	return i, err
 }
@@ -185,7 +191,7 @@ func (q *Queries) DeleteVideoCastMember(ctx context.Context, arg DeleteVideoCast
 }
 
 const getCastMember = `-- name: GetCastMember :one
-SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
+SELECT id, profile_id, role, name, note, position, created_at, video_id, call_name FROM cast_members
 WHERE id = $1 AND profile_id = $2
 `
 
@@ -207,13 +213,14 @@ func (q *Queries) GetCastMember(ctx context.Context, arg GetCastMemberParams) (C
 		&i.Position,
 		&i.CreatedAt,
 		&i.VideoID,
+		&i.CallName,
 	)
 	return i, err
 }
 
 const getProfileStyleMember = `-- name: GetProfileStyleMember :one
 
-SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
+SELECT id, profile_id, role, name, note, position, created_at, video_id, call_name FROM cast_members
 WHERE profile_id = $1 AND video_id IS NULL AND role = 'style'
 ORDER BY position, created_at
 LIMIT 1
@@ -234,12 +241,13 @@ func (q *Queries) GetProfileStyleMember(ctx context.Context, profileID pgtype.UU
 		&i.Position,
 		&i.CreatedAt,
 		&i.VideoID,
+		&i.CallName,
 	)
 	return i, err
 }
 
 const getVideoCastMember = `-- name: GetVideoCastMember :one
-SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
+SELECT id, profile_id, role, name, note, position, created_at, video_id, call_name FROM cast_members
 WHERE id = $1 AND video_id = $2
 `
 
@@ -260,6 +268,7 @@ func (q *Queries) GetVideoCastMember(ctx context.Context, arg GetVideoCastMember
 		&i.Position,
 		&i.CreatedAt,
 		&i.VideoID,
+		&i.CallName,
 	)
 	return i, err
 }
@@ -292,7 +301,7 @@ func (q *Queries) ListCastMemberImageIDs(ctx context.Context, castID pgtype.UUID
 
 const listCastMembers = `-- name: ListCastMembers :many
 
-SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
+SELECT id, profile_id, role, name, note, position, created_at, video_id, call_name FROM cast_members
 WHERE profile_id = $1 AND video_id IS NULL
 ORDER BY position, created_at
 `
@@ -319,6 +328,7 @@ func (q *Queries) ListCastMembers(ctx context.Context, profileID pgtype.UUID) ([
 			&i.Position,
 			&i.CreatedAt,
 			&i.VideoID,
+			&i.CallName,
 		); err != nil {
 			return nil, err
 		}
@@ -331,7 +341,7 @@ func (q *Queries) ListCastMembers(ctx context.Context, profileID pgtype.UUID) ([
 }
 
 const listCastMembersByIDs = `-- name: ListCastMembersByIDs :many
-SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
+SELECT id, profile_id, role, name, note, position, created_at, video_id, call_name FROM cast_members
 WHERE profile_id = $1 AND id = ANY($2::uuid[])
 ORDER BY position, created_at
 `
@@ -361,6 +371,7 @@ func (q *Queries) ListCastMembersByIDs(ctx context.Context, arg ListCastMembersB
 			&i.Position,
 			&i.CreatedAt,
 			&i.VideoID,
+			&i.CallName,
 		); err != nil {
 			return nil, err
 		}
@@ -430,7 +441,7 @@ func (q *Queries) ListCastPicturesByCast(ctx context.Context, dollar_1 []pgtype.
 
 const listVideoCastMembers = `-- name: ListVideoCastMembers :many
 
-SELECT id, profile_id, role, name, note, position, created_at, video_id FROM cast_members
+SELECT id, profile_id, role, name, note, position, created_at, video_id, call_name FROM cast_members
 WHERE video_id = $1
 ORDER BY position, created_at
 `
@@ -454,6 +465,7 @@ func (q *Queries) ListVideoCastMembers(ctx context.Context, videoID pgtype.UUID)
 			&i.Position,
 			&i.CreatedAt,
 			&i.VideoID,
+			&i.CallName,
 		); err != nil {
 			return nil, err
 		}
@@ -513,9 +525,9 @@ func (q *Queries) RemoveCastImage(ctx context.Context, arg RemoveCastImageParams
 
 const updateCastMember = `-- name: UpdateCastMember :one
 UPDATE cast_members
-SET role = $3, name = $4, note = $5
+SET role = $3, name = $4, note = $5, call_name = $6
 WHERE id = $1 AND profile_id = $2
-RETURNING id, profile_id, role, name, note, position, created_at, video_id
+RETURNING id, profile_id, role, name, note, position, created_at, video_id, call_name
 `
 
 type UpdateCastMemberParams struct {
@@ -524,6 +536,7 @@ type UpdateCastMemberParams struct {
 	Role      string      `json:"role"`
 	Name      string      `json:"name"`
 	Note      string      `json:"note"`
+	CallName  string      `json:"call_name"`
 }
 
 func (q *Queries) UpdateCastMember(ctx context.Context, arg UpdateCastMemberParams) (CastMember, error) {
@@ -533,6 +546,7 @@ func (q *Queries) UpdateCastMember(ctx context.Context, arg UpdateCastMemberPara
 		arg.Role,
 		arg.Name,
 		arg.Note,
+		arg.CallName,
 	)
 	var i CastMember
 	err := row.Scan(
@@ -544,23 +558,25 @@ func (q *Queries) UpdateCastMember(ctx context.Context, arg UpdateCastMemberPara
 		&i.Position,
 		&i.CreatedAt,
 		&i.VideoID,
+		&i.CallName,
 	)
 	return i, err
 }
 
 const updateVideoCastMember = `-- name: UpdateVideoCastMember :one
 UPDATE cast_members
-SET role = $3, name = $4, note = $5
+SET role = $3, name = $4, note = $5, call_name = $6
 WHERE id = $1 AND video_id = $2
-RETURNING id, profile_id, role, name, note, position, created_at, video_id
+RETURNING id, profile_id, role, name, note, position, created_at, video_id, call_name
 `
 
 type UpdateVideoCastMemberParams struct {
-	ID      pgtype.UUID `json:"id"`
-	VideoID pgtype.UUID `json:"video_id"`
-	Role    string      `json:"role"`
-	Name    string      `json:"name"`
-	Note    string      `json:"note"`
+	ID       pgtype.UUID `json:"id"`
+	VideoID  pgtype.UUID `json:"video_id"`
+	Role     string      `json:"role"`
+	Name     string      `json:"name"`
+	Note     string      `json:"note"`
+	CallName string      `json:"call_name"`
 }
 
 func (q *Queries) UpdateVideoCastMember(ctx context.Context, arg UpdateVideoCastMemberParams) (CastMember, error) {
@@ -570,6 +586,7 @@ func (q *Queries) UpdateVideoCastMember(ctx context.Context, arg UpdateVideoCast
 		arg.Role,
 		arg.Name,
 		arg.Note,
+		arg.CallName,
 	)
 	var i CastMember
 	err := row.Scan(
@@ -581,6 +598,7 @@ func (q *Queries) UpdateVideoCastMember(ctx context.Context, arg UpdateVideoCast
 		&i.Position,
 		&i.CreatedAt,
 		&i.VideoID,
+		&i.CallName,
 	)
 	return i, err
 }

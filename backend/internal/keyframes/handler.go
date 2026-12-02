@@ -295,7 +295,7 @@ func (h *Handler) resolveCast(w http.ResponseWriter, r *http.Request, profileID 
 			writeFieldError(w, "castIds", m.Name+" has no pictures yet. Add one in the Cast tab or untick it.")
 			return nil, nil, false
 		}
-		cast = append(cast, studio.CastRef{Role: studio.CastRole(m.Role), Name: m.Name, Note: m.Note, Pictures: len(mp)})
+		cast = append(cast, studio.CastRef{Role: studio.CastRole(m.Role), Name: m.Name, Note: m.Note, Call: m.CallName, Pictures: len(mp)})
 		images = append(images, mp...)
 	}
 	if sceneRefs+len(images) > studio.MaxRequestPictures {

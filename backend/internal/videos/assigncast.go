@@ -64,7 +64,7 @@ func (h *Handler) assignCast(w http.ResponseWriter, r *http.Request) {
 	notes := make([]scriptwriter.CastNote, len(members))
 	byName := map[string]pgtype.UUID{}
 	for i, m := range members {
-		notes[i] = scriptwriter.CastNote{Role: m.Role, Name: m.Name, Note: m.Note}
+		notes[i] = scriptwriter.CastNote{Role: m.Role, Name: m.Name, Note: m.Note, Call: m.CallName}
 		if _, dup := byName[m.Name]; !dup {
 			byName[m.Name] = m.ID
 		}

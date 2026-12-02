@@ -140,9 +140,11 @@ const (
 // CastRef is one ticked cast member as the prompt describes it. Pictures is how
 // many of its pictures go along (they follow one another in the request).
 type CastRef struct {
-	Role     CastRole
-	Name     string
-	Note     string
+	Role CastRole
+	Name string
+	Note string
+	// Call is the member's call name (see callname.go); "" = the role's own words.
+	Call     string
 	Pictures int
 }
 
@@ -214,7 +216,7 @@ func castInstruction(sceneRefs int, cast []CastRef) string {
 			which, verb = "Pictures "+strconv.Itoa(next)+"-"+strconv.Itoa(next+c.Pictures-1), "are"
 		}
 		next += c.Pictures
-		s := which + " " + verb + ` "` + strings.ReplaceAll(c.Name, `"`, "'") + `", ` + rolePhrase(c.Role)
+		s := which + " " + verb + ` "` + strings.ReplaceAll(c.Name, `"`, "'") + `", ` + MemberPhrase(c.Role, c.Call)
 		if n := strings.TrimSpace(c.Note); n != "" {
 			s += " (" + n + ")"
 		}
@@ -261,3 +263,13 @@ func (r Recipe) KeyframePrompt(prompt string, sceneRefs int, cast []CastRef, sam
 // RolePhrase is how a role reads in an English prompt ("the lead character", "an object"): the words the
 // picture step and the clip step share, so a name that is Thai never has to be matched.
 func RolePhrase(r CastRole) string { return rolePhrase(r) }
+
+// MemberPhrase is how ONE cast member reads in an English prompt: its call name when it has one
+// ("the older sister"), else its role's words. The picture step and the clip step both use it, so the
+// words that name a reference picture are the words the prompts use for the same member.
+func MemberPhrase(r CastRole, call string) string {
+	if c := strings.TrimSpace(call); c != "" {
+		return c
+	}
+	return rolePhrase(r)
+}

@@ -44,7 +44,7 @@ Rules:
 - A member is in a shot when the shot's picture description shows it, or when what the shot is about (its motion and narration) needs it drawn. A prop that the picture description does not show and the story does not need there is NOT in the shot.
 - Leave out everyone the shot does not show: a reference picture of someone absent makes the picture model draw them. An empty list is correct for a shot that shows none of the cast (a diagram, an empty place, a different subject).
 - Never add a member only because the story is about them in general; judge each shot on its own description. The lead character is not in every shot by default.
-- Descriptions may call a member by a plain role word instead of its name ("the lead character", "the spacecraft", "the bottle"): match by what it is, using the member's role and note.`
+- Descriptions may call a member by a plain role word instead of its name ("the lead character", "the spacecraft", "the bottle"): match by what it is, using the member's role and note. A member with a call name is written with exactly those words in the descriptions (for example "the older sister"): match it by them.`
 
 // assignCastPrompt starts with "Assign the cast." (the fake model keys on it).
 func assignCastPrompt(r AssignCastRequest) string {

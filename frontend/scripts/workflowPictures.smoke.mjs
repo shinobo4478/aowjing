@@ -160,6 +160,19 @@ console.log("all cases passed");
   check("name variants", nameVariants("น้องเชื้อโรค (สีเขียว)").includes("เชื้อโรค"), true);
 }
 
+// Two similar characters are told apart by their call names (the words the writer was told to use).
+{
+  const sisters = [
+    { id: "elder", role: "hero", name: "มะลิ", callName: "the older sister" },
+    { id: "younger", role: "costar", name: "ดอกไม้", callName: "the younger sister" },
+  ];
+  const both = ["elder", "younger"];
+  check("only the younger sister is named", castForShot(both, sisters, "The younger sister laughs at the table."), ["younger"]);
+  check("only the older sister is named", castForShot(both, sisters, "The older sister waves."), ["elder"]);
+  check("both are named", castForShot(both, sisters, "The older sister hugs the younger sister."), ["elder", "younger"]);
+  check("a call name is matched without case", castForShot(both, sisters, "THE YOUNGER SISTER sits."), ["younger"]);
+}
+
 // A shot of the co-star alone does not get the lead's face; an unnamed protagonist still does.
 {
   const members = [
