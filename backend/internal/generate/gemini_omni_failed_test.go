@@ -20,3 +20,25 @@ func TestOmniRefusesALongClipWithReferencesBeforeAskingGoogle(t *testing.T) {
 		t.Fatalf("a 14 s clip with a reference must be refused up front: %v", err)
 	}
 }
+
+func TestOmniTaskIsSentAndLiftsTheTenSecondGuard(t *testing.T) {
+	spec := OmniSpec{Model: "gemini-omni-1.2-flash", AspectRatio: "9:16", Resolution: "720p"}
+	ref := []Reference{{Label: "x", Data: []byte("a"), Mime: "image/png"}}
+	first := Reference{Data: []byte("f"), Mime: "image/png"}
+	plain := omniRequestBody(spec, Request{Seconds: 14, References: ref}, first, 14)
+	if _, ok := plain["generation_config"]; ok {
+		t.Fatal("no task, no generation_config")
+	}
+	forced := omniRequestBody(spec, Request{Seconds: 14, References: ref, Task: "reference_to_video"}, first, 14)
+	cfg, _ := forced["generation_config"].(map[string]any)
+	vc, _ := cfg["video_config"].(map[string]any)
+	if vc["task"] != "reference_to_video" {
+		t.Fatalf("generation_config = %v", forced["generation_config"])
+	}
+	// The up-front refusal is for the guessing mode only.
+	g := NewGeminiOmniGenerator("k", OmniSpec{Model: "gemini-omni-1.2-flash", BaseURL: "http://127.0.0.1:1"})
+	_, err := g.Generate(context.Background(), Request{Seconds: 14, References: ref, Task: "reference_to_video"})
+	if err != nil && strings.Contains(err.Error(), "refuses a clip over") {
+		t.Fatalf("a forced mode must not be refused up front: %v", err)
+	}
+}

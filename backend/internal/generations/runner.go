@@ -154,6 +154,12 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 			return err
 		}
 		req.References = refs
+		// The experiment: the shot asks for Omni's mode to be forced to "reference_to_video".
+		if row.ShotID.Valid {
+			if shot, err := rn.q.GetShot(ctx, row.ShotID); err == nil && shot.ClipRefs == "task" && len(refs) > 0 {
+				req.Task = "reference_to_video"
+			}
+		}
 		line, voiceover := rn.shotLine(ctx, row)
 		if len(req.Beats) == 0 {
 			req.Say, req.Voiceover = line, voiceover

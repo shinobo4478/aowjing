@@ -72,6 +72,7 @@ func TestOmniClipRefsChoiceAgainstPostgres(t *testing.T) {
 		{"auto", 7, 1}, {"auto", 10, 1}, {"auto", 14, 0},
 		{"frame", 7, 0}, {"frame", 14, 0},
 		{"refs", 7, 1}, {"refs", 14, 1},
+		{"task", 7, 1}, {"task", 14, 1},
 	} {
 		if got := count(c.mode, c.seconds); got != c.want {
 			t.Errorf("%s at %d s: %d reference pictures, want %d", c.mode, c.seconds, got, c.want)
