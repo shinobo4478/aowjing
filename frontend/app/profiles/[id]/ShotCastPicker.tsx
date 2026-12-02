@@ -33,7 +33,7 @@ export default function ShotCastPicker({
   if (members.length === 0) return null;
   const custom = shot.castIds !== null;
 
-  async function saveClipRefs(mode: "auto" | "frame" | "refs" | "task") {
+  async function saveClipRefs(mode: "auto" | "frame" | "refs" | "task" | "refonly") {
     setSaving(true);
     try {
       onChanged(await setShotClipRefs(videoId, shot.id, mode));
@@ -98,12 +98,13 @@ export default function ShotCastPicker({
                 { value: "frame", label: "รูปที่เจนเอง (เฟรมแรกอย่างเดียว)" },
                 { value: "refs", label: "รูปอ้างอิง (ไม่เกิน 10 วินาที)" },
                 { value: "task", label: "ทดลอง: บังคับโหมดรูปอ้างอิง" },
+                { value: "refonly", label: "ทดลอง: รูปอ้างอิงล้วน (ไม่ส่งเฟรมแรก)" },
               ]}
-              onChange={(v) => void saveClipRefs(v as "auto" | "frame" | "refs" | "task")}
+              onChange={(v) => void saveClipRefs(v as "auto" | "frame" | "refs" | "task" | "refonly")}
             />
           </Space>
           <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 2 }}>
-            Gemini ไม่รับรูปอ้างอิงถ้าคลิปยาวเกิน 10 วินาที: อัตโนมัติ = ส่งรูปอ้างอิงเมื่อคลิปไม่เกิน 10 วินาที นอกนั้นส่งเฟรมแรกอย่างเดียว (ยาน/ตัวละครที่อยู่ในรูปเริ่มต้นแล้วจะยังอยู่) · ตัวเลือกทดลอง: ส่งรูปอ้างอิงพร้อมสั่ง Google ให้ใช้โหมด reference_to_video ได้ทุกความยาว ยังไม่รู้ว่ายังใช้รูปเริ่มต้นเป็นเฟรมแรกหรือไม่
+            Gemini ไม่รับรูปอ้างอิงถ้าคลิปยาวเกิน 10 วินาที: อัตโนมัติ = ส่งรูปอ้างอิงเมื่อคลิปไม่เกิน 10 วินาที นอกนั้นส่งเฟรมแรกอย่างเดียว (ยาน/ตัวละครที่อยู่ในรูปเริ่มต้นแล้วจะยังอยู่) · ตัวเลือกทดลอง: ส่งรูปอ้างอิงพร้อมสั่ง Google ให้ใช้โหมด reference_to_video ได้ทุกความยาว ผลลองแล้ว: เฟรมแรกไม่ถูกล็อกและพื้นหลังรูป caster รั่ว · ตัวเลือกรูปอ้างอิงล้วน ไม่ส่งเฟรมแรกเลย ให้ตัวละครมาจากรูป caster อย่างเดียว ฉากเปิดบอกด้วยข้อความ (ต้องมีตัวละครในช็อตอย่างน้อยหนึ่งตัว)
           </Typography.Text>
         </div>
       )}

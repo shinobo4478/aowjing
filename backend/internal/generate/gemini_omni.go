@@ -91,9 +91,16 @@ func (g *GeminiOmniGenerator) Generate(ctx context.Context, req Request) (Result
 	if len(req.References) > 0 && seconds > OmniMaxSecondsWithReferences && req.Task == "" {
 		return Result{}, fmt.Errorf("Gemini Omni refuses a clip over %d s when the shot also has reference pictures (a cast member or the product): it answered INVALID_ARGUMENT. Shorten the shot to %d s, or set who is in the shot (ใครอยู่ในช็อต) to nobody", OmniMaxSecondsWithReferences, OmniMaxSecondsWithReferences)
 	}
-	first, err := g.firstFrame(ctx, req.ImageURL)
-	if err != nil {
-		return Result{}, err
+	var first Reference
+	if req.NoFirstFrame {
+		if len(req.References) == 0 {
+			return Result{}, errors.New("The references-only mode needs at least one cast member (or the product) in the shot: nothing would be sent")
+		}
+	} else {
+		var err error
+		if first, err = g.firstFrame(ctx, req.ImageURL); err != nil {
+			return Result{}, err
+		}
 	}
 	body := omniRequestBody(g.spec, req, first, seconds)
 
@@ -178,7 +185,10 @@ func parseDataURI(s string) (mime string, data []byte, err error) {
 
 // omniRequestBody builds the JSON body: the first frame, the references, then ONE text part.
 func omniRequestBody(spec OmniSpec, req Request, first Reference, seconds int) map[string]any {
-	input := []any{omniImagePart(first)}
+	var input []any
+	if !req.NoFirstFrame {
+		input = append(input, omniImagePart(first))
+	}
 	for _, r := range req.References {
 		input = append(input, omniImagePart(r))
 	}
@@ -207,9 +217,20 @@ func omniImagePart(r Reference) map[string]any {
 // in it; the model cuts between them by itself, so the prompt asks for no cut INSIDE a beat.
 func OmniPrompt(req Request) string {
 	var b strings.Builder
-	b.WriteString("Image 1 is the first frame of the clip.")
-	// References that share a label are one subject (several pictures of the same character).
 	n := 2
+	if req.NoFirstFrame {
+		// No first frame: the pictures only say how the subjects look, the opening scene is told in words.
+		n = 1
+		if o := strings.TrimSpace(req.Opening); o != "" {
+			fmt.Fprintf(&b, "The clip opens on this scene: %s", o)
+			if !strings.HasSuffix(o, ".") {
+				b.WriteString(".")
+			}
+		}
+	} else {
+		b.WriteString("Image 1 is the first frame of the clip.")
+	}
+	// References that share a label are one subject (several pictures of the same character).
 	for i := 0; i < len(req.References); {
 		j := i
 		for j < len(req.References) && req.References[j].Label == req.References[i].Label {
@@ -226,6 +247,9 @@ func OmniPrompt(req Request) string {
 	}
 	if len(req.References) > 0 {
 		b.WriteString(" Keep each of them looking exactly like its picture(s).")
+		if req.NoFirstFrame {
+			b.WriteString(" Use the pictures only for how these subjects look, never for their background.")
+		}
 	}
 	b.WriteString("\n\n")
 

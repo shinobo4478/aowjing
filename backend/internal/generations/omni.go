@@ -21,6 +21,22 @@ const omniPerMember = 3
 // omniProductPictures is how many pictures of the video's product go along (the first ones, in their order).
 const omniProductPictures = 2
 
+// openingText is what the first frame would have shown, in words: the shot's place and its picture prompt.
+func (rn *Runner) openingText(ctx context.Context, shot sqlc.VideoShot) string {
+	place := ""
+	if shot.SceneID.Valid {
+		if sc, err := rn.q.GetSceneRow(ctx, shot.SceneID); err == nil {
+			place = strings.TrimSpace(sc.Scene)
+		}
+	}
+	if place == "" {
+		if v, err := rn.q.GetVideo(ctx, shot.VideoID); err == nil {
+			place = strings.TrimSpace(v.Scene)
+		}
+	}
+	return strings.TrimSpace(place + " " + strings.TrimSpace(shot.PicturePrompt))
+}
+
 // omniReferences collects the pictures that go with an Omni clip besides its first frame: the pictures of the
 // video's cast (the lead first, then the others, then props) up to the model's limit. The style frame is for
 // pictures, not clips, so it is left out. Only the members the shot names (video_shots.cast_ids) go along;
@@ -39,7 +55,7 @@ func (rn *Runner) omniReferences(ctx context.Context, row sqlc.GetGenerationRow,
 	switch shot.ClipRefs {
 	case "frame":
 		return nil, nil
-	case "refs", "task":
+	case "refs", "task", "refonly":
 	default:
 		if int(row.Seconds) > generate.OmniMaxSecondsWithReferences {
 			log.Printf("omni: shot %s is %d s: sent with its first frame alone (references are only for clips up to %d s)", pgconv.UUIDString(shot.ID), row.Seconds, generate.OmniMaxSecondsWithReferences)
