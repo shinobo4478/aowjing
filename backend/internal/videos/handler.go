@@ -1122,8 +1122,9 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 	beatShots := body.BeatShots && body.Mode != string(scriptwriter.ModeReview) && body.Mode != string(scriptwriter.ModeSingleTake)
 	brief := scriptwriter.Brief{
 		BeatShots: beatShots,
-		Topic: body.Topic, Source: body.Source, Shots: body.Shots, Seconds: body.Seconds,
+		Topic:     body.Topic, Source: body.Source, Shots: body.Shots, Seconds: body.Seconds,
 		ProfileName: profile.Name, Niche: profile.Niche, Description: profile.Description,
+		StoryTone: profile.StoryTone, StoryPacing: profile.StoryPacing,
 		Mode: scriptwriter.Mode(body.Mode), VideoStyle: profile.VideoStyle,
 		SecondsOptions: model.Seconds,
 		MaxSeconds:     model.Seconds[len(model.Seconds)-1],

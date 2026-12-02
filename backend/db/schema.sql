@@ -39,6 +39,11 @@ CREATE TABLE IF NOT EXISTS profiles (
     -- How the camera behaves in the clips of its videos ('gentle' = a slow small push-in on most shots,
     -- 'static' = no movement), the default a new video starts on; each video chooses its own.
     default_camera text     NOT NULL DEFAULT 'gentle',
+    -- How this channel tells a story: the tone (voice, humour, how it talks to the viewer) and the pacing
+    -- (rhythm: how fast it moves, where the hook, the peak and the close fall). Free text in any language,
+    -- read by the script helper (Draft, rewrite one shot, the reviewer) so every video sounds like the channel.
+    story_tone  text        NOT NULL DEFAULT '',
+    story_pacing text       NOT NULL DEFAULT '',
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now()
 );

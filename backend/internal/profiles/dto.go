@@ -27,6 +27,9 @@ type profileDTO struct {
 	// DefaultCamera is how the camera behaves in the clips of its videos ("gentle" or "static"): where the
 	// Draft, New video and Workflow boxes start; each video chooses its own.
 	DefaultCamera string `json:"defaultCamera"`
+	// StoryTone and StoryPacing: how the channel tells a story (read by the script helper).
+	StoryTone   string `json:"storyTone"`
+	StoryPacing string `json:"storyPacing"`
 	// CoverImageID is the stored cover picture (GET /images/{id}), "" when none.
 	CoverImageID string `json:"coverImageId"`
 	// AutoCoverImageID is shown as the cover when none was uploaded: the starting picture of shot 1
@@ -50,6 +53,8 @@ func toDTO(p sqlc.Profile) profileDTO {
 		NarratorVoice: p.NarratorVoice,
 		DefaultFormat: p.DefaultFormat,
 		DefaultCamera: p.DefaultCamera,
+		StoryTone:     p.StoryTone,
+		StoryPacing:   p.StoryPacing,
 		CoverImageID:  coverID(p.CoverImageID),
 		CreatedAt:     pgconv.TimeString(p.CreatedAt),
 		UpdatedAt:     pgconv.TimeString(p.UpdatedAt),

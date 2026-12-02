@@ -32,6 +32,10 @@ type Brief struct {
 	ProfileName string
 	Niche       string
 	Description string
+	// StoryTone and StoryPacing are how the channel tells a story (the profile's, in the owner's words and
+	// any language): the voice of the writing and the rhythm of the shots. See storyStyleRules.
+	StoryTone   string
+	StoryPacing string
 
 	// Mode is the kind of video (empty = general). VideoStyle is the profile's style
 	// name ("3d", "realistic"). Cast is the profile's recurring subjects and Product

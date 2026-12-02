@@ -223,6 +223,8 @@ export default function ProfileDetailPage({
             narratorVoice: profile.narratorVoice,
             defaultFormat: profile.defaultFormat,
             defaultCamera: profile.defaultCamera,
+            storyTone: profile.storyTone,
+            storyPacing: profile.storyPacing,
           }}
           coverImageId={profile.coverImageId}
           submitLabel="Save changes"

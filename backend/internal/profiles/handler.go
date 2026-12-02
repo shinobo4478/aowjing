@@ -64,6 +64,9 @@ func (h *Handler) Routes() http.Handler {
 // maxLookNotesRunes caps a profile's look notes (counted in characters).
 const maxLookNotesRunes = 1200
 
+// maxStoryRunes caps a profile's story tone and its story pacing (each, counted in characters).
+const maxStoryRunes = 1000
+
 type profileInput struct {
 	Name        string `json:"name"`
 	Niche       string `json:"niche"`
@@ -87,6 +90,25 @@ type profileInput struct {
 	DefaultFormat string `json:"defaultFormat"`
 	// DefaultCamera is "gentle" or "static"; left out = gentle.
 	DefaultCamera string `json:"defaultCamera"`
+	// StoryTone and StoryPacing: how the channel tells a story (any language). Left out of an update =
+	// unchanged (a pointer: an older screen that does not send them must not blank them); "" clears.
+	StoryTone   *string `json:"storyTone"`
+	StoryPacing *string `json:"storyPacing"`
+}
+
+// trimPtr trims the text a pointer holds (a nil pointer stays nil: "not sent").
+func trimPtr(p *string) {
+	if p != nil {
+		*p = strings.TrimSpace(*p)
+	}
+}
+
+// textOrEmpty is the text a pointer holds, "" for nil.
+func textOrEmpty(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 // normalizeAndValidate trims fields and returns a map of field -> message.
@@ -98,6 +120,8 @@ func (in *profileInput) normalizeAndValidate() map[string]string {
 	in.Description = strings.TrimSpace(in.Description)
 	in.LookNotes = strings.TrimSpace(in.LookNotes)
 	in.NarratorVoice = strings.TrimSpace(in.NarratorVoice)
+	trimPtr(in.StoryTone)
+	trimPtr(in.StoryPacing)
 	in.DefaultCamera = strings.TrimSpace(in.DefaultCamera)
 	if in.DefaultCamera == "" {
 		in.DefaultCamera = studio.DefaultCamera
@@ -147,6 +171,12 @@ func (in *profileInput) normalizeAndValidate() map[string]string {
 	}
 	if utf8.RuneCountInString(in.LookNotes) > maxLookNotesRunes {
 		errs["lookNotes"] = "Look notes must be " + strconv.Itoa(maxLookNotesRunes) + " characters or fewer."
+	}
+	if in.StoryTone != nil && utf8.RuneCountInString(*in.StoryTone) > maxStoryRunes {
+		errs["storyTone"] = "The tone must be " + strconv.Itoa(maxStoryRunes) + " characters or fewer."
+	}
+	if in.StoryPacing != nil && utf8.RuneCountInString(*in.StoryPacing) > maxStoryRunes {
+		errs["storyPacing"] = "The pacing must be " + strconv.Itoa(maxStoryRunes) + " characters or fewer."
 	}
 	if utf8.RuneCountInString(in.Description) > 600 {
 		errs["description"] = "Description must be 600 characters or fewer."
@@ -230,6 +260,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		NarratorVoice: in.NarratorVoice,
 		DefaultFormat: in.DefaultFormat,
 		DefaultCamera: in.DefaultCamera,
+		StoryTone:     textOrEmpty(in.StoryTone),
+		StoryPacing:   textOrEmpty(in.StoryPacing),
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to create profile.")
@@ -266,6 +298,8 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		NarratorVoice: in.NarratorVoice,
 		DefaultFormat: in.DefaultFormat,
 		DefaultCamera: in.DefaultCamera,
+		StoryTone:     in.StoryTone,
+		StoryPacing:   in.StoryPacing,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "Profile not found.")
