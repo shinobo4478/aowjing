@@ -154,13 +154,10 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 			return err
 		}
 		req.References = refs
-		// The experiment: the shot asks for Omni's mode to be forced to "reference_to_video".
+		// The shot may ask for references only (no first frame) with Omni's reference_to_video mode.
 		if row.ShotID.Valid {
 			if shot, err := rn.q.GetShot(ctx, row.ShotID); err == nil {
-				switch {
-				case shot.ClipRefs == "task" && len(refs) > 0:
-					req.Task = "reference_to_video"
-				case shot.ClipRefs == "refonly":
+				if shot.ClipRefs == "refonly" {
 					// No first frame at all: the subjects come from the references, the opening scene from words.
 					req.Task, req.NoFirstFrame, req.Opening = "reference_to_video", true, rn.openingText(ctx, shot)
 				}

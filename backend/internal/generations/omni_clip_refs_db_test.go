@@ -12,7 +12,7 @@ import (
 )
 
 // TestOmniClipRefsChoiceAgainstPostgres: which pictures an Omni clip gets besides its first frame follows the shot's
-// clip_refs: auto = the cast's pictures up to 10 s and none above; frame = none; refs = always. Skipped unless
+// clip_refs: auto = the cast's pictures up to 10 s and none above; refonly = always. Skipped unless
 // TEST_DATABASE_URL points at a THROWAWAY database.
 func TestOmniClipRefsChoiceAgainstPostgres(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -70,10 +70,7 @@ func TestOmniClipRefsChoiceAgainstPostgres(t *testing.T) {
 		want    int
 	}{
 		{"auto", 7, 1}, {"auto", 10, 1}, {"auto", 14, 0},
-		{"frame", 7, 0}, {"frame", 14, 0},
-		{"refs", 7, 1}, {"refs", 14, 1},
-		{"task", 7, 1}, {"task", 14, 1},
-		{"refonly", 14, 1},
+		{"refonly", 7, 1}, {"refonly", 14, 1},
 	} {
 		if got := count(c.mode, c.seconds); got != c.want {
 			t.Errorf("%s at %d s: %d reference pictures, want %d", c.mode, c.seconds, got, c.want)
