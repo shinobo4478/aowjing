@@ -130,10 +130,15 @@ export default function ProfileDetailPage({
         }
       />
 
+      {/* Back: from an inner page to the profile home, from the home to the list of profiles. */}
+      <Button style={{ marginTop: 24 }} onClick={() => router.push(section ? pathname : "/profiles")}>
+        ← กลับ
+      </Button>
+
       {!section && (
         <div
           style={{
-            marginTop: 32,
+            marginTop: 20,
             display: "grid",
             gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
             gap: 20,
@@ -165,12 +170,6 @@ export default function ProfileDetailPage({
             </Link>
           ))}
         </div>
-      )}
-
-      {section && (
-        <Button style={{ marginTop: 24 }} onClick={() => router.push(pathname)}>
-          ← กลับ
-        </Button>
       )}
 
       <div style={{ marginTop: section ? 16 : 0 }}>
