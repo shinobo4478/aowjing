@@ -118,6 +118,8 @@ export interface Profile {
   /** Shown as the cover when none was uploaded: the starting picture of shot 1 of the profile's
    *  latest video that has one ("" = none). Filled in the Profiles list only. */
   autoCoverImageId: string;
+  /** How many videos the profile has; only filled by the list (GET /profiles). */
+  videoCount?: number;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }

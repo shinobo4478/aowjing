@@ -50,3 +50,9 @@ SELECT DISTINCT ON (v.profile_id) v.profile_id, s.image_id
 FROM videos v
 JOIN video_shots s ON s.video_id = v.id AND s.position = 1 AND s.image_id IS NOT NULL
 ORDER BY v.profile_id, v.created_at DESC;
+
+-- name: CountVideosByProfile :many
+-- How many videos each profile has (profiles with none are left out), for the Profiles page.
+SELECT profile_id, count(*)::int AS videos
+FROM videos
+GROUP BY profile_id;

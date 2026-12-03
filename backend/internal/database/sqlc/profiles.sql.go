@@ -11,6 +11,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countVideosByProfile = `-- name: CountVideosByProfile :many
+SELECT profile_id, count(*)::int AS videos
+FROM videos
+GROUP BY profile_id
+`
+
+type CountVideosByProfileRow struct {
+	ProfileID pgtype.UUID `json:"profile_id"`
+	Videos    int32       `json:"videos"`
+}
+
+// How many videos each profile has (profiles with none are left out), for the Profiles page.
+func (q *Queries) CountVideosByProfile(ctx context.Context) ([]CountVideosByProfileRow, error) {
+	rows, err := q.db.Query(ctx, countVideosByProfile)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountVideosByProfileRow
+	for rows.Next() {
+		var i CountVideosByProfileRow
+		if err := rows.Scan(&i.ProfileID, &i.Videos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createProfile = `-- name: CreateProfile :one
 INSERT INTO profiles (name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
