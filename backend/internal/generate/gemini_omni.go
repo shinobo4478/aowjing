@@ -8,8 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"log"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -267,7 +267,7 @@ func OmniPrompt(req Request) string {
 		}
 		b.WriteString("\n\nHard cut between the timed parts; no cut inside a part.")
 		if say := strings.TrimSpace(req.Say); say != "" && req.Voiceover {
-			fmt.Fprintf(&b, " An unseen narrator reads this in Thai as a calm voice-over across the whole clip; no person on screen speaks or moves their lips: \"%s\"", say)
+			b.WriteString(" " + omniVoiceover(say, true))
 		}
 		b.WriteString("\n\n" + OmniSound(req))
 		return b.String()
@@ -276,13 +276,27 @@ func OmniPrompt(req Request) string {
 	if say := strings.TrimSpace(req.Say); say != "" {
 		if req.Voiceover {
 			// No one on screen speaks: a calm narrator's voice reads the line over the pictures.
-			fmt.Fprintf(&b, " An unseen narrator reads this in Thai as a calm voice-over; no person on screen speaks or moves their lips: \"%s\"", say)
+			b.WriteString(" " + omniVoiceover(say, false))
 		} else {
 			fmt.Fprintf(&b, " The person says in Thai: \"%s\"", say)
 		}
 	}
 	b.WriteString("\n\n" + OmniSound(req))
 	return b.String()
+}
+
+// omniVoiceover is the sentence that has an unseen narrator read the video's narration over the clip. Told only
+// "reads this", Omni filled the time left after a short narration with more speech of its own (the owner heard an
+// unclear "คำตอบ…" that was not in the text, 2026-12-03), so it is told to say the quoted words once, add nothing,
+// and leave only the background sound when the words are done.
+func omniVoiceover(say string, wholeClip bool) string {
+	where := ""
+	if wholeClip {
+		where = " across the whole clip"
+	}
+	return fmt.Sprintf("An unseen narrator reads this in Thai as a calm voice-over%s; no person on screen speaks or moves their lips: \"%s\" "+
+		"The narrator says exactly these words once, in this order, and nothing else: no other words, no repeated words, no added sentence. "+
+		"When the words are finished, no one speaks again; only the background sound continues to the end of the clip.", where, say)
 }
 
 // OmniSound is the last paragraph of every Omni prompt: what the clip should sound like. Omni always makes sound and,
@@ -359,7 +373,7 @@ type omniAnswer struct {
 		Message string `json:"message"`
 		Code    string `json:"code"`
 	} `json:"errors"`
-	Steps  []struct {
+	Steps []struct {
 		Content []struct {
 			Type string `json:"type"`
 			Data string `json:"data"`
