@@ -119,6 +119,8 @@ function DraftForm({
   // How the camera behaves in the clips: starts on the profile's default. A product video starts on static (the
   // product must look exactly as it is) unless the owner has chosen by hand.
   const [beatShots, setBeatShots] = useState(false);
+  // Music inside the clip (a one-clip video on a model that makes its own sound); off = music is added in the editor.
+  const [music, setMusic] = useState(false);
   const [camera, setCamera] = useState(defaultFormat === "review" && modelSpeaks(defaultModel) ? "handheld" : defaultCamera === "static" || defaultCamera === "handheld" ? defaultCamera : "gentle");
   const [cameraTouched, setCameraTouched] = useState(false);
   const [videoAudio, setVideoAudio] = useState(defaultAudio);
@@ -206,6 +208,8 @@ function DraftForm({
   // Beats in every shot: for a model that cuts inside a clip, in the formats that are not one clip already.
   const beatsAllowed = !oneClip && pricingFor(pricing, videoModel)?.multiPrompt === true;
   const beatMax = pricingFor(pricing, videoModel)?.maxBeats ?? 4;
+  // Music only in ONE clip (several shots would each get different music) and only on a model that makes sound.
+  const musicAllowed = oneClip && pricingFor(pricing, videoModel)?.provider === "google";
   // A review is ONE clip: its length is the seconds below, and the shots box is hidden.
   const effShots = oneClip ? 1 : shots;
   const explainer = mode === "explainer";
@@ -273,6 +277,7 @@ function DraftForm({
         camera,
         castIds,
         beatShots: beatsAllowed && beatShots ? true : undefined,
+        music: musicAllowed && music ? true : undefined,
       });
       refreshCredits();
       message.success(`Drafted with ${r.model}. It cost ${formatUsd(r.costUsd)}.`);
@@ -342,6 +347,16 @@ function DraftForm({
       <Typography.Paragraph type="secondary" style={{ margin: "6px 0 16px", fontSize: 13 }}>
         {modeHint}
       </Typography.Paragraph>
+      {musicAllowed && (
+        <div style={{ margin: "-4px 0 16px" }}>
+          <Checkbox checked={music} onChange={(e) => setMusic(e.target.checked)}>
+            ใส่เพลงในคลิป · Music in the clip
+          </Checkbox>
+          <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginLeft: 24 }}>
+            คลิปเดียวจึงใส่เพลงได้โดยไม่มีรอยต่อ แต่เพลงจะติดอยู่ในคลิป เอาออกภายหลังไม่ได้ ไม่ติ๊ก = ไม่มีเพลง ไปใส่ในโปรแกรมตัดต่อ
+          </Typography.Text>
+        </div>
+      )}
       {beatsAllowed && (
         <div style={{ margin: "-4px 0 16px" }}>
           <Checkbox checked={beatShots} onChange={(e) => setBeatShots(e.target.checked)}>

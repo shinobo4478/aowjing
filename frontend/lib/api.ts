@@ -456,7 +456,7 @@ export function setVideoModel(id: string, videoModel: string, videoAudio: boolea
 /** What a prompt is for: each kind has its own translation rules (a clip prompt
  *  says only what moves, a picture prompt has no style words, an end picture
  *  prompt only what changes). */
-export type PromptKind = "motion" | "picture" | "endPicture";
+export type PromptKind = "motion" | "picture" | "endPicture" | "sound";
 
 /** Translates one prompt: Thai -> English ("toEnglish", what the models receive)
  *  or English -> Thai ("toThai", so the owner can read what a prompt says). It
@@ -551,6 +551,8 @@ export function draftVideo(input: {
   beatShots?: boolean;
   /** "gentle", "static" or "handheld" camera for the new video; left out = the profile's default (a review starts handheld). */
   camera?: string;
+  /** Music inside the clip: only a one-clip video (review, single take) on a model that makes sound. */
+  music?: boolean;
 }) {
   return request<{
     video: Video;
@@ -576,11 +578,20 @@ export function renameVideo(id: string, title: string) {
   }).then((r) => r.video);
 }
 
-/** Replaces the video's scene (English for the models, Thai for the owner). */
-export function setVideoScene(id: string, scene: string, sceneTh: string) {
+/** Replaces the video's scene (English for the models, Thai for the owner). The place's sound is sent only when
+ *  given (left out = the server keeps it). */
+export function setVideoScene(id: string, scene: string, sceneTh: string, sound?: { sound: string; soundTh: string }) {
   return request<{ video: Video }>(`/videos/${id}/scene`, {
     method: "PUT",
-    body: JSON.stringify({ scene, sceneTh }),
+    body: JSON.stringify({ scene, sceneTh, ...(sound ?? {}) }),
+  }).then((r) => r.video);
+}
+
+/** Lets the clips of a one-clip video (review, single take) have music, or not. */
+export function setVideoMusic(id: string, music: boolean) {
+  return request<{ video: Video }>(`/videos/${id}/music`, {
+    method: "PUT",
+    body: JSON.stringify({ music }),
   }).then((r) => r.video);
 }
 
@@ -1017,6 +1028,9 @@ export interface SceneInput {
   sceneTh: string;
   /** A stored picture of the place, "" for none. */
   imageId: string;
+  /** What the place sounds like; left out = unchanged. */
+  sound?: string;
+  soundTh?: string;
 }
 
 /** Adds a place to the video (at most 8). */

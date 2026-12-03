@@ -21,6 +21,11 @@ type videoDTO struct {
 	// picture prompt of each shot when its picture is made. "" on older videos.
 	Scene   string `json:"scene"`
 	SceneTh string `json:"sceneTh"`
+	// SceneSound / SceneSoundTh: the sound of that place (Gemini Omni clips), "" = the default. Music: the clip may
+	// have music (a one-clip video only).
+	SceneSound   string `json:"sceneSound"`
+	SceneSoundTh string `json:"sceneSoundTh"`
+	Music        bool   `json:"music"`
 	// VideoModel (a studio.ModelKey) and VideoAudio: the model this video's clips are made
 	// with and whether they have sound. Chosen when the video is made; the profile's own
 	// setting is only the default offered then.
@@ -123,6 +128,9 @@ func toVideoDTO(v sqlc.Video, shotCount, totalSeconds int) videoDTO {
 		Title:        v.Title,
 		Scene:        v.Scene,
 		SceneTh:      v.SceneTh,
+		SceneSound:   v.SceneSound,
+		SceneSoundTh: v.SceneSoundTh,
+		Music:        v.Music,
 		VideoModel:   v.VideoModel,
 		VideoAudio:   v.VideoAudio,
 		Aspect:       v.Aspect,

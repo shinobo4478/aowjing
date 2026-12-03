@@ -28,6 +28,9 @@ type sceneDTO struct {
 	// Scene is the place in English (what the picture model receives), SceneTh its Thai twin.
 	Scene   string `json:"scene"`
 	SceneTh string `json:"sceneTh"`
+	// Sound is what the clips in this place sound like (Gemini Omni), SoundTh its Thai twin; "" = the default.
+	Sound   string `json:"sound"`
+	SoundTh string `json:"soundTh"`
 	// ImageID is a stored picture of the place that goes along as the reference of the same place
 	// ("" when none).
 	ImageID string `json:"imageId"`
@@ -36,7 +39,7 @@ type sceneDTO struct {
 func toSceneDTO(s sqlc.VideoScene) sceneDTO {
 	d := sceneDTO{
 		ID: pgconv.UUIDString(s.ID), Position: int(s.Position),
-		Name: s.Name, Scene: s.Scene, SceneTh: s.SceneTh,
+		Name: s.Name, Scene: s.Scene, SceneTh: s.SceneTh, Sound: s.Sound, SoundTh: s.SoundTh,
 	}
 	if s.ImageID.Valid {
 		d.ImageID = pgconv.UUIDString(s.ImageID)
@@ -51,6 +54,9 @@ type sceneInput struct {
 	SceneTh string `json:"sceneTh"`
 	// ImageID is a stored picture of the place ("" = none).
 	ImageID string `json:"imageId"`
+	// The sound of the place; left out = unchanged (none for a new place).
+	Sound   *string `json:"sound"`
+	SoundTh *string `json:"soundTh"`
 }
 
 // validate trims the input and returns a message per field; an empty map means it is valid. The
@@ -73,7 +79,22 @@ func (in *sceneInput) validate() map[string]string {
 			break
 		}
 	}
+	if in.Sound != nil || in.SoundTh != nil {
+		en, th := pickSound(in.Sound, in.SoundTh, "", "")
+		if _, _, msg := checkSound(en, th); msg != "" {
+			errs["sound"] = msg
+		}
+	}
 	return errs
+}
+
+// saveSound writes the place's sound when the request sent it (nil halves keep the current text).
+func (h *Handler) saveSound(r *http.Request, row sqlc.VideoScene, in sceneInput) (sqlc.VideoScene, error) {
+	if in.Sound == nil && in.SoundTh == nil {
+		return row, nil
+	}
+	en, th, _ := checkSound(pickSound(in.Sound, in.SoundTh, row.Sound, row.SoundTh))
+	return h.q.SetSceneRowSound(r.Context(), sqlc.SetSceneRowSoundParams{ID: row.ID, Sound: en, SoundTh: th})
 }
 
 // resolveSceneImage checks a picture id for a scene: "" is none; otherwise it must be a stored picture.
@@ -146,6 +167,9 @@ func (h *Handler) createScene(w http.ResponseWriter, r *http.Request) {
 	row, err := h.q.CreateSceneRow(r.Context(), sqlc.CreateSceneRowParams{
 		VideoID: v.ID, Name: in.Name, Scene: in.Scene, SceneTh: in.SceneTh, ImageID: imageID,
 	})
+	if err == nil {
+		row, err = h.saveSound(r, row, in)
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to add the scene.")
 		return
@@ -179,6 +203,9 @@ func (h *Handler) updateScene(w http.ResponseWriter, r *http.Request) {
 	row, err := h.q.UpdateSceneRow(r.Context(), sqlc.UpdateSceneRowParams{
 		ID: cur.ID, Name: in.Name, Scene: in.Scene, SceneTh: in.SceneTh, ImageID: imageID,
 	})
+	if err == nil {
+		row, err = h.saveSound(r, row, in)
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to save the scene.")
 		return

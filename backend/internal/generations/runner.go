@@ -163,6 +163,7 @@ func (rn *Runner) Run(ctx context.Context, generationID string) error {
 				}
 			}
 		}
+		req.Sound, req.Music = rn.shotSound(ctx, row)
 		line, voiceover := rn.shotLine(ctx, row)
 		if len(req.Beats) == 0 {
 			req.Say, req.Voiceover = line, voiceover

@@ -239,6 +239,12 @@ export interface Video {
    *  shots carry the scene inside their own picture prompts. */
   scene: string;
   sceneTh: string;
+  /** What that place sounds like (English, for a model that makes its own sound: Gemini Omni), and its Thai twin;
+   *  "" = the default sentence. The same sentence ends every clip prompt of the shots there. */
+  sceneSound: string;
+  sceneSoundTh: string;
+  /** Music inside the clip (a one-clip video only: review, single take). Off = the clip is asked for no music. */
+  music: boolean;
   /** The model this video's clips are made with and whether they have sound. Chosen when the
    *  video is made (the profile's own setting is only the default offered then) and kept on it. */
   videoModel: VideoModel;
@@ -293,6 +299,9 @@ export interface VideoScene {
   name: string;
   scene: string;
   sceneTh: string;
+  /** What this place sounds like (Gemini Omni clips), and its Thai twin; "" = the default sentence. */
+  sound: string;
+  soundTh: string;
   /** A stored picture of the place (GET /images/{id}), "" when none. */
   imageId: string;
 }

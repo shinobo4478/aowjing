@@ -7,6 +7,7 @@ import { usePromptPair } from "@/lib/promptPair";
 import { sceneLabel } from "@/lib/scenes";
 import type { Shot, VideoScene } from "@/lib/types";
 import PromptPairField from "./PromptPairField";
+import { SoundField } from "./SceneBox";
 
 /** The most places one video may have (the server refuses more). */
 const MAX_SCENES = 8;
@@ -20,12 +21,15 @@ export default function ScenesPanel({
   videoId,
   scenes,
   shots,
+  makesSound,
   onScenes,
   onShots,
 }: {
   videoId: string;
   scenes: VideoScene[];
   shots: Shot[];
+  /** The video's model makes the sound of its clips (Gemini Omni): each place has its own sound too. */
+  makesSound?: boolean;
   onScenes: (next: VideoScene[]) => void;
   onShots: (changed: Shot[]) => void;
 }) {
@@ -58,6 +62,7 @@ export default function ScenesPanel({
             scene={s}
             scenes={scenes}
             shots={shots}
+            makesSound={makesSound}
             onSaved={(next) => onScenes(scenes.map((x) => (x.id === next.id ? next : x)))}
             onDeleted={(freed) => {
               onScenes(scenes.filter((x) => x.id !== s.id));
@@ -78,6 +83,7 @@ function SceneRow({
   scene,
   scenes,
   shots,
+  makesSound,
   onSaved,
   onDeleted,
 }: {
@@ -85,25 +91,33 @@ function SceneRow({
   scene: VideoScene;
   scenes: VideoScene[];
   shots: Shot[];
+  makesSound?: boolean;
   onSaved: (s: VideoScene) => void;
   onDeleted: (freedShots: Shot[]) => void;
 }) {
   const { message } = App.useApp();
   const pair = usePromptPair("picture", scene.sceneTh, scene.scene);
+  const sound = usePromptPair("sound", scene.soundTh, scene.sound);
   const [name, setName] = useState(scene.name);
   const [saving, setSaving] = useState(false);
-  const dirty = pair.th.trim() !== scene.sceneTh || pair.en.trim() !== scene.scene || name.trim() !== scene.name;
+  const dirty =
+    pair.th.trim() !== scene.sceneTh ||
+    pair.en.trim() !== scene.scene ||
+    name.trim() !== scene.name ||
+    (makesSound === true && (sound.th.trim() !== scene.soundTh || sound.en.trim() !== scene.sound));
   const inScene = shots.filter((s) => s.sceneId === scene.id);
 
   async function save() {
     setSaving(true);
     try {
       const english = await pair.ensureEnglish();
+      const soundEn = makesSound ? await sound.ensureEnglish() : "";
       const next = await updateScene(videoId, scene.id, {
         name: name.trim(),
         scene: english.trim(),
         sceneTh: pair.th.trim(),
         imageId: scene.imageId,
+        ...(makesSound ? { sound: soundEn.trim(), soundTh: sound.th.trim() } : {}),
       });
       onSaved(next);
       message.success("Scene saved.");
@@ -170,8 +184,13 @@ function SceneRow({
         minRows={2}
         maxRows={5}
       />
+      {makesSound && <SoundField pair={sound} />}
       <Space style={{ marginTop: 8 }}>
-        <Button disabled={!dirty || saving || pair.busy} loading={saving || pair.busy} onClick={() => void save()}>
+        <Button
+          disabled={!dirty || saving || pair.busy || sound.busy}
+          loading={saving || pair.busy || sound.busy}
+          onClick={() => void save()}
+        >
           Save scene
         </Button>
         <Typography.Text type={dirty ? "warning" : "secondary"} style={{ fontSize: 12 }}>

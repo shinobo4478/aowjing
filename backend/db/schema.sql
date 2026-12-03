@@ -208,6 +208,14 @@ CREATE TABLE IF NOT EXISTS videos (
     -- An explainer made by a model whose people speak inside the clip (Gemini Omni): the narration is spoken as an
     -- unseen narrator's voice-over, not by a person on screen.
     voiceover   boolean    NOT NULL DEFAULT false,
+    -- The sound of the video's own place, for a model that makes its own sound (Gemini Omni): one English sentence
+    -- (and its Thai twin) put at the end of every clip prompt of the shots in that place, so the shots sound alike.
+    -- '' = the default (see generate.OmniPrompt). A place of its own (video_scenes) has its own sound.
+    scene_sound    text    NOT NULL DEFAULT '',
+    scene_sound_th text    NOT NULL DEFAULT '',
+    -- Music inside the clip (Gemini Omni). Off = every clip is asked for no music (music is added in the editor,
+    -- one track for the whole video). Only a one-clip video (review, single take) may turn it on.
+    music       boolean    NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -227,6 +235,9 @@ CREATE TABLE IF NOT EXISTS video_scenes (
     name       text        NOT NULL DEFAULT '',
     scene      text        NOT NULL DEFAULT '',
     scene_th   text        NOT NULL DEFAULT '',
+    -- The sound of this place (like videos.scene_sound), for every shot that happens here.
+    sound      text        NOT NULL DEFAULT '',
+    sound_th   text        NOT NULL DEFAULT '',
     image_id   uuid        REFERENCES images (id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()

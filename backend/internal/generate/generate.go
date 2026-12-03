@@ -72,6 +72,11 @@ type Request struct {
 	// the clip starts on, in words.
 	NoFirstFrame bool
 	Opening      string
+	// Sound is the sound of the place the shot happens in (one English sentence, the same for every shot of that
+	// place, so the shots sound alike); "" = the default. Music lets the clip have music (a one-clip video);
+	// otherwise the clip is asked for none, and music is added in the editor. Gemini Omni only (it always makes sound).
+	Sound string
+	Music bool
 }
 
 // Reference is one reference picture: its bytes and a short English label saying who or what it shows

@@ -3,9 +3,27 @@
 import { useState } from "react";
 import { App, Button, Card, Space, Typography } from "antd";
 import { setVideoScene } from "@/lib/api";
-import { usePromptPair } from "@/lib/promptPair";
+import { usePromptPair, type PromptPair } from "@/lib/promptPair";
 import type { Video } from "@/lib/types";
 import PromptPairField from "./PromptPairField";
+
+/** The sound of a place (Gemini Omni clips): one sentence put at the end of every clip prompt of the shots there,
+ *  so the shots sound alike. Empty = the default (a narrator over a faint room tone, or the natural sounds of what
+ *  is seen). No music is ever asked for here: music is laid over the whole video in the editor. */
+export function SoundField({ pair }: { pair: PromptPair }) {
+  return (
+    <div style={{ marginTop: 8 }}>
+      <PromptPairField
+        pair={pair}
+        title="เสียงของฉาก"
+        hint="เสียงบรรยากาศที่ได้ยินตลอดในฉากนี้ ใช้ประโยคเดียวกันทุกช็อตในฉาก ไม่ต้องใส่เพลง (ใส่ในโปรแกรมตัดต่อ) ว่าง = ค่าเริ่มต้น"
+        placeholder="เช่น ตลาดคึกคัก เสียงคนคุยกันต่อเนื่อง แม่ค้าเรียกลูกค้าอยู่ไกลๆ ดังปานกลาง"
+        minRows={1}
+        maxRows={4}
+      />
+    </div>
+  );
+}
 
 /**
  * The video's scene: the place every shot happens in, kept ONCE here and put in
@@ -14,18 +32,39 @@ import PromptPairField from "./PromptPairField";
  * and English for the picture model. Empty on older videos, whose shots carry the
  * scene inside their own picture prompts.
  */
-export default function SceneBox({ video, onSaved }: { video: Video; onSaved: (v: Video) => void }) {
+export default function SceneBox({
+  video,
+  makesSound,
+  onSaved,
+}: {
+  video: Video;
+  /** The video's model makes the sound of its clips (Gemini Omni): the place's sound is edited here too. */
+  makesSound?: boolean;
+  onSaved: (v: Video) => void;
+}) {
   const { message } = App.useApp();
   const pair = usePromptPair("picture", video.sceneTh, video.scene);
+  const sound = usePromptPair("sound", video.sceneSoundTh, video.sceneSound);
   const [saving, setSaving] = useState(false);
-  const dirty = pair.th.trim() !== video.sceneTh || pair.en.trim() !== video.scene;
+  const dirty =
+    pair.th.trim() !== video.sceneTh ||
+    pair.en.trim() !== video.scene ||
+    (makesSound === true && (sound.th.trim() !== video.sceneSoundTh || sound.en.trim() !== video.sceneSound));
 
   async function save() {
     setSaving(true);
     try {
       // The English is what the picture model receives: bring it up to date first.
       const english = await pair.ensureEnglish();
-      onSaved(await setVideoScene(video.id, english.trim(), pair.th.trim()));
+      const soundEn = makesSound ? await sound.ensureEnglish() : "";
+      onSaved(
+        await setVideoScene(
+          video.id,
+          english.trim(),
+          pair.th.trim(),
+          makesSound ? { sound: soundEn.trim(), soundTh: sound.th.trim() } : undefined,
+        ),
+      );
       message.success("Scene saved.");
     } catch (err) {
       message.error(err instanceof Error ? err.message : "Failed to save the scene.");
@@ -51,8 +90,13 @@ export default function SceneBox({ video, onSaved }: { video: Video; onSaved: (v
         minRows={2}
         maxRows={6}
       />
+      {makesSound && <SoundField pair={sound} />}
       <Space style={{ marginTop: 8 }}>
-        <Button disabled={!dirty || saving || pair.busy} loading={saving || pair.busy} onClick={() => void save()}>
+        <Button
+          disabled={!dirty || saving || pair.busy || sound.busy}
+          loading={saving || pair.busy || sound.busy}
+          onClick={() => void save()}
+        >
           Save scene
         </Button>
         <Typography.Text type={dirty ? "warning" : "secondary"} style={{ fontSize: 12 }}>

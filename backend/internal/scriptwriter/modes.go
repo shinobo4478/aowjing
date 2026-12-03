@@ -239,6 +239,9 @@ func systemFor(b Brief) string {
 	if b.StoryTone != "" || b.StoryPacing != "" {
 		s += "\n" + storyStyleRules
 	}
+	if b.Sound {
+		s += "\n" + soundRules
+	}
 	if b.Camera == studio.CameraGentle {
 		s += "\n" + gentleCameraRules
 	}
@@ -262,6 +265,16 @@ func systemFor(b Brief) string {
 	}
 	return s
 }
+
+// maxSceneSoundRunes is the longest sound of a place kept from a draft (the API's own limit is 300).
+const maxSceneSoundRunes = 300
+
+// soundRules are added when the video model makes its own sound (Gemini Omni). Told nothing, it picks its own music
+// and ambience for every clip, so the shots of one video sounded different (owner, 2026-12-03). The writer describes
+// the sound of the place once; the app puts the same sentence at the end of every clip prompt of that place, and asks
+// for no music (music is laid over the whole video in the editor).
+const soundRules = `
+SOUND OF THE PLACE: the video model makes the sound of every clip itself. Add two more top-level fields to the JSON: "sceneSound" (English) and "sceneSoundTh" (its Thai twin): ONE short sentence that says what the place sounds like, the steady background heard in every shot there, so the shots sound alike when they are cut together. Name the ambience and its loudness ("A busy Thai market: a steady murmur of voices, distant vendors calling, the clatter of carts, moderately loud."; "A quiet bedroom at night: a soft ceiling fan hum, very faint traffic far away."). Only sounds that belong to the place: no music, no sound effects for one moment, no speech or words, no camera words. For a video with a narrator (a narrated explainer) keep it faint so the voice stays clear, for example "A faint, quiet room tone." for a drawn video with no real place.`
 
 // storyStyleRules is added when the channel has a tone or a pacing (Brief.StoryTone / StoryPacing): the
 // owner's own words about how the channel tells a story. They are data in the user prompt; this says how

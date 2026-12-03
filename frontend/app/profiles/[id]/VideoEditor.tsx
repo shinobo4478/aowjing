@@ -3,7 +3,7 @@
 import { beatRulesFor } from "@/lib/beats";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Card, Popconfirm, Space, Spin, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Popconfirm, Space, Spin, Typography } from "antd";
 import {
   addShot,
   ApiError,
@@ -26,6 +26,7 @@ import {
   setShotLipsync,
   setVideoAspect,
   setVideoCamera,
+  setVideoMusic,
   setVideoModel,
   updateShot,
 } from "@/lib/api";
@@ -199,6 +200,8 @@ export default function VideoEditor({
   const videoModel = video?.videoModel ?? "";
   const videoAudio = video?.videoAudio ?? false;
   const model = pricingFor(pricing, videoModel);
+  // The model makes the sound of its clips (Gemini Omni): the places have a sound and a one-clip video may have music.
+  const makesSound = model?.provider === "google";
   const perSecond = perSecondUsd(model, videoAudio);
   // The lengths the model takes; until the list loads, Kling's range.
   const secondsOptions = model?.seconds ?? Array.from({ length: 13 }, (_, i) => i + 3);
@@ -615,6 +618,13 @@ export default function VideoEditor({
     }, "Failed to change the camera setting.");
   }
 
+  async function changeMusic(next: boolean) {
+    await run(async () => {
+      const v = await setVideoMusic(videoId, next);
+      setVideo((cur) => (cur ? { ...cur, music: v.music } : cur));
+    }, "Failed to change the music setting.");
+  }
+
   async function removeVideo() {
     const ok = await run(() => deleteVideo(videoId), "Failed to delete the video.");
     if (ok) {
@@ -743,6 +753,16 @@ export default function VideoEditor({
             มีผลกับสิ่งที่ AI เขียนต่อจากนี้ (Draft, ให้ AI แก้ช็อตนี้, ตรวจด้วย AI) ช็อตที่เขียนไว้แล้วไม่เปลี่ยน
           </Typography.Text>
         </div>
+        {makesSound && (video.mode === "review" || video.mode === "singletake") && (
+          <div style={{ marginTop: 12 }}>
+            <Checkbox checked={video.music} disabled={busy || anyPending} onChange={(e) => void changeMusic(e.target.checked)}>
+              ใส่เพลงในคลิป · Music in the clip
+            </Checkbox>
+            <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
+              คลิปเดียวจึงใส่เพลงได้โดยไม่มีรอยต่อ แต่เพลงจะติดอยู่ในคลิป เอาออกภายหลังไม่ได้ ไม่ติ๊ก = ไม่มีเพลง ไปใส่ในโปรแกรมตัดต่อ
+            </Typography.Text>
+          </div>
+        )}
         {(pricingFor(pricing, video.videoModel)?.referenceImages ?? 0) > 0 && (
           <div style={{ marginTop: 12 }}>
             <Typography.Text>สินค้าของวิดีโอนี้ · Product</Typography.Text>
@@ -760,13 +780,19 @@ export default function VideoEditor({
 
       <SceneBox
         video={video}
-        onSaved={(v) => setVideo((cur) => (cur ? { ...cur, scene: v.scene, sceneTh: v.sceneTh } : cur))}
+        makesSound={makesSound}
+        onSaved={(v) =>
+          setVideo((cur) =>
+            cur ? { ...cur, scene: v.scene, sceneTh: v.sceneTh, sceneSound: v.sceneSound, sceneSoundTh: v.sceneSoundTh } : cur,
+          )
+        }
       />
 
       <ScenesPanel
         videoId={videoId}
         scenes={scenes}
         shots={shots}
+        makesSound={makesSound}
         onScenes={setScenes}
         onShots={(changed) => setShots((cur) => cur.map((s) => changed.find((c) => c.id === s.id) ?? s))}
       />

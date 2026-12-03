@@ -60,6 +60,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Put("/{id}/model", h.setModel)
 	r.Put("/{id}/aspect", h.setAspect)
 	r.Put("/{id}/camera", h.setCamera)
+	r.Put("/{id}/music", h.setMusic)
 	r.Put("/{id}/product", h.setProduct)
 	r.Post("/{id}/scenes", h.createScene)
 	r.Put("/{id}/scenes/{sceneId}", h.updateScene)
@@ -1040,6 +1041,8 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		Aspect string `json:"aspect"`
 		// Camera is "gentle" or "static", left out = the profile's default.
 		Camera string `json:"camera"`
+		// Music: the clip may have music (only a one-clip video: a review or a single take).
+		Music bool `json:"music"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -1119,6 +1122,10 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "beatShots", "Beats in every shot need a model that cuts between views inside one clip (Gemini Omni or Kling 4.0); choose that model, or turn it off.")
 		return
 	}
+	if body.Music && !musicAllowed(body.Mode) {
+		writeFieldError(w, "music", musicRefused)
+		return
+	}
 	beatShots := body.BeatShots && body.Mode != string(scriptwriter.ModeReview) && body.Mode != string(scriptwriter.ModeSingleTake)
 	brief := scriptwriter.Brief{
 		BeatShots: beatShots,
@@ -1132,7 +1139,9 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		MultiPrompt: model.MultiPrompt,
 		Speaks:      model.SpokenLines,
 		Refs:        model.ReferenceImages > 0,
-		ShotCast:    true, // the cast of each shot is written whatever the model
+		// The model makes its own sound (Gemini Omni): the writer also says what the place sounds like.
+		Sound:    model.Wire == studio.WireOmni,
+		ShotCast: true, // the cast of each shot is written whatever the model
 		// How the camera should behave: decides each shot's camera sentence.
 		Camera: camera,
 	}
@@ -1260,6 +1269,17 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 	// An explainer made by a model whose people speak is read by an unseen narrator (a voice-over).
 	if brief.Mode == scriptwriter.ModeExplainer && model.SpokenLines {
 		if updated, err := h.q.SetVideoVoiceover(r.Context(), sqlc.SetVideoVoiceoverParams{ID: v.ID, Voiceover: true}); err == nil {
+			v = updated
+		}
+	}
+	// What the place sounds like (written for a model that makes its own sound), and music in a one-clip video.
+	if d.SceneSound != "" {
+		if updated, err := h.q.SetVideoSceneSound(r.Context(), sqlc.SetVideoSceneSoundParams{ID: v.ID, SceneSound: d.SceneSound, SceneSoundTh: d.SceneSoundTh}); err == nil {
+			v = updated
+		}
+	}
+	if body.Music {
+		if updated, err := h.q.SetVideoMusic(r.Context(), sqlc.SetVideoMusicParams{ID: v.ID, Music: true}); err == nil {
 			v = updated
 		}
 	}
