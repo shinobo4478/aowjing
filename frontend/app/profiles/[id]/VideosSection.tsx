@@ -29,6 +29,21 @@ type Size = "default" | "small";
  * lengths and starting pictures. The open video is kept in the URL
  * (?tab=videos&video=<id>) so a reload or a link returns to it.
  */
+// The icons of the play and Workflow buttons (no icon package in the app).
+const PlayGlyph = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M5 3.2v9.6l7.8-4.8z" fill="currentColor" />
+  </svg>
+);
+const FlowGlyph = () => (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+    <circle cx="3.5" cy="3.5" r="1.9" />
+    <circle cx="3.5" cy="12.5" r="1.9" />
+    <circle cx="12.5" cy="8" r="1.9" />
+    <path d="M5.4 3.5H7a2 2 0 0 1 2 2V8m-3.6 4.5H7a2 2 0 0 0 2-2V8h1.6" />
+  </svg>
+);
+
 export default function VideosSection({
   profileId,
   provider,
@@ -241,16 +256,16 @@ export default function VideosSection({
       render: (_, row) => (
         <Space onClick={(e) => e.stopPropagation()}>
           <Button
-            size="small"
-            type="primary"
+            className="acmp-card-btn acmp-play-btn"
+            icon={<PlayGlyph />}
             loading={playLoading === row.id}
             disabled={row.shotCount === 0}
             onClick={() => void play(row.id)}
           >
-            ▶ เล่นวิดีโอ
+            เล่นวิดีโอ
           </Button>
           {workflows[row.id] && (
-            <Button size="small" type="primary" ghost onClick={() => openWorkflow(workflows[row.id].id)}>
+            <Button className="acmp-card-btn acmp-flow-btn" icon={<FlowGlyph />} onClick={() => openWorkflow(workflows[row.id].id)}>
               Workflow
             </Button>
           )}
@@ -372,26 +387,29 @@ export default function VideosSection({
                   style={{ marginTop: size === "small" ? 8 : 12 }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <Button
-                    size="small"
-                    type="primary"
-                    title="เล่นวิดีโอ"
-                    loading={playLoading === v.id}
-                    disabled={v.shotCount === 0}
-                    onClick={() => void play(v.id)}
-                  >
-                    {size === "small" ? "▶" : "▶ เล่นวิดีโอ"}
-                  </Button>
-                  {workflows[v.id] && (
+                  <Tooltip title={size === "small" ? "เล่นวิดีโอ" : undefined}>
                     <Button
-                      size="small"
-                      type="primary"
-                      ghost
-                      title="Workflow"
-                      onClick={() => openWorkflow(workflows[v.id].id)}
+                      className={`acmp-card-btn acmp-play-btn${size === "small" ? " is-icon" : ""}`}
+                      aria-label="เล่นวิดีโอ"
+                      icon={<PlayGlyph />}
+                      loading={playLoading === v.id}
+                      disabled={v.shotCount === 0}
+                      onClick={() => void play(v.id)}
                     >
-                      {size === "small" ? "Flow" : "Workflow"}
+                      {size === "small" ? null : "เล่นวิดีโอ"}
                     </Button>
+                  </Tooltip>
+                  {workflows[v.id] && (
+                    <Tooltip title={size === "small" ? "Workflow" : undefined}>
+                      <Button
+                        className={`acmp-card-btn acmp-flow-btn${size === "small" ? " is-icon" : ""}`}
+                        aria-label="Workflow"
+                        icon={<FlowGlyph />}
+                        onClick={() => openWorkflow(workflows[v.id].id)}
+                      >
+                        {size === "small" ? null : "Workflow"}
+                      </Button>
+                    </Tooltip>
                   )}
                 </Space>
               </Card>
