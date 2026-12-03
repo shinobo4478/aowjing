@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"regexp"
 	"strconv"
 	"strings"
@@ -118,6 +119,21 @@ func (w *Writer) Draft(ctx context.Context, b Brief) (Draft, error) {
 	return draftFrom(ctx, llm, model, b)
 }
 
+// shortNarration says what is wrong when a one-shot explainer's narration uses less than 60 percent of its budget
+// (it told only the hook), "" otherwise. Several shots are left alone: there a short line is a short shot, by design.
+func shortNarration(b Brief, d Draft) string {
+	if b.Mode != ModeExplainer || b.Shots != 1 || len(d.Shots) != 1 {
+		return ""
+	}
+	budget := studio.NarrationBudget(b.Seconds)
+	have := studio.SpeechChars(d.Shots[0].NarrationTh)
+	if budget <= 0 || have*100 >= budget*60 {
+		return ""
+	}
+	return fmt.Sprintf("the narration of the one shot is %d characters, too short for a one-shot explainer of %d seconds: it must tell the whole story (hook, then the answer, then a closing sentence) in about %d to %d characters, spaces not counted",
+		have, b.Seconds, budget*80/100, budget*95/100)
+}
+
 // draftFrom is the part of Draft that talks to the model: ask, parse, and ask
 // once more if the reply is unusable. It is separate so it can be tested with a
 // scripted model and no database.
@@ -153,13 +169,29 @@ func draftFrom(ctx context.Context, llm generate.LLM, model string, b Brief) (Dr
 	}
 	var spent float64
 	var lastErr error
+	var short *Draft // a usable first draft whose one-shot narration was too short (kept if the retry is unusable)
 	for attempt := 0; attempt < 2; attempt++ {
 		res, err := llm.Complete(ctx, req)
-		if err != nil {
+		if err != nil && short == nil {
 			return Draft{}, err
 		}
 		spent += res.CostUSD
 		d, perr := parseWith(res.Text, b.Shots, b.Seconds, opt)
+		if err != nil {
+			log.Printf("draft: asking again for a longer narration failed: %v", err)
+		}
+		if perr != nil && short != nil {
+			d, perr = *short, nil // the retry was unusable: the short draft is better than none
+		}
+		if perr == nil && attempt == 0 {
+			// A one-shot explainer that stops at the hook is asked once more; the second answer is kept as it is.
+			if p := shortNarration(b, d); p != "" {
+				short, lastErr = &d, errors.New(p)
+				req.Prompt = userPrompt(b) + "\n\nYour previous reply could not be used (" + p +
+					"). Reply again with the JSON only, with exactly " + strconv.Itoa(b.Shots) + " shots."
+				continue
+			}
+		}
 		if perr == nil {
 			// Lines too long for their time are shortened by the model now, not left to the owner.
 			var more float64

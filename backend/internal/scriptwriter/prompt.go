@@ -58,7 +58,11 @@ func userPrompt(b Brief) string {
 	s.WriteString("Write the shot list for this video.\n\n")
 	fmt.Fprintf(&s, "Topic (the owner's words, any language): %s\n", strings.TrimSpace(b.Topic))
 	fmt.Fprintf(&s, "Number of shots: %d\n", b.Shots)
-	if b.Mode == ModeExplainer {
+	if b.Mode == ModeExplainer && b.Shots == 1 {
+		budget := studio.NarrationBudget(b.Seconds)
+		fmt.Fprintf(&s, "The video is ONE shot of at most %d seconds. Its narrationTh tells the whole explainer (hook, answer, close) in about %d to %d characters (spaces not counted), never more than %d.\n",
+			b.Seconds, budget*80/100, budget*95/100, budget)
+	} else if b.Mode == ModeExplainer {
 		// The narration sets the length of a shot, so the brief gives a ceiling
 		// and the character budget that fits it.
 		fmt.Fprintf(&s, "Each shot is at most %d seconds long. Its narrationTh has at most %d characters (spaces not counted); a shorter line gives a shorter shot, which is fine.\n",
