@@ -22,7 +22,17 @@ export function VideoIcon({ size = 13 }: { size?: number }) {
 
 /** A see-through black band laid over the bottom of the cover (40% black, the picture blurred behind
  *  it), with plain chalk text: `meta[0]` on the left, `meta[1]` on the right. */
-function GlassBand({ meta, onClick, title }: { meta: BandMeta; onClick?: () => void; title?: string }) {
+function GlassBand({
+  meta,
+  onClick,
+  title,
+  big,
+}: {
+  meta: BandMeta;
+  onClick?: () => void;
+  title?: string;
+  big?: boolean;
+}) {
   const [left, right] = meta;
   return (
     <div
@@ -55,17 +65,17 @@ function GlassBand({ meta, onClick, title }: { meta: BandMeta; onClick?: () => v
         left: 0,
         right: 0,
         bottom: 0,
-        height: 24,
+        height: big ? 34 : 24,
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
         gap: 8,
-        padding: "0 10px",
+        padding: big ? "0 14px" : "0 10px",
         background: "rgba(0, 0, 0, 0.4)",
         backdropFilter: "blur(6px)",
         WebkitBackdropFilter: "blur(6px)",
         color: "#f4efe6",
-        fontSize: 11,
+        fontSize: big ? 13 : 11,
         fontWeight: 600,
         letterSpacing: 0.2,
         whiteSpace: "nowrap",
@@ -83,6 +93,7 @@ function GlassBand({ meta, onClick, title }: { meta: BandMeta; onClick?: () => v
  * With `meta` (a video's ["2 shots", "16 s"]) there is no stripe band under the picture: the
  * numbers sit on a see-through black band over the bottom of the cover instead. `onBandClick` makes
  * that band a button of its own (the card's own click is not triggered); `bandTitle` is its tooltip.
+ * `bigBand` is for Default-size cards: a taller band with bigger text.
  */
 export default function PortraitCover({
   id,
@@ -90,14 +101,16 @@ export default function PortraitCover({
   meta,
   onBandClick,
   bandTitle,
+  bigBand,
 }: {
   id: string;
   imageId: string;
   meta?: BandMeta;
   onBandClick?: () => void;
   bandTitle?: string;
+  bigBand?: boolean;
 }) {
-  const band = meta && <GlassBand meta={meta} onClick={onBandClick} title={bandTitle} />;
+  const band = meta && <GlassBand meta={meta} onClick={onBandClick} title={bandTitle} big={bigBand} />;
   if (!imageId) {
     return (
       <div style={{ aspectRatio: COVER_ASPECT, overflow: "hidden", position: "relative" }}>

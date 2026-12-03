@@ -346,6 +346,7 @@ export default function VideosSection({
                     id={profileId}
                     imageId={v.thumbImageId}
                     meta={[`${v.shotCount} shot${v.shotCount === 1 ? "" : "s"}`, `${v.totalSeconds} s`]}
+                    bigBand={size !== "small"}
                   />
                 }
                 styles={{ body: { padding: size === "small" ? 10 : 16 } }}
