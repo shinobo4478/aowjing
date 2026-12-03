@@ -161,7 +161,10 @@ func draftFrom(ctx context.Context, llm generate.LLM, model string, b Brief) (Dr
 		spent += res.CostUSD
 		d, perr := parseWith(res.Text, b.Shots, b.Seconds, opt)
 		if perr == nil {
-			d.CostUSD, d.Model = spent, model
+			// Lines too long for their time are shortened by the model now, not left to the owner.
+			var more float64
+			d, more = tighten(ctx, llm, model, b, opt, d)
+			d.CostUSD, d.Model = spent+more, model
 			return d, nil
 		}
 		lastErr = perr
@@ -180,7 +183,21 @@ var planShotsLine = regexp.MustCompile(`There are (\d+) shot`)
 
 var shotsLine = regexp.MustCompile(`Number of shots: (\d+)`)
 
+var tightenIDLine = regexp.MustCompile(`(?m)^Line (s\d+(?:b\d+|n)) \(`)
+
 func (fakeLLM) Complete(_ context.Context, req generate.LLMRequest) (generate.LLMResult, error) {
+	// Lines too long for their time (see tighten.go): a short line for every id asked about.
+	if strings.HasPrefix(req.Prompt, "Tighten the spoken lines.") {
+		var lines []string
+		for _, m := range tightenIDLine.FindAllStringSubmatch(req.Prompt, -1) {
+			text := "บทสั้นลงแล้ว"
+			if strings.HasSuffix(m[1], "n") {
+				text = "บทพากย์ที่สั้นลงแล้ว"
+			}
+			lines = append(lines, fmt.Sprintf(`{"id":%q,"text":%q}`, m[1], text))
+		}
+		return generate.LLMResult{Text: `{"lines":[` + strings.Join(lines, ",") + `]}`}, nil
+	}
 	// A translation (see translate.go): answer in the language asked for, so the
 	// checks that a translation holds (no Thai in English, some Thai in Thai) pass.
 	if strings.HasPrefix(req.Prompt, "Direction: toEnglish") {

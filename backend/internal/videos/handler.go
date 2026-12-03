@@ -1264,11 +1264,14 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// A narrated shot's length comes from its narration, so add the real ones up.
-	totalSeconds, tooLong := 0, 0
+	totalSeconds, tooLong, longLines := 0, 0, 0
 	for _, s := range d.Shots {
 		totalSeconds += s.Seconds
 		if s.NarrationTooLong {
 			tooLong++
+		}
+		if s.LinesTooLong {
+			longLines++
 		}
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -1277,6 +1280,10 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		"model":   d.Model,
 		// How many shots have a narration too long for the longest allowed shot.
 		"tooLongShots": tooLong,
+		// How many shots had their spoken lines or narration shortened by the AI to fit their time, and how
+		// many still have lines too long for their beats (the AI could not shorten them enough: edit by hand).
+		"tightenedShots": d.Tightened,
+		"longLineShots":  longLines,
 	})
 }
 

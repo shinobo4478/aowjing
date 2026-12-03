@@ -552,7 +552,14 @@ export function draftVideo(input: {
   /** "gentle", "static" or "handheld" camera for the new video; left out = the profile's default (a review starts handheld). */
   camera?: string;
 }) {
-  return request<{ video: Video; costUsd: number; model: string; tooLongShots?: number }>("/videos/draft", {
+  return request<{
+    video: Video;
+    costUsd: number;
+    model: string;
+    tooLongShots?: number;
+    tightenedShots?: number;
+    longLineShots?: number;
+  }>("/videos/draft", {
     method: "POST",
     body: JSON.stringify(input),
   });

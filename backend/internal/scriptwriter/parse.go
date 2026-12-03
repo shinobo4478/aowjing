@@ -61,9 +61,9 @@ type Brief struct {
 	ShotCast bool
 	// Camera is how the camera should behave: studio.CameraGentle (a slow small push-in on most shots) or
 	// studio.CameraStatic (every shot static; also what an empty value means, the writer's original rule).
-	Camera string
-	Cast        []CastNote
-	Product     *ProductNote
+	Camera  string
+	Cast    []CastNote
+	Product *ProductNote
 
 	// SecondsOptions are the clip lengths the profile's video model takes. In
 	// explainer mode each shot's length is worked out from its narration and
@@ -162,6 +162,10 @@ type Shot struct {
 	// NarrationTooLong is true when the narration does not fit even the longest
 	// allowed shot: the screen warns and the owner shortens it.
 	NarrationTooLong bool
+	// LinesTooLong is true when the spoken lines (say) of its beats cannot be said in the beats' seconds even
+	// after the seconds are moved between beats: Draft asks the model to shorten them (tighten.go) and the flag
+	// stays only if that did not work.
+	LinesTooLong bool
 }
 
 // Draft is a drafted video.
@@ -172,6 +176,8 @@ type Draft struct {
 	Shots   []Shot
 	CostUSD float64 // what the LLM call cost, as fal reported it
 	Model   string
+	// Tightened is how many shots had their spoken lines or narration shortened by the model to fit their time.
+	Tightened int
 }
 
 // replyBeat is one beat as the model writes it.
@@ -188,14 +194,14 @@ type reply struct {
 	Scene   string `json:"scene"`
 	SceneTh string `json:"sceneTh"`
 	Shots   []struct {
-		PicturePrompt      string `json:"picturePrompt"`
-		PicturePromptTh    string `json:"picturePromptTh"`
-		EndPicturePrompt   string `json:"endPicturePrompt"`
-		EndPicturePromptTh string `json:"endPicturePromptTh"`
-		MotionPrompt       string `json:"motionPrompt"`
-		MotionPromptTh     string `json:"motionPromptTh"`
-		NarrationTh        string `json:"narrationTh"`
-		Cast               *[]string `json:"cast"`
+		PicturePrompt      string      `json:"picturePrompt"`
+		PicturePromptTh    string      `json:"picturePromptTh"`
+		EndPicturePrompt   string      `json:"endPicturePrompt"`
+		EndPicturePromptTh string      `json:"endPicturePromptTh"`
+		MotionPrompt       string      `json:"motionPrompt"`
+		MotionPromptTh     string      `json:"motionPromptTh"`
+		NarrationTh        string      `json:"narrationTh"`
+		Cast               *[]string   `json:"cast"`
 		Beats              []replyBeat `json:"beats"`
 	} `json:"shots"`
 }
@@ -240,6 +246,7 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 		// A shot told as beats (only when the model can cut inside a clip): the beats replace the
 		// single motion prompt and set the length.
 		var beats []Beat
+		linesTooLong := false
 		if opt.Review && len(r.Shots[i].Beats) == 0 {
 			return Draft{}, fmt.Errorf("shot %d has no beats: a review is one shot told as two to four beats, each with a say", i+1)
 		}
@@ -251,7 +258,7 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 		}
 		if (opt.MultiPrompt || opt.Review || opt.SingleTake) && (!opt.Narration || opt.BeatShots) && len(r.Shots[i].Beats) > 0 {
 			var berr error
-			if beats, berr = readBeats(i+1, r.Shots[i].Beats, opt); berr != nil {
+			if beats, linesTooLong, berr = readBeats(i+1, r.Shots[i].Beats, opt); berr != nil {
 				return Draft{}, berr
 			}
 			motion = joinBeats(beats, false)
@@ -278,7 +285,7 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 			utf8.RuneCountInString(end) > maxPromptRunes {
 			return Draft{}, fmt.Errorf("shot %d of the draft is too long", i+1)
 		}
-		s := Shot{PicturePrompt: pic, EndPicturePrompt: end, MotionPrompt: motion, Seconds: seconds}
+		s := Shot{PicturePrompt: pic, EndPicturePrompt: end, MotionPrompt: motion, Seconds: seconds, LinesTooLong: linesTooLong}
 		if len(beats) > 0 {
 			s.Beats, s.Seconds = beats, beatSeconds(beats)
 		}
@@ -293,18 +300,8 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 			if utf8.RuneCountInString(narration) > maxNarrationRunes {
 				return Draft{}, fmt.Errorf("the narration of shot %d is too long", i+1)
 			}
-			s.NarrationTh = narration
-			if secs, fits := studio.SecondsForNarration(narration, opt.SecondsOptions); secs > 0 {
-				s.Seconds, s.NarrationTooLong = secs, !fits
-			}
-			if len(s.Beats) > 0 {
-				// The narration sets the shot's length; the beats are rescaled to it (never the other way round).
-				_, minSec := opt.beatLimits()
-				target, ok := beatTarget(s.Seconds, len(s.Beats), minSec, opt.SecondsOptions)
-				if !ok {
-					return Draft{}, fmt.Errorf("shot %d has %d beats, too many for the length its narration needs", i+1, len(s.Beats))
-				}
-				s.Beats, s.Seconds = fitBeats(s.Beats, target, minSec), target
+			if err := s.setNarration(narration, opt); err != nil {
+				return Draft{}, fmt.Errorf("shot %d %w", i+1, err)
 			}
 		}
 
@@ -335,13 +332,33 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 	return d, nil
 }
 
+// setNarration puts a narration on a shot and works out the shot's length from it (the narration, not the brief,
+// sets how long a narrated shot is); beats, if any, are rescaled to that length, never the other way round.
+func (s *Shot) setNarration(narration string, opt parseOptions) error {
+	s.NarrationTh = narration
+	if secs, fits := studio.SecondsForNarration(narration, opt.SecondsOptions); secs > 0 {
+		s.Seconds, s.NarrationTooLong = secs, !fits
+	}
+	if len(s.Beats) > 0 {
+		_, minSec := opt.beatLimits()
+		target, ok := beatTarget(s.Seconds, len(s.Beats), minSec, opt.SecondsOptions)
+		if !ok {
+			return fmt.Errorf("has %d beats, too many for the length its narration needs", len(s.Beats))
+		}
+		s.Beats, s.Seconds = fitBeats(s.Beats, target, minSec), target
+	}
+	return nil
+}
+
 // readBeats checks the beats of one shot: two to four, an English prompt each (no Thai letters), a
 // whole number of seconds each, and a total a shot can be. A Thai twin that is missing is left empty.
-func readBeats(shot int, raw []replyBeat, opt parseOptions) ([]Beat, error) {
+// linesTooLong is true when the spoken lines cannot be said in the beats' seconds even after refitting: the
+// beats are then returned as the writer gave them, and Draft asks the model to shorten the lines (tighten.go).
+func readBeats(shot int, raw []replyBeat, opt parseOptions) (beats []Beat, linesTooLong bool, err error) {
 	review, maxTotal := opt.Review, opt.MaxTotal
 	maxBeats, minSeconds := opt.beatLimits()
 	if len(raw) < 2 || len(raw) > maxBeats {
-		return nil, fmt.Errorf("shot %d has %d beats; a shot with beats has two to %d (otherwise leave \"beats\" out)", shot, len(raw), maxBeats)
+		return nil, false, fmt.Errorf("shot %d has %d beats; a shot with beats has two to %d (otherwise leave \"beats\" out)", shot, len(raw), maxBeats)
 	}
 	out := make([]Beat, 0, len(raw))
 	total := 0
@@ -349,13 +366,13 @@ func readBeats(shot int, raw []replyBeat, opt parseOptions) ([]Beat, error) {
 		p := strings.TrimSpace(b.MotionPrompt)
 		switch {
 		case p == "":
-			return nil, fmt.Errorf("beat %d of shot %d has no motionPrompt", j+1, shot)
+			return nil, false, fmt.Errorf("beat %d of shot %d has no motionPrompt", j+1, shot)
 		case hasThai(p):
-			return nil, fmt.Errorf("beat %d of shot %d has Thai letters in motionPrompt (English only; the Thai goes in motionPromptTh)", j+1, shot)
+			return nil, false, fmt.Errorf("beat %d of shot %d has Thai letters in motionPrompt (English only; the Thai goes in motionPromptTh)", j+1, shot)
 		case b.Seconds < minSeconds || b.Seconds > maxDraftBeatSeconds:
-			return nil, fmt.Errorf("beat %d of shot %d is %d seconds; a beat is %d to %d", j+1, shot, b.Seconds, minSeconds, maxDraftBeatSeconds)
+			return nil, false, fmt.Errorf("beat %d of shot %d is %d seconds; a beat is %d to %d", j+1, shot, b.Seconds, minSeconds, maxDraftBeatSeconds)
 		case utf8.RuneCountInString(p) > maxPromptRunes:
-			return nil, fmt.Errorf("beat %d of shot %d is too long", j+1, shot)
+			return nil, false, fmt.Errorf("beat %d of shot %d is too long", j+1, shot)
 		}
 		th := strings.TrimSpace(b.MotionPromptTh)
 		if utf8.RuneCountInString(th) > maxPromptRunes {
@@ -364,7 +381,7 @@ func readBeats(shot int, raw []replyBeat, opt parseOptions) ([]Beat, error) {
 		say := strings.TrimSpace(b.Say)
 		if review {
 			if perr := sayProblem(say); perr != nil {
-				return nil, fmt.Errorf("the line (say) of beat %d of shot %d %w", j+1, shot, perr)
+				return nil, false, fmt.Errorf("the line (say) of beat %d of shot %d %w", j+1, shot, perr)
 			}
 		} else if opt.SingleTake {
 			// A line is optional here (most single takes have none) and only a model that speaks can say it.
@@ -372,7 +389,7 @@ func readBeats(shot int, raw []replyBeat, opt parseOptions) ([]Beat, error) {
 				say = ""
 			} else if say != "" {
 				if perr := sayProblem(say); perr != nil {
-					return nil, fmt.Errorf("the line (say) of beat %d of shot %d %w", j+1, shot, perr)
+					return nil, false, fmt.Errorf("the line (say) of beat %d of shot %d %w", j+1, shot, perr)
 				}
 			}
 		}
@@ -380,18 +397,20 @@ func readBeats(shot int, raw []replyBeat, opt parseOptions) ([]Beat, error) {
 		total += b.Seconds
 	}
 	// The lines must be speakable inside their beats: the writer's seconds are only a guess, so each beat is
-	// given what its line needs (taken from beats with room to spare); lines that cannot fit at all are refused.
-	var ferr error
-	if out, ferr = fitBeatsToSay(out, minSeconds); ferr != nil {
-		return nil, fmt.Errorf("shot %d: %w", shot, ferr)
+	// given what its line needs (taken from beats with room to spare); lines that cannot fit at all are flagged
+	// for Draft to have them shortened.
+	if fitted, ferr := fitBeatsToSay(out, minSeconds); ferr != nil {
+		linesTooLong = true
+	} else {
+		out = fitted
 	}
 	if (review || opt.SingleTake) && maxTotal > 0 && total > maxTotal {
-		return nil, fmt.Errorf("the beats of shot %d add up to %d seconds; this model makes at most %d", shot, total, maxTotal)
+		return nil, false, fmt.Errorf("the beats of shot %d add up to %d seconds; this model makes at most %d", shot, total, maxTotal)
 	}
 	if total > maxDraftShotSeconds {
-		return nil, fmt.Errorf("the beats of shot %d add up to %d seconds; a shot is at most %d", shot, total, maxDraftShotSeconds)
+		return nil, false, fmt.Errorf("the beats of shot %d add up to %d seconds; a shot is at most %d", shot, total, maxDraftShotSeconds)
 	}
-	return out, nil
+	return out, linesTooLong, nil
 }
 
 // fitBeatsToSay gives every beat that has a spoken line at least the seconds its line needs (at
