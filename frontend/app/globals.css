@@ -259,7 +259,47 @@ body {
 }
 .acmp-video-pill:hover {
   border-color: var(--acmp-tungsten);
-  color: var(--acmp-tungsten);
+  background: var(--acmp-tungsten);
+  color: #10252a;
+}
+/* Pointing at the pill is not pointing at the row: the row keeps its resting colour. */
+.acmp-roster-row:has(.acmp-video-pill:hover) {
+  background: var(--acmp-panel);
+}
+
+/* The videos band on a profile card is a button of its own. On hover it turns tungsten and says where it goes,
+   and the card under it shows no hover of its own, so it is clear which of the two will open. */
+.acmp-glass-band.is-link {
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.acmp-glass-band.is-link:hover,
+.acmp-glass-band.is-link:focus-visible {
+  background: var(--acmp-tungsten) !important;
+  color: #10252a !important;
+  backdrop-filter: none !important;
+  outline: none;
+}
+.acmp-band-cta {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-width 0.2s ease, opacity 0.15s ease;
+}
+.acmp-glass-band.is-link:hover .acmp-band-cta,
+.acmp-glass-band.is-link:focus-visible .acmp-band-cta {
+  max-width: 6em;
+  opacity: 1;
+}
+.acmp-band-arrow {
+  display: inline-block;
+  transition: transform 0.15s ease;
+}
+.acmp-glass-band.is-link:hover .acmp-band-arrow {
+  transform: translateX(3px);
+}
+.ant-card-hoverable:has(.acmp-glass-band.is-link:hover) {
+  box-shadow: none !important;
+  cursor: default;
 }
 .acmp-roster.is-small .acmp-video-pill {
   padding: 2px 10px;

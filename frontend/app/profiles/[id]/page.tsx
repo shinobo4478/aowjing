@@ -107,8 +107,19 @@ export default function ProfileDetailPage({
     );
   }
 
+  // The one back button, above the breadcrumb: an open video goes back to the list of videos, an inner page to the
+  // profile home, the home to the list of profiles.
+  const openVideo = section?.key === "videos" && !!search.get("video");
+  function back() {
+    if (openVideo) router.replace(`${pathname}?tab=videos`);
+    else router.push(section ? pathname : "/profiles");
+  }
+
   return (
     <>
+      <Button onClick={back} style={{ marginBottom: 12 }}>
+        ← กลับ
+      </Button>
       <Breadcrumb
         style={{ marginBottom: 20 }}
         items={[
@@ -116,7 +127,9 @@ export default function ProfileDetailPage({
           section
             ? { title: <Link href={pathname}>{profile.name}</Link> }
             : { title: profile.name },
-          ...(section ? [{ title: section.title }] : []),
+          ...(section
+            ? [{ title: openVideo ? <Link href={`${pathname}?tab=${section.key}`}>{section.title}</Link> : section.title }]
+            : []),
         ]}
       />
 
@@ -130,15 +143,10 @@ export default function ProfileDetailPage({
         }
       />
 
-      {/* Back: from an inner page to the profile home, from the home to the list of profiles. */}
-      <Button style={{ marginTop: 24 }} onClick={() => router.push(section ? pathname : "/profiles")}>
-        ← กลับ
-      </Button>
-
       {!section && (
         <div
           style={{
-            marginTop: 20,
+            marginTop: 32,
             display: "grid",
             gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
             gap: 20,
@@ -172,7 +180,7 @@ export default function ProfileDetailPage({
         </div>
       )}
 
-      <div style={{ marginTop: section ? 16 : 0 }}>
+      <div style={{ marginTop: section ? 24 : 0 }}>
         {section?.key === "videos" && (
           <VideosSection
             profileId={id}

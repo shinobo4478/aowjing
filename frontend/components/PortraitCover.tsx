@@ -67,6 +67,8 @@ function GlassBand({
   const [left, right] = meta;
   return (
     <div
+      // A clickable band is its own target (styled in globals.css: it lights up on hover and the card under it does not).
+      className={onClick ? "acmp-glass-band is-link" : "acmp-glass-band"}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
       title={title}
