@@ -172,7 +172,7 @@ body {
 }
 .acmp-roster-row {
   display: grid;
-  grid-template-columns: 12px 112px minmax(0, 1fr) 11rem 7.5rem;
+  grid-template-columns: 12px 112px minmax(0, 1fr) 8.5rem 11rem 7.5rem;
   align-items: center;
   column-gap: 28px;
   padding-right: 24px;
@@ -238,8 +238,32 @@ body {
 /* Small size of the list: lower rows, a smaller cover and name, no second line. */
 .acmp-roster.is-small .acmp-roster-row {
   min-height: 52px;
-  grid-template-columns: 8px 72px minmax(0, 1fr) 9rem 6.5rem;
+  grid-template-columns: 8px 72px minmax(0, 1fr) 7.5rem 9rem 6.5rem;
   column-gap: 18px;
+}
+/* The number of videos in a list row: a pill that opens the profile's Videos page. */
+.acmp-video-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--acmp-rule);
+  background: var(--acmp-inset);
+  color: var(--acmp-chalk);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: border-color 0.15s, color 0.15s;
+}
+.acmp-video-pill:hover {
+  border-color: var(--acmp-tungsten);
+  color: var(--acmp-tungsten);
+}
+.acmp-roster.is-small .acmp-video-pill {
+  padding: 2px 10px;
+  font-size: 12px;
 }
 .acmp-roster.is-small .acmp-roster-cover {
   width: 72px;
@@ -266,7 +290,11 @@ body {
     padding-right: 16px;
   }
   .acmp-roster-row > .acmp-stripe {
-    grid-row: 1 / span 4;
+    grid-row: 1 / span 5;
+  }
+  .acmp-roster-videos {
+    grid-column: 2;
+    padding-bottom: 4px;
   }
   .acmp-roster-cover {
     grid-column: 2;

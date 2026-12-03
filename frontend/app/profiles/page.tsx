@@ -242,6 +242,13 @@ export default function ProfilesPage() {
                           </div>
                         ) : null}
                       </div>
+                      {/* A real link, so the row's own click (which skips links) does not also fire. */}
+                      <div className="acmp-roster-videos">
+                        <Link href={`/profiles/${p.id}?tab=videos`} className="acmp-video-pill" title="ไปหน้าวิดีโอ">
+                          <VideoIcon size={small ? 13 : 15} />
+                          {p.videoCount ?? 0} video{(p.videoCount ?? 0) === 1 ? "" : "s"}
+                        </Link>
+                      </div>
                       <div className="acmp-roster-meta">
                         {providerShort(p.provider)}
                       </div>
@@ -283,13 +290,14 @@ export default function ProfilesPage() {
                           // The number of videos; clicking the band opens the profile's Videos page.
                           meta={[
                             <>
-                              <VideoIcon />
+                              <VideoIcon size={small ? 13 : 16} />
                               {p.videoCount ?? 0} video{(p.videoCount ?? 0) === 1 ? "" : "s"}
                             </>,
                             "›",
                           ]}
                           onBandClick={() => router.push(`/profiles/${p.id}?tab=videos`)}
                           bandTitle="ไปหน้าวิดีโอ"
+                          bigBand={!small}
                         />
                       }
                       styles={{ body: { padding: small ? 10 : 16 } }}
