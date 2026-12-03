@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS profiles (
     -- read by the script helper (Draft, rewrite one shot, the reviewer) so every video sounds like the channel.
     story_tone  text        NOT NULL DEFAULT '',
     story_pacing text       NOT NULL DEFAULT '',
+    -- Pictures may hold short text (a label, a number, a title; Thai allowed) that the prompt asks for in
+    -- quotation marks. Off = no text anywhere in a picture (the studio's original rule).
+    picture_text boolean    NOT NULL DEFAULT false,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now()
 );

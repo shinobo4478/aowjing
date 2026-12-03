@@ -158,7 +158,8 @@ func parseRevision(raw string, hasNext bool) (Revision, error) {
 		return Revision{}, errors.New("the picture prompt or the motion prompt is empty")
 	}
 	for name, en := range map[string]string{"picturePrompt": out.PicturePrompt, "endPicturePrompt": out.EndPicturePrompt, "motionPrompt": out.MotionPrompt} {
-		if hasThai(en) {
+		// A picture may quote Thai words to draw (pictureTextRules); a motion prompt holds no Thai at all.
+		if (name == "motionPrompt" && hasThai(en)) || hasThaiOutsideQuotes(en) {
 			return Revision{}, fmt.Errorf("%s contains Thai letters", name)
 		}
 		if utf8.RuneCountInString(en) > maxPromptRunes {

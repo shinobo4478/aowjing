@@ -113,7 +113,13 @@ var recipes = []Recipe{
 // flatLook is what every flat 2D drawing shares: solid fills, two-dimensional,
 // simple shapes, no depth. The outline weight and the palette are NOT here: they
 // are each profile's own (look notes, style reference picture).
-const flatLook = "outlines of one consistent weight, solid flat colour fills only, matte and two-dimensional, simple shapes, a plain uncluttered background, no gradients, no shading, no 3D look. No text or letters anywhere in the picture."
+const flatLook = "outlines of one consistent weight, solid flat colour fills only, matte and two-dimensional, simple shapes, a plain uncluttered background, no gradients, no shading, no 3D look." + noText
+
+// noText is the studio's original rule for pictures; textAllowed replaces it for a profile whose pictures may
+// hold text (profiles.picture_text, Recipe.WithText). Image models misspell freely, so the allowed text is only
+// what the description quotes, letter for letter.
+const noText = " No text or letters anywhere in the picture."
+const textAllowed = " Text only where the description asks for it: exactly the words it gives in quotation marks (Thai letters drawn exactly as given), large, clear and correctly spelled; no other text, letters or numbers anywhere in the picture."
 
 // WithLook returns the recipe with a profile's own look notes added to the
 // wording of pictures and of text-only clips, so every picture of that profile
@@ -127,6 +133,23 @@ func (r Recipe) WithLook(notes string) Recipe {
 	add := " This channel's own look: " + notes
 	r.KeyframeSuffix += add
 	r.TextSuffix += add
+	return r
+}
+
+// WithText returns the recipe for a profile whose pictures may (allowed) or may not hold text. Allowed, the
+// no-text rule of the style is replaced by textAllowed, or textAllowed is added to a style that states none, so
+// the image model draws the quoted words and nothing else. Not allowed changes nothing.
+func (r Recipe) WithText(allowed bool) Recipe {
+	if !allowed {
+		return r
+	}
+	for _, p := range []*string{&r.KeyframeSuffix, &r.TextSuffix} {
+		if strings.Contains(*p, noText) {
+			*p = strings.Replace(*p, noText, textAllowed, 1)
+		} else if p == &r.KeyframeSuffix {
+			*p += textAllowed
+		}
+	}
 	return r
 }
 

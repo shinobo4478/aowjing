@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { App, Button, Collapse, Input, Popconfirm, Typography } from "antd";
 import { formatUsd } from "@/lib/format";
 import { lintPrompt, type LintKind } from "@/lib/promptLint";
-import { hasThaiLetters, type PromptPair } from "@/lib/promptPair";
+import { hasThaiLetters, hasThaiOutsideQuotes, type PromptPair } from "@/lib/promptPair";
 
 const shorten = (s: string, n: number) => {
   const flat = s.replace(/\s+/g, " ").trim();
@@ -58,7 +58,8 @@ export default function PromptPairField({
     }
   }
 
-  const englishHasThai = hasThaiLetters(pair.en);
+  // A picture prompt may quote Thai words to draw in the picture; Thai anywhere else is untranslated.
+  const englishHasThai = kind === "picture" || kind === "endPicture" ? hasThaiOutsideQuotes(pair.en) : hasThaiLetters(pair.en);
   // Warnings on the English. Skipped while the Thai is ahead of it (the English is
   // about to be translated again, so what it says now does not matter).
   const issues = kind && !pair.stale ? lintPrompt(kind, pair.en) : [];

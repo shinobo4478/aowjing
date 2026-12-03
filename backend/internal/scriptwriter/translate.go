@@ -87,6 +87,32 @@ func hasThai(s string) bool {
 	return false
 }
 
+// hasThaiOutsideQuotes reports Thai letters outside quotation marks ("…" or “…”). A picture prompt may quote
+// the exact words to draw in the picture, Thai included (pictureTextRules); anything else in Thai is an English
+// field left untranslated.
+func hasThaiOutsideQuotes(s string) bool {
+	in := false
+	for _, r := range s {
+		switch {
+		case r == '"':
+			in = !in
+		case r == '“':
+			in = true
+		case r == '”':
+			in = false
+		case !in && unicode.In(r, unicode.Thai):
+			return true
+		}
+	}
+	return false
+}
+
+// quotedText: a picture prompt may quote words to draw (Thai allowed inside the quotes), so its translation keeps
+// its quotation marks and is checked for Thai only outside them.
+func quotedText(r TranslateRequest) bool {
+	return r.Kind == KindPicture || r.Kind == KindEndPicture
+}
+
 // toEnglishSystem is the standing instruction for Thai -> English. It is a
 // translation, not a rewrite: the owner decides what happens in the shot.
 const toEnglishSystem = `You translate a short Thai note into an English prompt for an AI picture or video model. Reply with the English prompt ONLY: no quotes, no notes, no explanation, no Thai.
@@ -100,7 +126,7 @@ General rules:
 // kindRules adds what is specific to each kind of prompt (Thai -> English).
 var kindRules = map[Kind]string{
 	KindMotion:     `This is a CLIP MOTION prompt for an image-to-video model: the picture already fixes how everything looks, so write ONLY what moves and how the camera moves, in order, and how the clip ends. Never describe appearance (colour, breed, clothes, style). Keep it to one to three sentences. If the Thai does not mention the camera, end with "Static camera, no zoom."`,
-	KindPicture:    `This is a PICTURE prompt for an image model: write what the still picture shows at its start: who or what is in it, what they are doing, the framing (close-up, medium, wide) and the mood. Never use a style word (no "3D", "cartoon", "animated", "rendered", "Pixar", "illustration", "realistic", "photo"). Never add text, signs or logos to the picture. Never describe the character's looks (breed, colours, face shape, fur): a reference picture fixes that.`,
+	KindPicture:    `This is a PICTURE prompt for an image model: write what the still picture shows at its start: who or what is in it, what they are doing, the framing (close-up, medium, wide) and the mood. Never use a style word (no "3D", "cartoon", "animated", "rendered", "Pixar", "illustration", "realistic", "photo"). Never add text, signs or logos the Thai does not ask for. Words the Thai puts in quotation marks are text to be drawn in the picture: keep them exactly as written, in their own language and letters, inside quotation marks. Never describe the character's looks (breed, colours, face shape, fur): a reference picture fixes that.`,
 	KindSound:      `This is the SOUND OF A PLACE for a video model that makes the sound of its clips: one short sentence naming the steady background sounds heard there and how loud they are. Translate only the sounds the Thai names; never add music, speech or a sound for one moment unless the Thai says so.`,
 	KindEndPicture: `This is an END PICTURE prompt: the clip flows from the starting picture to an end picture, and anything that differs between the two gets morphed, so this prompt says ONLY what changes between them: a pose or a position. Start with "Only the ..." and name just what changes. Never mention a change of camera, room or lighting.`,
 }
@@ -140,12 +166,18 @@ func translateFrom(ctx context.Context, llm generate.LLM, model string, r Transl
 			return Translation{}, err
 		}
 		spent += res.CostUSD
-		out := strings.Trim(strings.TrimSpace(res.Text), "\"“”")
-		out = strings.TrimSpace(out)
+		out := strings.TrimSpace(res.Text)
+		if !quotedText(r) || strings.Count(out, `"`)+strings.Count(out, "“")+strings.Count(out, "”") == 2 &&
+			(strings.HasPrefix(out, `"`) || strings.HasPrefix(out, "“")) && (strings.HasSuffix(out, `"`) || strings.HasSuffix(out, "”")) {
+			// Unwrap an answer the model put in quotes; a picture prompt keeps the quotes around the words to draw.
+			out = strings.TrimSpace(strings.Trim(out, "\"“”"))
+		}
 		switch {
 		case out == "":
 			lastErr = errors.New("the model returned nothing")
-		case r.Direction == ToEnglish && hasThai(out):
+		case r.Direction == ToEnglish && quotedText(r) && hasThaiOutsideQuotes(out):
+			lastErr = errors.New("the English still contains Thai letters outside the quoted text")
+		case r.Direction == ToEnglish && !quotedText(r) && hasThai(out):
 			lastErr = errors.New("the English still contains Thai letters")
 		case r.Direction == ToThai && !hasThai(out):
 			lastErr = errors.New("the Thai has no Thai letters")

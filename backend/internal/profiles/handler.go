@@ -94,6 +94,9 @@ type profileInput struct {
 	// unchanged (a pointer: an older screen that does not send them must not blank them); "" clears.
 	StoryTone   *string `json:"storyTone"`
 	StoryPacing *string `json:"storyPacing"`
+	// PictureText: pictures may hold short text the prompt asks for (Thai allowed). Left out of an update =
+	// unchanged; left out of a create = off.
+	PictureText *bool `json:"pictureText"`
 }
 
 // trimPtr trims the text a pointer holds (a nil pointer stays nil: "not sent").
@@ -274,6 +277,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		DefaultCamera: in.DefaultCamera,
 		StoryTone:     textOrEmpty(in.StoryTone),
 		StoryPacing:   textOrEmpty(in.StoryPacing),
+		PictureText:   in.PictureText != nil && *in.PictureText,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to create profile.")
@@ -312,6 +316,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		DefaultCamera: in.DefaultCamera,
 		StoryTone:     in.StoryTone,
 		StoryPacing:   in.StoryPacing,
+		PictureText:   in.PictureText,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "Profile not found.")

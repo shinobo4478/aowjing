@@ -41,6 +41,7 @@ const EMPTY: ProfileInput = {
   defaultCamera: "gentle",
   storyTone: "",
   storyPacing: "",
+  pictureText: false,
 };
 
 export default function ProfileForm({ initial, coverImageId = "", submitLabel, onSubmit }: Props) {
@@ -70,6 +71,7 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
         defaultCamera: String(form.getFieldValue("defaultCamera") ?? "gentle"),
         storyTone: String(form.getFieldValue("storyTone") ?? "").trim(),
         storyPacing: String(form.getFieldValue("storyPacing") ?? "").trim(),
+        pictureText: !!form.getFieldValue("pictureText"),
       }, cover);
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors) {
@@ -181,6 +183,21 @@ export default function ProfileForm({ initial, coverImageId = "", submitLabel, o
                 rows={4}
                 placeholder="e.g. thick black outlines, warm pastel palette (peach #FFB88C, mint #A8E6CF, butter yellow #FFE29A), rounded friendly shapes, paper-cut feel"
               />
+            </Form.Item>
+          ) : null
+        }
+      </Form.Item>
+
+      <Form.Item noStyle dependencies={["provider"]}>
+        {({ getFieldValue }) =>
+          makesVideo(getFieldValue("provider")) ? (
+            <Form.Item
+              label="ตัวอักษรในภาพ · Text in pictures"
+              name="pictureText"
+              valuePropName="checked"
+              extra="เปิด: AI ใส่ข้อความสั้นๆ ในภาพได้เมื่อช่วยให้เข้าใจ เช่น ป้ายชื่อ ตัวเลข หัวข้อ (ภาษาไทยได้) โดยเขียนคำที่ต้องการไว้ในเครื่องหมายคำพูดในพรอมต์ภาพ เช่น the text &quot;โลก&quot; above it · ปิด: ไม่มีตัวอักษรในภาพเลย (ใส่ซับในแอปตัดต่อ) · โมเดลภาพสะกดภาษาไทยผิดได้ ควรดูก่อนใช้"
+            >
+              <Switch checkedChildren="On" unCheckedChildren="Off" />
             </Form.Item>
           ) : null
         }

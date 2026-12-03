@@ -112,6 +112,9 @@ export interface Profile {
    *  Read by the script helper so every video sounds like the channel. "" = none. */
   storyTone: string;
   storyPacing: string;
+  /** Pictures may show short text (a label, a number, a title; Thai allowed) that the picture prompt quotes
+   *  exactly. Off = no text in any picture. */
+  pictureText: boolean;
   /** The cover picture shown beside the colour stripe in the Profiles list and cards
    *  (GET /images/{id}); "" when none. Changed by its own call, not with ProfileInput. */
   coverImageId: string;
@@ -132,6 +135,7 @@ export type ProfileInput = Pick<
   /** Left out = unchanged on the server (a caller that does not know them cannot blank them). */
   storyTone?: string;
   storyPacing?: string;
+  pictureText?: boolean;
 };
 
 export interface Channel {

@@ -30,6 +30,8 @@ type profileDTO struct {
 	// StoryTone and StoryPacing: how the channel tells a story (read by the script helper).
 	StoryTone   string `json:"storyTone"`
 	StoryPacing string `json:"storyPacing"`
+	// PictureText: pictures may hold short text the prompt asks for in quotation marks (Thai allowed).
+	PictureText bool `json:"pictureText"`
 	// CoverImageID is the stored cover picture (GET /images/{id}), "" when none.
 	CoverImageID string `json:"coverImageId"`
 	// AutoCoverImageID is shown as the cover when none was uploaded: the starting picture of shot 1
@@ -56,6 +58,7 @@ func toDTO(p sqlc.Profile) profileDTO {
 		DefaultFormat: p.DefaultFormat,
 		DefaultCamera: p.DefaultCamera,
 		StoryTone:     p.StoryTone,
+		PictureText:   p.PictureText,
 		StoryPacing:   p.StoryPacing,
 		CoverImageID:  coverID(p.CoverImageID),
 		CreatedAt:     pgconv.TimeString(p.CreatedAt),

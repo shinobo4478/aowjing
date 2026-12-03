@@ -37,6 +37,9 @@ type Brief struct {
 	// any language): the voice of the writing and the rhythm of the shots. See storyStyleRules.
 	StoryTone   string
 	StoryPacing string
+	// PictureText: the channel's pictures may hold short text (a label, a number, a title; Thai allowed) that the
+	// picture prompt quotes exactly. See pictureTextRules. False = the studio's rule: no text in any picture.
+	PictureText bool
 
 	// Mode is the kind of video (empty = general). VideoStyle is the profile's style
 	// name ("3d", "realistic"). Cast is the profile's recurring subjects and Product

@@ -1131,7 +1131,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		BeatShots: beatShots,
 		Topic:     body.Topic, Source: body.Source, Shots: body.Shots, Seconds: body.Seconds,
 		ProfileName: profile.Name, Niche: profile.Niche, Description: profile.Description,
-		StoryTone: profile.StoryTone, StoryPacing: profile.StoryPacing,
+		StoryTone: profile.StoryTone, StoryPacing: profile.StoryPacing, PictureText: profile.PictureText,
 		Mode: scriptwriter.Mode(body.Mode), VideoStyle: profile.VideoStyle,
 		SecondsOptions: model.Seconds,
 		MaxSeconds:     model.Seconds[len(model.Seconds)-1],

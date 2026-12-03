@@ -135,6 +135,7 @@ type Profile struct {
 	DefaultCamera string             `json:"default_camera"`
 	StoryTone     string             `json:"story_tone"`
 	StoryPacing   string             `json:"story_pacing"`
+	PictureText   bool               `json:"picture_text"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 	CoverImageID  pgtype.UUID        `json:"cover_image_id"`

@@ -232,6 +232,7 @@ export default function ProfileDetailPage({
             defaultCamera: profile.defaultCamera,
             storyTone: profile.storyTone,
             storyPacing: profile.storyPacing,
+            pictureText: profile.pictureText,
           }}
           coverImageId={profile.coverImageId}
           submitLabel="Save changes"
