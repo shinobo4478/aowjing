@@ -29,6 +29,17 @@ const fullFmt = new Intl.DateTimeFormat("en-GB", {
 /** "3 Sep" (the shortest form, e.g. a card's corner) */
 export const formatDayMonth = (iso: string) => dayMonthFmt.format(new Date(iso));
 
+/** "Today", "Yesterday" (by this browser's calendar day), else "3 Sep". */
+export const formatRelativeDay = (iso: string, now: Date = new Date()) => {
+  const d = new Date(iso);
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  // Whole days between the two calendar days (rounded: a daylight-saving day is 23 or 25 hours).
+  const days = Math.round((startOf(now) - startOf(d)) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return dayMonthFmt.format(d);
+};
+
 /** "3 Sep 2026, 19:04" */
 export const formatFull = (iso: string) => fullFmt.format(new Date(iso));
 
