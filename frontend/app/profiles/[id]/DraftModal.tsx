@@ -276,6 +276,15 @@ function DraftForm({
       });
       refreshCredits();
       message.success(`Drafted with ${r.model}. It cost ${formatUsd(r.costUsd)}.`);
+      if (r.tightenedShots) {
+        message.info(`AI เกลาบทพูดให้สั้นลงเพื่อให้พูดทันเวลา ${r.tightenedShots} ช็อต`, 6);
+      }
+      if (r.longLineShots) {
+        message.warning(
+          `บทพูด ${r.longLineShots} ช็อตยังยาวเกินเวลาของจังหวะ (AI ย่อไม่พอ) ตัดบทพูดเองในหน้าวิดีโอ`,
+          8,
+        );
+      }
       if (r.tooLongShots) {
         message.warning(
           `บทพากย์ ${r.tooLongShots} ช็อตยาวกว่าช็อตที่ยาวที่สุด (${seconds} วินาที) ย่อบทหรือเพิ่มความยาวช็อตในหน้าวิดีโอ`,

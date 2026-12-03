@@ -64,7 +64,7 @@ func TestBeatSayHelpers(t *testing.T) {
 }
 
 // A single take on a speaking model: the draft's lines are fitted to their beats, and a draft whose lines
-// cannot be said in the clip is refused (so the writer's one retry is told to shorten them).
+// cannot be said in the clip is kept and flagged for tightening.
 func TestSingleTakeLinesAreFittedToTheirBeats(t *testing.T) {
 	mk := func(seconds []int, lines []int) string {
 		beats := make([]map[string]any, len(seconds))
@@ -90,8 +90,10 @@ func TestSingleTakeLinesAreFittedToTheirBeats(t *testing.T) {
 		}
 	}
 
-	if _, err := parseWith(mk([]int{3, 3, 3, 4, 2}, []int{36, 53, 62, 77, 60}), 1, 15, opt); err == nil || !strings.Contains(err.Error(), "shorten the lines") {
-		t.Errorf("the owner's draft must be refused with a shorten-the-lines message, got %v", err)
+	// The owner's draft: kept as written and flagged, so Draft asks the model to shorten the lines (tighten.go).
+	long, err := parseWith(mk([]int{3, 3, 3, 4, 2}, []int{36, 53, 62, 77, 60}), 1, 15, opt)
+	if err != nil || !long.Shots[0].LinesTooLong || long.Shots[0].Beats[1].Seconds != 3 {
+		t.Errorf("the owner's draft must be kept with LinesTooLong and its seconds untouched: %v %+v", err, long.Shots)
 	}
 }
 
