@@ -15,6 +15,23 @@ const dateTimeFmt = new Intl.DateTimeFormat("en-GB", {
   hour12: false,
 });
 
+const dayMonthFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+
+const fullFmt = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** "3 Sep" (the shortest form, e.g. a card's corner) */
+export const formatDayMonth = (iso: string) => dayMonthFmt.format(new Date(iso));
+
+/** "3 Sep 2026, 19:04" */
+export const formatFull = (iso: string) => fullFmt.format(new Date(iso));
+
 /** "3 Sep 2026" */
 export const formatDate = (iso: string) => dateFmt.format(new Date(iso));
 

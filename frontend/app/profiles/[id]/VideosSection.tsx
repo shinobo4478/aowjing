@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Alert, App, Button, Card, Col, Empty, Flex, Form, Input, Modal, Popconfirm, Row, Segmented, Space, Table, Typography } from "antd";
+import { Alert, App, Button, Card, Col, Empty, Flex, Form, Input, Modal, Popconfirm, Row, Segmented, Space, Table, Tooltip, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import PortraitCover from "@/components/PortraitCover";
 import Stripe from "@/components/Stripe";
@@ -10,7 +10,7 @@ import AspectField from "@/components/AspectField";
 import CameraField from "@/components/CameraField";
 import VideoModelField from "@/components/VideoModelField";
 import { ApiError, createVideo, getStudioPricing, getVideo, imageSrc, listVideos, listWorkflows } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatDayMonth, formatFull } from "@/lib/format";
 import { tapeColor } from "@/lib/tape";
 import { makesVideo, type ProviderKey, type Shot, type StudioPricing, type Video, type Workflow } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
@@ -347,6 +347,12 @@ export default function VideosSection({
                     imageId={v.thumbImageId}
                     meta={[`${v.shotCount} shot${v.shotCount === 1 ? "" : "s"}`, `${v.totalSeconds} s`]}
                     bigBand={size !== "small"}
+                    // The day it was made, shortest form; the full date and time in a tooltip.
+                    corner={
+                      <Tooltip title={formatFull(v.createdAt)}>
+                        <span>{formatDayMonth(v.createdAt)}</span>
+                      </Tooltip>
+                    }
                   />
                 }
                 styles={{ body: { padding: size === "small" ? 10 : 16 } }}
@@ -359,9 +365,6 @@ export default function VideosSection({
                   style={{ fontSize: size === "small" ? 14 : 17, display: "block" }}
                 >
                   {v.title}
-                </Typography.Text>
-                <Typography.Text type="secondary" style={{ display: "block", fontSize: size === "small" ? 12 : 13, marginTop: 4 }}>
-                  {formatDateTime(v.createdAt)}
                 </Typography.Text>
                 <Space
                   wrap

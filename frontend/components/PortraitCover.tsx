@@ -20,6 +20,37 @@ export function VideoIcon({ size = 13 }: { size?: number }) {
   );
 }
 
+/** The see-through black glass of the band and the corner chip: 40% black, the picture blurred behind it. */
+const glass = {
+  background: "rgba(0, 0, 0, 0.4)",
+  backdropFilter: "blur(6px)",
+  WebkitBackdropFilter: "blur(6px)",
+  color: "#f4efe6",
+  fontWeight: 600,
+  letterSpacing: 0.2,
+  whiteSpace: "nowrap",
+} as const;
+
+/** A small glass chip in the cover's top-right corner (e.g. a video's date). */
+function GlassChip({ children, big }: { children: ReactNode; big?: boolean }) {
+  return (
+    <div
+      style={{
+        ...glass,
+        position: "absolute",
+        top: big ? 10 : 8,
+        right: big ? 10 : 8,
+        fontSize: big ? 13 : 11,
+        lineHeight: big ? "20px" : "16px",
+        padding: big ? "3px 10px" : "2px 8px",
+        borderRadius: 999,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** A see-through black band laid over the bottom of the cover (40% black, the picture blurred behind
  *  it), with plain chalk text: `meta[0]` on the left, `meta[1]` on the right. */
 function GlassBand({
@@ -71,14 +102,8 @@ function GlassBand({
         justifyContent: "space-between",
         gap: 8,
         padding: big ? "0 14px" : "0 10px",
-        background: "rgba(0, 0, 0, 0.4)",
-        backdropFilter: "blur(6px)",
-        WebkitBackdropFilter: "blur(6px)",
-        color: "#f4efe6",
+        ...glass,
         fontSize: big ? 13 : 11,
-        fontWeight: 600,
-        letterSpacing: 0.2,
-        whiteSpace: "nowrap",
       }}
     >
       <span style={{ display: "flex", alignItems: "center", gap: 5 }}>{left}</span>
@@ -93,7 +118,8 @@ function GlassBand({
  * With `meta` (a video's ["2 shots", "16 s"]) there is no stripe band under the picture: the
  * numbers sit on a see-through black band over the bottom of the cover instead. `onBandClick` makes
  * that band a button of its own (the card's own click is not triggered); `bandTitle` is its tooltip.
- * `bigBand` is for Default-size cards: a taller band with bigger text.
+ * `bigBand` is for Default-size cards: a taller band with bigger text. `corner` is shown as a glass chip in
+ * the top-right corner (a video's date).
  */
 export default function PortraitCover({
   id,
@@ -102,6 +128,7 @@ export default function PortraitCover({
   onBandClick,
   bandTitle,
   bigBand,
+  corner,
 }: {
   id: string;
   imageId: string;
@@ -109,8 +136,14 @@ export default function PortraitCover({
   onBandClick?: () => void;
   bandTitle?: string;
   bigBand?: boolean;
+  corner?: ReactNode;
 }) {
-  const band = meta && <GlassBand meta={meta} onClick={onBandClick} title={bandTitle} big={bigBand} />;
+  const band = (
+    <>
+      {meta && <GlassBand meta={meta} onClick={onBandClick} title={bandTitle} big={bigBand} />}
+      {corner != null && <GlassChip big={bigBand}>{corner}</GlassChip>}
+    </>
+  );
   if (!imageId) {
     return (
       <div style={{ aspectRatio: COVER_ASPECT, overflow: "hidden", position: "relative" }}>
