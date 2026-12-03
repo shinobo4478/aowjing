@@ -185,7 +185,16 @@ var shotsLine = regexp.MustCompile(`Number of shots: (\d+)`)
 
 var tightenIDLine = regexp.MustCompile(`(?m)^Line (s\d+(?:b\d+|n)) \(`)
 
-func (fakeLLM) Complete(_ context.Context, req generate.LLMRequest) (generate.LLMResult, error) {
+func (f fakeLLM) Complete(ctx context.Context, req generate.LLMRequest) (generate.LLMResult, error) {
+	res, err := f.complete(ctx, req)
+	// A draft for a model that makes its own sound also says what the place sounds like (see soundRules).
+	if err == nil && strings.Contains(req.System, "SOUND OF THE PLACE") && strings.HasPrefix(res.Text, `{"title":`) {
+		res.Text = `{"sceneSound":"A faint, quiet room tone.","sceneSoundTh":"เสียงห้องเงียบๆ แผ่วเบา",` + strings.TrimPrefix(res.Text, "{")
+	}
+	return res, err
+}
+
+func (fakeLLM) complete(_ context.Context, req generate.LLMRequest) (generate.LLMResult, error) {
 	// Lines too long for their time (see tighten.go): a short line for every id asked about.
 	if strings.HasPrefix(req.Prompt, "Tighten the spoken lines.") {
 		var lines []string

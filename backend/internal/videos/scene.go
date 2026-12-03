@@ -27,6 +27,9 @@ func (h *Handler) setScene(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Scene   string `json:"scene"`
 		SceneTh string `json:"sceneTh"`
+		// The sound of the place; left out = unchanged (an older screen that sends only the scene keeps it).
+		Sound   *string `json:"sound"`
+		SoundTh *string `json:"soundTh"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -42,10 +45,22 @@ func (h *Handler) setScene(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	soundSent := body.Sound != nil || body.SoundTh != nil
+	sound, soundTh, msg := checkSound(pickSound(body.Sound, body.SoundTh, v.SceneSound, v.SceneSoundTh))
+	if msg != "" {
+		writeFieldError(w, "sound", msg)
+		return
+	}
 	updated, err := h.q.UpdateVideoScene(r.Context(), sqlc.UpdateVideoSceneParams{ID: v.ID, Scene: scene, SceneTh: sceneTh})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to save the scene.")
 		return
+	}
+	if soundSent {
+		if updated, err = h.q.SetVideoSceneSound(r.Context(), sqlc.SetVideoSceneSoundParams{ID: v.ID, SceneSound: sound, SceneSoundTh: soundTh}); err != nil {
+			writeError(w, http.StatusInternalServerError, "Failed to save the sound of the scene.")
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"video": toVideoDTO(updated, 0, 0)})
 }

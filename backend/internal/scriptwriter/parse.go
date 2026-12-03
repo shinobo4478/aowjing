@@ -55,6 +55,9 @@ type Brief struct {
 	// writer also says WHICH cast members are in each shot (Shot.Cast) and a character with pictures may enter
 	// the clip later (the starting picture need not show them).
 	Refs bool
+	// Sound: the video model makes its own sound for each clip (Gemini Omni), so the writer also says what the
+	// place sounds like (Draft.SceneSound), one sentence put at the end of every clip prompt so the shots sound alike.
+	Sound bool
 	// ShotCast: the writer says, for every shot, which of the cast are IN it (whatever the model): the
 	// pictures of that shot are then made with exactly those members. With Refs the reference pictures
 	// are also what the clip model is given.
@@ -173,9 +176,13 @@ type Draft struct {
 	Title   string
 	Scene   string
 	SceneTh string // the Thai twin of Scene, "" when the model gave none
-	Shots   []Shot
-	CostUSD float64 // what the LLM call cost, as fal reported it
-	Model   string
+	// SceneSound is what the place sounds like (English, one sentence), SceneSoundTh its Thai twin; "" when not asked
+	// for (Brief.Sound) or when the model gave none or gave one with Thai letters in the English.
+	SceneSound   string
+	SceneSoundTh string
+	Shots        []Shot
+	CostUSD      float64 // what the LLM call cost, as fal reported it
+	Model        string
 	// Tightened is how many shots had their spoken lines or narration shortened by the model to fit their time.
 	Tightened int
 }
@@ -193,7 +200,10 @@ type reply struct {
 	Title   string `json:"title"`
 	Scene   string `json:"scene"`
 	SceneTh string `json:"sceneTh"`
-	Shots   []struct {
+	// SceneSound / SceneSoundTh: only asked for when the model makes its own sound (Brief.Sound).
+	SceneSound   string `json:"sceneSound"`
+	SceneSoundTh string `json:"sceneSoundTh"`
+	Shots        []struct {
 		PicturePrompt      string      `json:"picturePrompt"`
 		PicturePromptTh    string      `json:"picturePromptTh"`
 		EndPicturePrompt   string      `json:"endPicturePrompt"`
@@ -239,6 +249,14 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 		return Draft{}, errors.New("the scene contains Thai letters (it must be English; its Thai twin is sceneTh)")
 	}
 	d := Draft{Title: strings.TrimSpace(r.Title), Scene: scene, SceneTh: strings.TrimSpace(r.SceneTh)}
+	// The sound of the place is a help, not a requirement: a bad one is dropped (the default sentence is used),
+	// never a reason to pay for the draft again.
+	if snd := strings.TrimSpace(r.SceneSound); snd != "" && !hasThai(snd) && utf8.RuneCountInString(snd) <= maxSceneSoundRunes {
+		d.SceneSound, d.SceneSoundTh = snd, strings.TrimSpace(r.SceneSoundTh)
+		if utf8.RuneCountInString(d.SceneSoundTh) > maxSceneSoundRunes {
+			d.SceneSoundTh = ""
+		}
+	}
 	for i := 0; i < want; i++ {
 		pic := strings.TrimSpace(r.Shots[i].PicturePrompt)
 		motion := strings.TrimSpace(r.Shots[i].MotionPrompt)

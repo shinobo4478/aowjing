@@ -269,6 +269,7 @@ func OmniPrompt(req Request) string {
 		if say := strings.TrimSpace(req.Say); say != "" && req.Voiceover {
 			fmt.Fprintf(&b, " An unseen narrator reads this in Thai as a calm voice-over across the whole clip; no person on screen speaks or moves their lips: \"%s\"", say)
 		}
+		b.WriteString("\n\n" + OmniSound(req))
 		return b.String()
 	}
 	b.WriteString(strings.TrimSpace(req.Prompt))
@@ -279,6 +280,32 @@ func OmniPrompt(req Request) string {
 		} else {
 			fmt.Fprintf(&b, " The person says in Thai: \"%s\"", say)
 		}
+	}
+	b.WriteString("\n\n" + OmniSound(req))
+	return b.String()
+}
+
+// OmniSound is the last paragraph of every Omni prompt: what the clip should sound like. Omni always makes sound and,
+// told nothing, picks its own music and ambience for each clip, so the shots of one video sounded different. The
+// same sentence for every shot of a place (Request.Sound) keeps them alike; music is left out unless asked for (it
+// cannot be taken out of the clip afterwards, and the editor lays one track over the whole video).
+func OmniSound(req Request) string {
+	var b strings.Builder
+	b.WriteString("Sound: ")
+	sound := strings.TrimSpace(req.Sound)
+	switch {
+	case sound != "":
+		b.WriteString(strings.TrimRight(sound, ". "))
+		b.WriteString(". Keep this ambience steady for the whole clip.")
+	case req.Voiceover:
+		b.WriteString("apart from the narrator's voice, only a faint, quiet room tone.")
+	default:
+		b.WriteString("only the natural sounds of what is seen, kept quiet and steady.")
+	}
+	if req.Music {
+		b.WriteString(" Soft background music that fits the mood, always quieter than the voices.")
+	} else {
+		b.WriteString(" No music and no sound effects that are not part of the scene.")
 	}
 	return b.String()
 }

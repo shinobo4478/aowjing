@@ -37,6 +37,32 @@ func (rn *Runner) openingText(ctx context.Context, shot sqlc.VideoShot) string {
 	return strings.TrimSpace(place + " " + strings.TrimSpace(shot.PicturePrompt))
 }
 
+// shotSound is what the shot's clip should sound like: the sound of the shot's own place (video_scenes.sound) when it
+// happens in a place of its own, else the sound of the video's place (videos.scene_sound; never the other way
+// round: that is another place); and whether the video lets the clip have music (videos.music). "" = the default
+// sentence (generate.OmniSound).
+func (rn *Runner) shotSound(ctx context.Context, row sqlc.GetGenerationRow) (sound string, music bool) {
+	if !row.ShotID.Valid {
+		return "", false
+	}
+	shot, err := rn.q.GetShot(ctx, row.ShotID)
+	if err != nil {
+		return "", false
+	}
+	if shot.SceneID.Valid {
+		if sc, err := rn.q.GetSceneRow(ctx, shot.SceneID); err == nil {
+			sound = strings.TrimSpace(sc.Sound)
+		}
+	}
+	if v, err := rn.q.GetVideo(ctx, shot.VideoID); err == nil {
+		if !shot.SceneID.Valid {
+			sound = strings.TrimSpace(v.SceneSound)
+		}
+		music = v.Music
+	}
+	return sound, music
+}
+
 // omniReferences collects the pictures that go with an Omni clip besides its first frame: the pictures of the
 // video's cast (the lead first, then the others, then props) up to the model's limit. The style frame is for
 // pictures, not clips, so it is left out. Only the members the shot names (video_shots.cast_ids) go along;

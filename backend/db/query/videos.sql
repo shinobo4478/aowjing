@@ -337,3 +337,18 @@ WHERE video_id = $1 AND cast_ids IS NOT NULL;
 -- name: SetVideoVoiceover :one
 UPDATE videos SET voiceover = $2, updated_at = now() WHERE id = $1
 RETURNING *;
+
+-- The sound of the video's own place (Gemini Omni clips); see videos.scene_sound.
+-- name: SetVideoSceneSound :one
+UPDATE videos SET scene_sound = $2, scene_sound_th = $3, updated_at = now() WHERE id = $1
+RETURNING *;
+
+-- The sound of one place of a video; see video_scenes.sound.
+-- name: SetSceneRowSound :one
+UPDATE video_scenes SET sound = $2, sound_th = $3, updated_at = now() WHERE id = $1
+RETURNING *;
+
+-- Music inside the clip (a one-clip video on Gemini Omni); see videos.music.
+-- name: SetVideoMusic :one
+UPDATE videos SET music = $2, updated_at = now() WHERE id = $1
+RETURNING *;

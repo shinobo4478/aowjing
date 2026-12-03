@@ -25,6 +25,8 @@ const (
 	KindMotion     Kind = "motion"
 	KindPicture    Kind = "picture"
 	KindEndPicture Kind = "endPicture"
+	// KindSound is the sound of a place (the ambience a model that makes its own sound puts in every clip there).
+	KindSound Kind = "sound"
 )
 
 // Direction is which way to translate.
@@ -56,7 +58,7 @@ func (r *TranslateRequest) Validate() map[string]string {
 	errs := map[string]string{}
 	r.Text = strings.TrimSpace(r.Text)
 	switch r.Kind {
-	case KindMotion, KindPicture, KindEndPicture:
+	case KindMotion, KindPicture, KindEndPicture, KindSound:
 	default:
 		errs["kind"] = "Unknown prompt kind."
 	}
@@ -99,6 +101,7 @@ General rules:
 var kindRules = map[Kind]string{
 	KindMotion:     `This is a CLIP MOTION prompt for an image-to-video model: the picture already fixes how everything looks, so write ONLY what moves and how the camera moves, in order, and how the clip ends. Never describe appearance (colour, breed, clothes, style). Keep it to one to three sentences. If the Thai does not mention the camera, end with "Static camera, no zoom."`,
 	KindPicture:    `This is a PICTURE prompt for an image model: write what the still picture shows at its start: who or what is in it, what they are doing, the framing (close-up, medium, wide) and the mood. Never use a style word (no "3D", "cartoon", "animated", "rendered", "Pixar", "illustration", "realistic", "photo"). Never add text, signs or logos to the picture. Never describe the character's looks (breed, colours, face shape, fur): a reference picture fixes that.`,
+	KindSound:      `This is the SOUND OF A PLACE for a video model that makes the sound of its clips: one short sentence naming the steady background sounds heard there and how loud they are. Translate only the sounds the Thai names; never add music, speech or a sound for one moment unless the Thai says so.`,
 	KindEndPicture: `This is an END PICTURE prompt: the clip flows from the starting picture to an end picture, and anything that differs between the two gets morphed, so this prompt says ONLY what changes between them: a pose or a position. Start with "Only the ..." and name just what changes. Never mention a change of camera, room or lighting.`,
 }
 

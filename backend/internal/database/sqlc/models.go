@@ -174,21 +174,24 @@ type ShotAudio struct {
 }
 
 type Video struct {
-	ID         pgtype.UUID        `json:"id"`
-	ProfileID  pgtype.UUID        `json:"profile_id"`
-	Title      string             `json:"title"`
-	Scene      string             `json:"scene"`
-	SceneTh    string             `json:"scene_th"`
-	VideoModel string             `json:"video_model"`
-	VideoAudio bool               `json:"video_audio"`
-	Aspect     string             `json:"aspect"`
-	Camera     string             `json:"camera"`
-	Topic      string             `json:"topic"`
-	Mode       string             `json:"mode"`
-	Voiceover  bool               `json:"voiceover"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
-	ProductID  pgtype.UUID        `json:"product_id"`
+	ID           pgtype.UUID        `json:"id"`
+	ProfileID    pgtype.UUID        `json:"profile_id"`
+	Title        string             `json:"title"`
+	Scene        string             `json:"scene"`
+	SceneTh      string             `json:"scene_th"`
+	VideoModel   string             `json:"video_model"`
+	VideoAudio   bool               `json:"video_audio"`
+	Aspect       string             `json:"aspect"`
+	Camera       string             `json:"camera"`
+	Topic        string             `json:"topic"`
+	Mode         string             `json:"mode"`
+	Voiceover    bool               `json:"voiceover"`
+	SceneSound   string             `json:"scene_sound"`
+	SceneSoundTh string             `json:"scene_sound_th"`
+	Music        bool               `json:"music"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	ProductID    pgtype.UUID        `json:"product_id"`
 }
 
 type VideoScene struct {
@@ -198,6 +201,8 @@ type VideoScene struct {
 	Name      string             `json:"name"`
 	Scene     string             `json:"scene"`
 	SceneTh   string             `json:"scene_th"`
+	Sound     string             `json:"sound"`
+	SoundTh   string             `json:"sound_th"`
 	ImageID   pgtype.UUID        `json:"image_id"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
