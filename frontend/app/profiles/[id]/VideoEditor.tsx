@@ -657,10 +657,6 @@ export default function VideoEditor({
 
   return (
     <div>
-      <Button type="link" onClick={onBack} style={{ padding: 0 }}>
-        ← All videos
-      </Button>
-
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
         <Typography.Title
           level={3}

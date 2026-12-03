@@ -91,6 +91,10 @@ export default function WorkflowPage({ params }: { params: Promise<{ id: string;
 
   return (
     <>
+      {/* Back, above the breadcrumb like every page: to the profile's list of videos. */}
+      <Button onClick={() => router.push(`/profiles/${id}?tab=videos`)} style={{ marginBottom: 12 }}>
+        ← กลับ
+      </Button>
       <Breadcrumb
         style={{ marginBottom: 20 }}
         items={[

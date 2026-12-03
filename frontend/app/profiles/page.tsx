@@ -293,7 +293,10 @@ export default function ProfilesPage() {
                               <VideoIcon size={small ? 13 : 16} />
                               {p.videoCount ?? 0} video{(p.videoCount ?? 0) === 1 ? "" : "s"}
                             </>,
-                            "›",
+                            <>
+                              <span className="acmp-band-cta">ดูวิดีโอ</span>
+                              <span className="acmp-band-arrow">›</span>
+                            </>,
                           ]}
                           onBandClick={() => router.push(`/profiles/${p.id}?tab=videos`)}
                           bandTitle="ไปหน้าวิดีโอ"
