@@ -1736,6 +1736,16 @@ Found on the owner's "นาฬิกาแห่งโลก" (Omni explainer, 
 - **Clock rule** (standing prompt, picturePrompt line; Draft, rewrite, review and fit-cast all read it): a clock, watch or dial whose reading matters is never given a time ("midnight", "near twelve"); the writer says where each hand points ("both hands point straight up at the 12 mark…"). Image models default to 10:10 (product photos), so even then make 3–4 candidates and pick.
 - **Verified:** unit tests (`TestVoiceoverSaysTheWordsOnceAndNothingElse`, `TestPicturePromptsGiveClockHandsAsDirections`), `go test ./...`. **NOT verified with real models:** whether Omni now stops talking after the narration, and whether nano-banana / Seedream follow hand directions. The existing video's shot 1 prompt was not changed (the owner edits it and remakes the picture).
 
+## Director's rules for every draft (built 2026-12-04)
+
+Borrowed (as rules, nothing copied) from the film-directing guide of Lemo-Opuscar (`DIRECTOR.md`, MIT; a Claude Code skill that draws films in code, read 2026-12-04; the owner tries the skill itself in another session). Added to the standing prompt (`scriptwriter/prompt.go`), so Draft, "ให้ AI แก้ช็อตนี้", "ตรวจด้วย AI" and the fit to the cast all read them:
+- **Room for captions:** the main subject, faces and what must be seen sit in the upper two-thirds of the picture, plain floor/ground/background along the bottom fifth (the owner lays Thai captions there), written as a placement, not a negative.
+- **Framing for a reason:** never three shots in a row of the same framing (wide / medium / close-up / insert); chained shots keep theirs. At the hook, the turn and the payoff the subject fills at least a third of the frame's height, clear of the edges; never a thing on a background of its own colour.
+- **Story:** one subject, one goal or question, one turn; the hook already shows something happening; the last shot echoes the opening (and may still loop); one **signature shot** at the peak keeps its full length; in four or more shots the amount of action varies, with **one breath** (a calm shot, one small movement) before the turn; cut extras (one idea readable at thumbnail size).
+- **Faces as what they do** ("eyebrows raised and drawn together"), never a mood word alone: eyebrow direction separates worried from angry.
+- Not taken over (left for later, owner's choice): sound rules (a silence before the peak, a sound for every visible action, J/L cuts in the editor), a facts table of every claim with its source, caption hold times for SRT, a colour logic (one accent with one meaning) for the look notes.
+- No schema change; restart the api. **Verified:** `TestStandingPromptCarriesTheDirectorRules` (the four writers), `go test ./...`. **Not verified with a real model:** whether drafts now vary framing, keep the bottom free and place a signature shot and a breath; whether picture models keep the bottom fifth clear (judge on the next real draft).
+
 ## Explicitly OUT of scope (still not built)
 
 - TikTok / Instagram integration — after YouTube is solid
