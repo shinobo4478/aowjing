@@ -190,6 +190,7 @@ type Video struct {
 	SceneSound   string             `json:"scene_sound"`
 	SceneSoundTh string             `json:"scene_sound_th"`
 	Music        bool               `json:"music"`
+	CastSig      string             `json:"cast_sig"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 	ProductID    pgtype.UUID        `json:"product_id"`

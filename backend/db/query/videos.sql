@@ -352,3 +352,8 @@ RETURNING *;
 -- name: SetVideoMusic :one
 UPDATE videos SET music = $2, updated_at = now() WHERE id = $1
 RETURNING *;
+
+-- The cast the shots were last written or fitted for (see videos.cast_sig).
+-- name: SetVideoCastSig :one
+UPDATE videos SET cast_sig = $2 WHERE id = $1
+RETURNING *;

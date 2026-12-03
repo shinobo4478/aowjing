@@ -40,6 +40,9 @@ type Brief struct {
 	// PictureText: the channel's pictures may hold short text (a label, a number, a title; Thai allowed) that the
 	// picture prompt quotes exactly. See pictureTextRules. False = the studio's rule: no text in any picture.
 	PictureText bool
+	// NameCast: give a call name to every cast member that has none and use it (callNameRules; Draft only, so
+	// the video's copies of the members get them).
+	NameCast bool
 
 	// Mode is the kind of video (empty = general). VideoStyle is the profile's style
 	// name ("3d", "realistic"). Cast is the profile's recurring subjects and Product
@@ -183,9 +186,12 @@ type Draft struct {
 	// for (Brief.Sound) or when the model gave none or gave one with Thai letters in the English.
 	SceneSound   string
 	SceneSoundTh string
-	Shots        []Shot
-	CostUSD      float64 // what the LLM call cost, as fal reported it
-	Model        string
+	// CallNames are the call names the writer gave to cast members that had none (name -> call name, trimmed;
+	// Brief.NameCast). Checked again when they are saved; a bad one is skipped.
+	CallNames map[string]string
+	Shots     []Shot
+	CostUSD   float64 // what the LLM call cost, as fal reported it
+	Model     string
 	// Tightened is how many shots had their spoken lines or narration shortened by the model to fit their time.
 	Tightened int
 }
@@ -206,7 +212,12 @@ type reply struct {
 	// SceneSound / SceneSoundTh: only asked for when the model makes its own sound (Brief.Sound).
 	SceneSound   string `json:"sceneSound"`
 	SceneSoundTh string `json:"sceneSoundTh"`
-	Shots        []struct {
+	// CallNames: only asked for with Brief.NameCast.
+	CallNames []struct {
+		Name string `json:"name"`
+		Call string `json:"call"`
+	} `json:"callNames"`
+	Shots []struct {
 		PicturePrompt      string      `json:"picturePrompt"`
 		PicturePromptTh    string      `json:"picturePromptTh"`
 		EndPicturePrompt   string      `json:"endPicturePrompt"`
@@ -252,6 +263,14 @@ func parseWith(raw string, want, seconds int, opt parseOptions) (Draft, error) {
 		return Draft{}, errors.New("the scene contains Thai letters (it must be English; its Thai twin is sceneTh)")
 	}
 	d := Draft{Title: strings.TrimSpace(r.Title), Scene: scene, SceneTh: strings.TrimSpace(r.SceneTh)}
+	for _, c := range r.CallNames {
+		if name, call := strings.TrimSpace(c.Name), strings.TrimSpace(c.Call); name != "" && call != "" {
+			if d.CallNames == nil {
+				d.CallNames = map[string]string{}
+			}
+			d.CallNames[name] = call
+		}
+	}
 	// The sound of the place is a help, not a requirement: a bad one is dropped (the default sentence is used),
 	// never a reason to pay for the draft again.
 	if snd := strings.TrimSpace(r.SceneSound); snd != "" && !hasThai(snd) && utf8.RuneCountInString(snd) <= maxSceneSoundRunes {

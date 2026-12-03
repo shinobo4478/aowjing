@@ -568,7 +568,7 @@ export function draftVideo(input: {
 }
 
 export function getVideo(id: string) {
-  return request<{ video: Video; shots: Shot[]; scenes: VideoScene[] }>(`/videos/${id}`);
+  return request<{ video: Video; shots: Shot[]; scenes: VideoScene[]; castStale?: boolean }>(`/videos/${id}`);
 }
 
 export function renameVideo(id: string, title: string) {
@@ -987,6 +987,16 @@ export function assignShotCast(videoId: string, all = false) {
   return request<{ shots: { shotId: string; castIds: string[] | null; saved: boolean }[]; costUsd: number; model: string }>(
     `/videos/${videoId}/assign-cast`,
     { method: "POST", body: JSON.stringify({ all }) },
+  );
+}
+
+/** Fits the video's shots to its cast as it is now and SAVES it: call names for members without one, the prompts of
+ *  the shots that need a member rewritten (pictures already made stay), and who is in every shot. A few cents of AI
+ *  writing; the real cost comes back. `dismiss` only records that the shots are fine for this cast (free). */
+export function fitCast(videoId: string, dismiss = false) {
+  return request<{ video: Video; changedShots: number[]; callNames: { name: string; call: string }[]; costUsd?: number; model?: string }>(
+    `/videos/${videoId}/fit-cast`,
+    { method: "POST", body: JSON.stringify({ dismiss }) },
   );
 }
 

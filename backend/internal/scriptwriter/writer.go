@@ -191,7 +191,65 @@ func (f fakeLLM) Complete(ctx context.Context, req generate.LLMRequest) (generat
 	if err == nil && strings.Contains(req.System, "SOUND OF THE PLACE") && strings.HasPrefix(res.Text, `{"title":`) {
 		res.Text = `{"sceneSound":"A faint, quiet room tone.","sceneSoundTh":"เสียงห้องเงียบๆ แผ่วเบา",` + strings.TrimPrefix(res.Text, "{")
 	}
+	// A draft asked to name the cast (see callNameRules) gives every unnamed member a call name.
+	if err == nil && strings.Contains(req.System, "CALL NAMES TO GIVE") && strings.HasPrefix(res.Text, "{") {
+		res.Text = `{"callNames":` + fakeCallNames(req.Prompt) + `,` + strings.TrimPrefix(res.Text, "{")
+	}
 	return res, err
+}
+
+// fakeCastLine is one member of the CAST block of a prompt (see userCastBlock): its name, and the rest of the line.
+var fakeCastLine = regexp.MustCompile(`(?m)^- (\w+): "([^"]+)"(.*)$`)
+
+// fakeCallNames gives "the member N" to every member of the prompt's cast that has no call name (style frames are
+// never listed there).
+func fakeCallNames(prompt string) string {
+	var out []string
+	for i, m := range fakeCastLine.FindAllStringSubmatch(prompt, -1) {
+		if !strings.Contains(m[3], "call name") {
+			out = append(out, fmt.Sprintf(`{"name":%q,"call":"the member %d"}`, m[2], i+1))
+		}
+	}
+	return "[" + strings.Join(out, ",") + "]"
+}
+
+// fakeFitShot matches a shot header of the fit prompt: its number and, for a shot told as beats, how many.
+var fakeFitShot = regexp.MustCompile(`(?m)^Shot (\d+) \(\d+ s(?:, (\d+) beats)?\)$`)
+
+// fakeCastFit answers "Fit the shots to the cast.": call names for unnamed members, every member in every shot, and
+// shot 1 rewritten to show the first member (its beats too, as many as it has).
+func fakeCastFit(prompt string) string {
+	var members []string
+	call := ""
+	for i, m := range fakeCastLine.FindAllStringSubmatch(prompt, -1) {
+		members = append(members, fmt.Sprintf("%q", m[2]))
+		if i == 0 {
+			call = "the member 1"
+			if c := regexp.MustCompile(`call name in the English fields: "([^"]+)"`).FindStringSubmatch(m[3]); c != nil {
+				call = c[1]
+			}
+		}
+	}
+	cast := "[" + strings.Join(members, ",") + "]"
+	var shots []string
+	for _, m := range fakeFitShot.FindAllStringSubmatch(prompt, -1) {
+		if m[1] != "1" || call == "" {
+			shots = append(shots, `{"cast":`+cast+`,"rewrite":false}`)
+			continue
+		}
+		beats := "[]"
+		motion, motionTh := "The scene holds still while "+call+" turns slowly. Static camera, no zoom.", "ฉากนิ่ง ตัวละครหมุนช้าๆ กล้องนิ่ง ไม่ซูม"
+		if m[2] != "" {
+			n, _ := strconv.Atoi(m[2])
+			bs := make([]string, n)
+			for i := range bs {
+				bs[i] = fmt.Sprintf(`{"motionPrompt":"Beat %d: %s moves a little. Static camera, no zoom.","motionPromptTh":"จังหวะที่ %d ตัวละครขยับเล็กน้อย"}`, i+1, call, i+1)
+			}
+			beats, motion, motionTh = "["+strings.Join(bs, ",")+"]", "", ""
+		}
+		shots = append(shots, fmt.Sprintf(`{"cast":%s,"rewrite":true,"picturePrompt":"Fake fitted picture: %s in the centre of the frame, large and clear.","picturePromptTh":"ภาพที่ปรับแล้วจำลอง: ตัวละครอยู่กลางภาพ ใหญ่ชัด","endPicturePrompt":"Only %s turns a little.","endPicturePromptTh":"ตัวละครหันเล็กน้อย","motionPrompt":%q,"motionPromptTh":%q,"beats":%s}`, cast, call, call, motion, motionTh, beats))
+	}
+	return `{"callNames":` + fakeCallNames(prompt) + `,"shots":[` + strings.Join(shots, ",") + `]}`
 }
 
 func (fakeLLM) complete(_ context.Context, req generate.LLMRequest) (generate.LLMResult, error) {
@@ -235,6 +293,10 @@ func (fakeLLM) complete(_ context.Context, req generate.LLMRequest) (generate.LL
 			}
 		}
 		return generate.LLMResult{Text: `{"scenes":[{"name":"สนามแบด","scene":"A quiet indoor badminton court at dusk, a wooden bench along the left wall, cool light from high windows.","sceneTh":"สนามแบดมินตันในร่มตอนเย็นที่เงียบสงบ มีม้านั่งไม้ริมผนังซ้าย แสงเย็นจากหน้าต่างสูง"},{"name":"สวนสาธารณะ","scene":"A sunny park path in the early morning, tall trees on both sides, a green bench near a water fountain.","sceneTh":"ทางเดินในสวนสาธารณะยามเช้าที่แดดสดใส ต้นไม้สูงสองข้างทาง มีม้านั่งสีเขียวใกล้น้ำพุ"}],"assign":[` + strings.Join(assign, ",") + `]}`}, nil
+	}
+	// Fitting the shots to the cast (see fitcast.go).
+	if strings.HasPrefix(req.Prompt, "Fit the shots to the cast.") {
+		return generate.LLMResult{Text: fakeCastFit(req.Prompt)}, nil
 	}
 	// Who is in each shot (see castassign.go): nobody from the cast in any shot.
 	if strings.HasPrefix(req.Prompt, "Assign the cast.") {
