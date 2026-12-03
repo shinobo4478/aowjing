@@ -505,7 +505,7 @@ function SceneCard({
             style={{ width: 140, height: 249, objectFit: "cover", display: "block", borderRadius: 8 }}
           />
           <Space size={8} style={{ marginTop: 6 }}>
-            <ZoomLink src={imageSrc(imageId)} label="ขยายดู" />
+            <ZoomLink src={imageSrc(imageId)} label="ขยายดู" downloadName="scene" />
           </Space>
         </div>
       )}

@@ -431,7 +431,7 @@ function Slot({
         {kind === "start" ? "เริ่มต้น" : "จบ"}
       </Typography.Text>
       {id ? (
-        <ZoomableImage src={imageSrc(id)} alt={`${kind} picture of shot ${shot.position}`} width={82} height={146} />
+        <ZoomableImage src={imageSrc(id)} alt={`${kind} picture of shot ${shot.position}`} downloadName={`shot-${String(shot.position).padStart(2, "0")}-${kind}`} width={82} height={146} />
       ) : (
         <div
           style={{

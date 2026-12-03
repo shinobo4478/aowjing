@@ -409,6 +409,7 @@ export default function ShotCard({
                   <ZoomableImage
                     src={shot.imageId ? imageSrc(shot.imageId) : shot.imageUrl}
                     alt={`Starting picture of shot ${shot.position}`}
+                    downloadName={`shot-${String(shot.position).padStart(2, "0")}-start`}
                     width={108}
                     height={192}
                   />
@@ -447,6 +448,7 @@ export default function ShotCard({
                   <ZoomableImage
                     src={imageSrc(shot.endImageId)}
                     alt={`End picture of shot ${shot.position}`}
+                    downloadName={`shot-${String(shot.position).padStart(2, "0")}-end`}
                     width={108}
                     height={192}
                   />
