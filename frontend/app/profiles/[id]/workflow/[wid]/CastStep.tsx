@@ -618,7 +618,7 @@ function MemberCard({
                     style={{ width: 110, height: 196, objectFit: "cover", display: "block", borderRadius: 8 }}
                   />
                 </button>
-                <ZoomLink src={imageSrc(id)} label="ขยายดู" />
+                <ZoomLink src={imageSrc(id)} label="ขยายดู" downloadName={`cast-${proposal.name}`} />
               </div>
             );
           })}

@@ -718,7 +718,7 @@ export default function KeyframePicker({
                   </button>
                   {/* Picking is the picture's own click, so enlarging has its own button. */}
                   <div>
-                    <ZoomLink src={imageSrc(id)} label="ขยายดู" />
+                    <ZoomLink src={imageSrc(id)} label="ขยายดู" downloadName={`candidate-${id.slice(0, 8)}`} />
                   </div>
                 </div>
               );

@@ -341,15 +341,26 @@ export default function VideosSection({
               <Card
                 hoverable
                 onClick={() => open(v.id)}
-                cover={<PortraitCover id={profileId} imageId={v.thumbImageId} />}
+                cover={
+                  <PortraitCover
+                    id={profileId}
+                    imageId={v.thumbImageId}
+                    meta={[`${v.shotCount} shot${v.shotCount === 1 ? "" : "s"}`, `${v.totalSeconds} s`]}
+                  />
+                }
                 styles={{ body: { padding: size === "small" ? 10 : 16 } }}
                 style={{ height: "100%", overflow: "hidden" }}
               >
-                <Typography.Text strong style={{ fontSize: size === "small" ? 14 : 17, display: "block", overflowWrap: "anywhere" }}>
+                {/* One line; a longer title ends in … and shows whole in a tooltip. */}
+                <Typography.Text
+                  strong
+                  ellipsis={{ tooltip: v.title }}
+                  style={{ fontSize: size === "small" ? 14 : 17, display: "block" }}
+                >
                   {v.title}
                 </Typography.Text>
                 <Typography.Text type="secondary" style={{ display: "block", fontSize: size === "small" ? 12 : 13, marginTop: 4 }}>
-                  {v.shotCount} shot{v.shotCount === 1 ? "" : "s"} · {v.totalSeconds} s · {formatDateTime(v.createdAt)}
+                  {formatDateTime(v.createdAt)}
                 </Typography.Text>
                 <Space
                   wrap
