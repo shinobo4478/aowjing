@@ -124,6 +124,12 @@ FORMAT: NARRATED EXPLAINER. An educational video with a narrator. Every shot obj
 - The narration is never put in the pictures or in the motion prompts: pictures hold no words, numbers or labels (the owner adds captions in the editor).
 - Write the picture prompts and the motion prompts as usual (English; one idea per picture; plain cut-out motion). A motion may be as small as a gentle slide or a scale; the owner may leave a shot as a still.`
 
+// explainerOneShotRules: an explainer of ONE shot (owner, 2026-12-03: "the birth of humans on a one-day Earth clock",
+// 1 shot of 15 s, came back as only the hook question, 64 characters, a 7 s clip that never gave the answer). The
+// usual structure spreads hook, points and recap over several shots; with one shot the one narration carries it all.
+const explainerOneShotRules = `
+ONE SHOT: this explainer has a SINGLE shot, so its one narration tells the WHOLE story, in this order: the hook (a question or a surprising true fact), then the answer or the main point with the one or two facts that make it clear, then one short sentence that lands the point (plus the caution sentence when the topic touches health, money or safety). Never stop at the hook: the viewer must hear the answer in this same shot. Use most of the character limit (80 to 95 percent of it), with no padding: every sentence adds to the story. The starting picture shows the main subject the whole narration is about, ready for the motion (or the beats) to show the answer.`
+
 // realisticRules are added whatever the mode when the profile's style is
 // realistic: the pictures are photographs, not drawings.
 const realisticRules = `
@@ -219,6 +225,9 @@ func systemFor(b Brief) string {
 	s := systemPrompt
 	if r := modeRules(b.Mode); r != "" {
 		s += "\n" + r
+	}
+	if b.Mode == ModeExplainer && b.Shots == 1 {
+		s += "\n" + explainerOneShotRules
 	}
 	if b.VideoStyle == "realistic" {
 		s += "\n" + realisticRules
