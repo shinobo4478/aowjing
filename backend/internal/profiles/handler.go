@@ -217,6 +217,18 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			profiles[i].AutoCoverImageID = byProfile[profiles[i].ID]
 		}
 	}
+	// The number of videos on each card; a failure leaves the counts at 0 and does not fail the list.
+	if counts, err := h.q.CountVideosByProfile(r.Context()); err != nil {
+		log.Printf("profiles: video counts: %v", err)
+	} else {
+		byProfile := make(map[string]int, len(counts))
+		for _, c := range counts {
+			byProfile[pgconv.UUIDString(c.ProfileID)] = int(c.Videos)
+		}
+		for i := range profiles {
+			profiles[i].VideoCount = byProfile[profiles[i].ID]
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"profiles": profiles})
 }
 

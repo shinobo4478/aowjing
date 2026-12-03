@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { App, Button, Card, Col, Modal, Row, Segmented, Select, Spin, Typography } from "antd";
-import PortraitCover from "@/components/PortraitCover";
+import PortraitCover, { VideoIcon } from "@/components/PortraitCover";
 import Stripe from "@/components/Stripe";
 import Tally from "@/components/Tally";
 import { createProfile, imageSrc, listProfiles } from "@/lib/api";
@@ -276,7 +276,22 @@ export default function ProfilesPage() {
                     <Card
                       hoverable
                       onClick={open(p.id)}
-                      cover={<PortraitCover id={p.id} imageId={p.coverImageId || p.autoCoverImageId} />}
+                      cover={
+                        <PortraitCover
+                          id={p.id}
+                          imageId={p.coverImageId || p.autoCoverImageId}
+                          // The number of videos; clicking the band opens the profile's Videos page.
+                          meta={[
+                            <>
+                              <VideoIcon />
+                              {p.videoCount ?? 0} video{(p.videoCount ?? 0) === 1 ? "" : "s"}
+                            </>,
+                            "›",
+                          ]}
+                          onBandClick={() => router.push(`/profiles/${p.id}?tab=videos`)}
+                          bandTitle="ไปหน้าวิดีโอ"
+                        />
+                      }
                       styles={{ body: { padding: small ? 10 : 16 } }}
                       style={{ height: "100%", overflow: "hidden" }}
                     >
