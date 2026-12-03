@@ -10,6 +10,7 @@ import {
   deleteShot,
   deleteShotVoice,
   assignShotCast,
+  fitCast,
   createWorkflow,
   listWorkflows,
   saveWorkflowState,
@@ -97,6 +98,23 @@ export default function VideoEditor({
   const [shots, setShots] = useState<Shot[]>([]);
   // The members of this video's cast (filled by the Cast box), for the "who is in this shot" picker.
   const [videoCast, setVideoCast] = useState<CastMember[]>([]);
+  // The cast changed after the shots were written (members added, removed, renamed): offer to fit the shots to it.
+  const [castStale, setCastStale] = useState(false);
+  // Bumped to remount the Cast box after a fit gave members their call names.
+  const [castBoxKey, setCastBoxKey] = useState(0);
+  const [fittingCast, setFittingCast] = useState(false);
+  // The Cast box reloads after every change: read the video again to know whether its shots still fit.
+  const onCastLoaded = useCallback(
+    (members: CastMember[]) => {
+      setVideoCast(members);
+      getVideo(videoId)
+        .then((r) => setCastStale(!!r.castStale))
+        .catch(() => {
+          /* the banner is only a hint */
+        });
+    },
+    [videoId],
+  );
   // The other places of the video (a short film in several places); shots name theirs.
   const [scenes, setScenes] = useState<VideoScene[]>([]);
   const [pricing, setPricing] = useState<StudioPricing | null>(null);
@@ -122,6 +140,7 @@ export default function VideoEditor({
       setVideo(r.video);
       setShots(r.shots);
       setScenes(r.scenes ?? []);
+      setCastStale(!!r.castStale);
     } catch (err) {
       setError(errorText(err, "Failed to load the video."));
     }
@@ -137,6 +156,7 @@ export default function VideoEditor({
         setVideo(r.video);
         setShots(r.shots);
         setScenes(r.scenes ?? []);
+        setCastStale(!!r.castStale);
       })
       .catch((err) => {
         if (!cancelled) setError(errorText(err, "Failed to load the video."));
@@ -585,6 +605,46 @@ export default function VideoEditor({
       setStartingFlow(false);
     }
   }
+  /** Fits the shots to the cast as it is now (call names, prompts that need a member, who is in each shot). */
+  function confirmFitCast() {
+    modal.confirm({
+      title: "ปรับบทตามนักแสดง?",
+      content:
+        "AI อ่านทุกช็อตกับ Cast ตอนนี้ แล้ว (1) ตั้งคำเรียกในพรอมต์ให้ตัวที่ยังไม่มี (2) แก้พรอมต์ภาพ/การเคลื่อนไหวของช็อตที่ต้องมีตัวละครนั้นให้เห็นในภาพ (3) จัดว่าใครอยู่ในช็อตไหน บทพูด/บทพากย์และความยาวไม่ถูกแก้ รูปที่สร้างไว้แล้วยังอยู่ (กด Change เพื่อสร้างใหม่จากพรอมต์ใหม่) ค่าใช้จ่ายเป็นค่า token ไม่กี่เซ็นต์ที่สุด",
+      okText: "ปรับให้ (ไม่กี่เซ็นต์ที่สุด)",
+      cancelText: "ยกเลิก",
+      onOk: async () => {
+        setFittingCast(true);
+        try {
+          const r = await fitCast(videoId);
+          await load();
+          setCastBoxKey((k) => k + 1);
+          refreshCredits();
+          const parts: string[] = [];
+          if (r.changedShots.length > 0) parts.push(`แก้พรอมต์ช็อต ${r.changedShots.join(", ")}`);
+          if (r.callNames.length > 0) parts.push(`ตั้งคำเรียก ${r.callNames.map((c) => `${c.name} = "${c.call}"`).join(", ")}`);
+          parts.push("จัดตัวละครเข้าทุกช็อตแล้ว");
+          message.success(
+            `${parts.join(" · ")}${r.costUsd != null ? ` (ราคา ${formatUsd(r.costUsd)})` : ""}${r.changedShots.length > 0 ? " · รูปเดิมยังอยู่ กด Change เพื่อสร้างใหม่" : ""}`,
+            8,
+          );
+        } catch (err) {
+          message.error(err instanceof Error ? err.message : "ปรับบทตามนักแสดงไม่สำเร็จ");
+        } finally {
+          setFittingCast(false);
+        }
+      },
+    });
+  }
+  async function dismissCastStale() {
+    try {
+      await fitCast(videoId, true);
+      setCastStale(false);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ");
+    }
+  }
+
   const [assigningCast, setAssigningCast] = useState(false);
   /** Asks the AI who of the cast is in each shot; shots the owner set by hand stay as they are. */
   function confirmAssignCast() {
@@ -805,7 +865,26 @@ export default function VideoEditor({
           ) : undefined
         }
       >
-        <CastSection profileId={profileId} provider="fal" videoId={videoId} onLoaded={setVideoCast} />
+        {castStale && videoCast.some((m) => m.role !== "style") && shots.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title="Cast เปลี่ยนหลังเขียนบท"
+            description="บทของช็อตเขียนไว้ก่อน Cast ชุดนี้ ตัวละครใหม่อาจไม่ถูกพูดถึงในพรอมต์ภาพเลย (จึงไม่โผล่ในรูป) ให้ AI ปรับบทให้ตรงกับนักแสดงตอนนี้ได้"
+            action={
+              <Space orientation="vertical" size={4}>
+                <Button size="small" type="primary" loading={fittingCast} disabled={busy || anyPending} onClick={confirmFitCast}>
+                  ✨ ปรับบทตามนักแสดง
+                </Button>
+                <Button size="small" type="text" disabled={fittingCast} onClick={() => void dismissCastStale()}>
+                  ไม่ต้อง บทใช้ได้แล้ว
+                </Button>
+              </Space>
+            }
+          />
+        )}
+        <CastSection key={castBoxKey} profileId={profileId} provider="fal" videoId={videoId} onLoaded={onCastLoaded} />
       </Card>
 
       <Storyboard

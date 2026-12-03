@@ -83,6 +83,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Post("/{id}/shots/{shotId}/revise", h.reviseShot)
 	r.Post("/{id}/review", h.reviewVideo)
 	r.Post("/{id}/assign-cast", h.assignCast)
+	r.Post("/{id}/fit-cast", h.fitCast)
 	// The voice-over of a shot: speak it, play it, remove it.
 	r.Post("/{id}/shots/{shotId}/voice", h.makeVoice)
 	r.Get("/{id}/shots/{shotId}/voice/audio", h.voiceAudio)
@@ -253,10 +254,17 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	for i, sc := range scenes {
 		sceneOut[i] = toSceneDTO(sc)
 	}
+	// The cast changed after the shots were written (or fitted): the screen offers "ปรับบทตามนักแสดง".
+	stale, err := h.castStale(r.Context(), v)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to load the cast.")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"video":  toVideoDTO(v, len(shots), total),
-		"shots":  out,
-		"scenes": sceneOut,
+		"video":     toVideoDTO(v, len(shots), total),
+		"shots":     out,
+		"scenes":    sceneOut,
+		"castStale": stale,
 	})
 }
 
@@ -1142,6 +1150,8 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		// The model makes its own sound (Gemini Omni): the writer also says what the place sounds like.
 		Sound:    model.Wire == studio.WireOmni,
 		ShotCast: true, // the cast of each shot is written whatever the model
+		// A ticked member without a call name gets one from the writer, used in every English prompt.
+		NameCast: true,
 		// How the camera should behave: decides each shot's camera sentence.
 		Camera: camera,
 	}
@@ -1242,6 +1252,7 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	copied := map[string]pgtype.UUID{} // a cast member's name -> its copy in this video
+	own := []sqlc.CastMember{}         // the video's cast as it is copied, for call-name clashes
 	for _, m := range chosen {
 		cm, err := copyIntoVideo(r.Context(), h.q, v, m)
 		if err != nil {
@@ -1249,7 +1260,22 @@ func (h *Handler) draft(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "The draft was written but its cast was not saved.")
 			return
 		}
+		// A member without a call name gets the one the writer gave it (Brief.NameCast) and used in the prompts.
+		if call := d.CallNames[cm.Name]; strings.TrimSpace(cm.CallName) == "" && call != "" && studio.CallNameProblem(call) == "" && !callNameTaken(own, cm.ID, call) {
+			if named, err := h.q.UpdateVideoCastMember(r.Context(), sqlc.UpdateVideoCastMemberParams{
+				ID: cm.ID, VideoID: v.ID, Role: cm.Role, Name: cm.Name, Note: cm.Note, CallName: call,
+			}); err == nil {
+				cm = named
+			} else {
+				log.Printf("draft: could not save the call name of %q: %v", cm.Name, err)
+			}
+		}
+		own = append(own, cm)
 		copied[cm.Name] = cm.ID
+	}
+	// The shots are written for this cast (see castStale).
+	if updated, err := h.markCastFitted(r.Context(), v); err == nil {
+		v = updated
 	}
 	// Who is in each shot: the writer's names become ids.
 	for i, s := range d.Shots {

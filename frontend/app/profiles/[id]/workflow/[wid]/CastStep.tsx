@@ -9,6 +9,8 @@ import {
   createKeyframe,
   deleteKeyframe,
   deleteVideoCastMember,
+  fitCast,
+  getVideo,
   getLatestKeyframe,
   imageSrc,
   importVideoCast,
@@ -233,6 +235,7 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
       }
       patch((s) => ({ ...s, cast: { ...(s.cast ?? cast), done: true, skipped: false, castIds } }));
       message.success(`เพิ่ม ${castIds.length} รายการเข้า Cast ของเรื่องนี้แล้ว`);
+      await fitIfStale();
     } catch (err) {
       // Whatever was added stays; say what went wrong and let the owner try again.
       message.error(err instanceof Error ? err.message : "Could not add to the cast.");
@@ -243,6 +246,34 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
 
   function skip() {
     patch((s) => ({ ...s, cast: { proposals: [], done: false, skipped: true, castIds: [] } }));
+    void fitIfStale();
+  }
+
+  /**
+   * When the film's cast is not the one its shots were written for (members added here), the AI fits the shots to it:
+   * call names, the picture/motion prompts of shots that need a member, and who is in each shot. A few cents; the
+   * buttons that lead here say so. Nothing happens when the shots already fit.
+   */
+  const [fitting, setFitting] = useState(false);
+  async function fitIfStale() {
+    try {
+      const v = await getVideo(ctx.video.id);
+      if (!v.castStale) return;
+      setFitting(true);
+      const r = await fitCast(ctx.video.id);
+      await ctx.reloadVideo();
+      setCastVersion((n) => n + 1);
+      refreshCredits();
+      const parts: string[] = [];
+      if (r.changedShots.length > 0) parts.push(`แก้พรอมต์ช็อต ${r.changedShots.join(", ")}`);
+      if (r.callNames.length > 0) parts.push(`ตั้งคำเรียก ${r.callNames.map((c) => `${c.name} = "${c.call}"`).join(", ")}`);
+      parts.push("จัดตัวละครเข้าทุกช็อตแล้ว");
+      message.success(`ปรับบทตามนักแสดง: ${parts.join(" · ")}${r.costUsd != null ? ` (ราคา ${formatUsd(r.costUsd)})` : ""}`, 8);
+    } catch (err) {
+      message.error(`ปรับบทตามนักแสดงไม่สำเร็จ: ${err instanceof Error ? err.message : ""} (ลองใหม่ได้ที่หน้าวิดีโอ)`);
+    } finally {
+      setFitting(false);
+    }
   }
 
   return (
@@ -344,6 +375,17 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
         </div>
       )}
 
+      {fitting && (
+        <Typography.Paragraph type="secondary" style={{ margin: "0 0 12px" }}>
+          ✨ กำลังปรับบทให้ตรงกับนักแสดง…
+        </Typography.Paragraph>
+      )}
+      {!cast.done && !cast.skipped && (
+        <Typography.Paragraph type="secondary" style={{ margin: "0 0 12px", fontSize: 12 }}>
+          ถ้า Cast ของเรื่องเปลี่ยนจากตอนเขียนบท (เพิ่มหรือดึงตัวละครเข้ามา) เมื่อกดเพิ่มเข้า Cast หรือ “ไม่ต้องสร้างเพิ่ม” AI จะปรับบทให้ตรงกับนักแสดงให้เอง
+          (ตั้งคำเรียก แก้พรอมต์ช็อตที่ต้องมีตัวนั้น จัดว่าใครอยู่ช็อตไหน) ค่า token ไม่กี่เซ็นต์ที่สุด
+        </Typography.Paragraph>
+      )}
       {cast.skipped && (
         <Space>
           <Tag>ใช้ Cast ที่มีอยู่</Tag>
@@ -396,7 +438,7 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
                 สร้างรูปให้ {included.length} รายการ (≈ {formatUsd(ctx.pricePerPicture * CANDIDATES * included.length)})
               </Button>
               <Button disabled={!allChosen || busy} onClick={() => void addToCast()}>
-                เพิ่ม {included.length} รายการเข้า Cast
+                เพิ่ม {included.length} รายการเข้า Cast + ปรับบท (ไม่กี่เซ็นต์)
               </Button>
               <Button onClick={confirmPropose} disabled={busy}>
                 ✨ ให้ AI เสนอใหม่

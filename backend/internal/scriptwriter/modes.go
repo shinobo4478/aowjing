@@ -229,6 +229,9 @@ func systemFor(b Brief) string {
 	if len(storyCast(b.Cast)) > 0 {
 		s += "\n" + castRules
 	}
+	if b.NameCast && unnamedMember(b.Cast) {
+		s += "\n" + callNameRules
+	}
 	if len(storyCast(b.Cast)) > 0 {
 		if b.Refs {
 			s += "\n" + castShotRules
@@ -299,6 +302,16 @@ TEXT IN PICTURES: this channel's pictures MAY show short text. This overrides ev
 - At most ONE short text per picture: a few words (at most about four) or a number. Never a sentence, never the narration or a spoken line copied into the picture.
 - Write it in the picture prompt as: the text "<the exact words>" in big, bold, clear letters, and say where it is (on the object, above it, at the top of the frame). Thai text in Thai letters, a number in digits, inside those quotation marks; Thai letters are allowed ONLY inside the quotation marks, everything else in the English fields stays English. The Thai twin keeps the same words in the same quotation marks.
 - Keep the text out of motion prompts; if the picture has text, the motion keeps it still and readable (nothing moves across it).`
+
+// unnamedMember: some member of the story's cast has no call name yet.
+func unnamedMember(cast []CastNote) bool {
+	for _, c := range storyCast(cast) {
+		if strings.TrimSpace(c.Call) == "" {
+			return true
+		}
+	}
+	return false
+}
 
 // storyCast is the cast without style references: an example frame of the
 // drawing style is not part of any story, so the writer is not told about it

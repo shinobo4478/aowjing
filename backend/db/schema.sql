@@ -219,6 +219,9 @@ CREATE TABLE IF NOT EXISTS videos (
     -- Music inside the clip (Gemini Omni). Off = every clip is asked for no music (music is added in the editor,
     -- one track for the whole video). Only a one-clip video (review, single take) may turn it on.
     music       boolean    NOT NULL DEFAULT false,
+    -- The cast the shots were last written or fitted for (a signature of its members and call names, see
+    -- videos.castSignature). When the cast differs, the screen offers "ปรับบทตามนักแสดง". '' = never.
+    cast_sig    text       NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
