@@ -222,7 +222,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	recipe := studio.For(profile.VideoStyle).WithLook(profile.LookNotes)
+	recipe := studio.For(profile.VideoStyle).WithLook(profile.LookNotes).WithText(profile.PictureText)
 	// The style's wording is added here, not in the worker, so the stored prompt is exactly what the
 	// image model receives.
 	finalPrompt := recipe.KeyframePrompt(prompt, len(sceneIDs), cast, body.SameCamera)

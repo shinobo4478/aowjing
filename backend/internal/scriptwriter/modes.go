@@ -239,6 +239,9 @@ func systemFor(b Brief) string {
 	if b.StoryTone != "" || b.StoryPacing != "" {
 		s += "\n" + storyStyleRules
 	}
+	if b.PictureText {
+		s += "\n" + pictureTextRules
+	}
 	if b.Sound {
 		s += "\n" + soundRules
 	}
@@ -285,6 +288,17 @@ STORYTELLING STYLE: this channel has its own way of telling a story. Its TONE an
 - PACING is the rhythm: how much happens in a shot, how many beats a shot holds within what its length allows, how quickly the hook lands, where the peak and the close fall, how short or long the lines are.
 - They never override a length, a count or a character limit you were given, or a rule above about what the picture and video models can do (one take per shot, no text in pictures, the motion rules, the narration rules): keep as much of the style as those rules allow.
 - Never mention the style in the output; it shows only in how the shots and the lines are written.`
+
+// pictureTextRules are added for a channel whose pictures may hold text (profiles.picture_text, owner 2026-12-03:
+// Thai labels on an explainer's pictures). They override every "no text in pictures" rule above. The image model
+// draws only the words in quotation marks (studio.Recipe.WithText), so the writer must quote them exactly; Thai
+// letters are allowed inside those quotes only (hasThaiOutsideQuotes).
+const pictureTextRules = `
+TEXT IN PICTURES: this channel's pictures MAY show short text. This overrides every rule above that says a picture holds no words, text, numbers, labels or readable writing (the other rules stand):
+- Use text only where a word or a number says at a glance what a shape cannot: a label on a thing, a number, a date, a short title. Most pictures still need none.
+- At most ONE short text per picture: a few words (at most about four) or a number. Never a sentence, never the narration or a spoken line copied into the picture.
+- Write it in the picture prompt as: the text "<the exact words>" in big, bold, clear letters, and say where it is (on the object, above it, at the top of the frame). Thai text in Thai letters, a number in digits, inside those quotation marks; Thai letters are allowed ONLY inside the quotation marks, everything else in the English fields stays English. The Thai twin keeps the same words in the same quotation marks.
+- Keep the text out of motion prompts; if the picture has text, the motion keeps it still and readable (nothing moves across it).`
 
 // storyCast is the cast without style references: an example frame of the
 // drawing style is not part of any story, so the writer is not told about it

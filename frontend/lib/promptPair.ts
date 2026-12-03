@@ -7,6 +7,19 @@ import { translatePrompt, type PromptKind } from "./api";
  *  the models are only promised to understand English. */
 export const hasThaiLetters = (s: string) => /[฀-๿]/.test(s);
 
+/** Thai letters OUTSIDE quotation marks. A picture prompt may quote the exact words to draw in the picture,
+ *  Thai included (a profile with "text in pictures"); any other Thai in it was left untranslated. */
+export function hasThaiOutsideQuotes(s: string): boolean {
+  let inQuote = false;
+  for (const ch of s) {
+    if (ch === '"') inQuote = !inQuote;
+    else if (ch === "“") inQuote = true;
+    else if (ch === "”") inQuote = false;
+    else if (!inQuote && /[฀-๿]/.test(ch)) return true;
+  }
+  return false;
+}
+
 /**
  * A text that was typed on screen on top of a saved value. The saved value can
  * also change elsewhere (a dialog saves a prompt, a translation lands), so what

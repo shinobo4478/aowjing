@@ -44,9 +44,9 @@ func (q *Queries) CountVideosByProfile(ctx context.Context) ([]CountVideosByProf
 }
 
 const createProfile = `-- name: CreateProfile :one
-INSERT INTO profiles (name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, created_at, updated_at, cover_image_id
+INSERT INTO profiles (name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, picture_text)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, picture_text, created_at, updated_at, cover_image_id
 `
 
 type CreateProfileParams struct {
@@ -63,6 +63,7 @@ type CreateProfileParams struct {
 	DefaultCamera string `json:"default_camera"`
 	StoryTone     string `json:"story_tone"`
 	StoryPacing   string `json:"story_pacing"`
+	PictureText   bool   `json:"picture_text"`
 }
 
 func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (Profile, error) {
@@ -80,6 +81,7 @@ func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (P
 		arg.DefaultCamera,
 		arg.StoryTone,
 		arg.StoryPacing,
+		arg.PictureText,
 	)
 	var i Profile
 	err := row.Scan(
@@ -97,6 +99,7 @@ func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (P
 		&i.DefaultCamera,
 		&i.StoryTone,
 		&i.StoryPacing,
+		&i.PictureText,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CoverImageID,
@@ -118,7 +121,7 @@ func (q *Queries) DeleteProfile(ctx context.Context, id pgtype.UUID) (int64, err
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, created_at, updated_at, cover_image_id FROM profiles
+SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, picture_text, created_at, updated_at, cover_image_id FROM profiles
 WHERE id = $1
 `
 
@@ -140,6 +143,7 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (Profile, erro
 		&i.DefaultCamera,
 		&i.StoryTone,
 		&i.StoryPacing,
+		&i.PictureText,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CoverImageID,
@@ -182,7 +186,7 @@ func (q *Queries) ListProfileAutoCovers(ctx context.Context) ([]ListProfileAutoC
 }
 
 const listProfiles = `-- name: ListProfiles :many
-SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, created_at, updated_at, cover_image_id FROM profiles
+SELECT id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, picture_text, created_at, updated_at, cover_image_id FROM profiles
 ORDER BY created_at DESC
 `
 
@@ -210,6 +214,7 @@ func (q *Queries) ListProfiles(ctx context.Context) ([]Profile, error) {
 			&i.DefaultCamera,
 			&i.StoryTone,
 			&i.StoryPacing,
+			&i.PictureText,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CoverImageID,
@@ -228,7 +233,7 @@ const setProfileCover = `-- name: SetProfileCover :one
 UPDATE profiles
 SET cover_image_id = $2
 WHERE id = $1
-RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, created_at, updated_at, cover_image_id
+RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, picture_text, created_at, updated_at, cover_image_id
 `
 
 type SetProfileCoverParams struct {
@@ -256,6 +261,7 @@ func (q *Queries) SetProfileCover(ctx context.Context, arg SetProfileCoverParams
 		&i.DefaultCamera,
 		&i.StoryTone,
 		&i.StoryPacing,
+		&i.PictureText,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CoverImageID,
@@ -279,9 +285,10 @@ SET name = $2,
     -- Left out of a request (NULL) = unchanged, so a client that does not know these fields cannot blank them.
     story_tone = COALESCE($13::text, story_tone),
     story_pacing = COALESCE($14::text, story_pacing),
+    picture_text = COALESCE($15::boolean, picture_text),
     updated_at = now()
 WHERE id = $1
-RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, created_at, updated_at, cover_image_id
+RETURNING id, name, niche, description, provider, video_style, video_model, video_audio, look_notes, narrator_voice, default_format, default_camera, story_tone, story_pacing, picture_text, created_at, updated_at, cover_image_id
 `
 
 type UpdateProfileParams struct {
@@ -299,6 +306,7 @@ type UpdateProfileParams struct {
 	DefaultCamera string      `json:"default_camera"`
 	StoryTone     *string     `json:"story_tone"`
 	StoryPacing   *string     `json:"story_pacing"`
+	PictureText   *bool       `json:"picture_text"`
 }
 
 func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (Profile, error) {
@@ -317,6 +325,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		arg.DefaultCamera,
 		arg.StoryTone,
 		arg.StoryPacing,
+		arg.PictureText,
 	)
 	var i Profile
 	err := row.Scan(
@@ -334,6 +343,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		&i.DefaultCamera,
 		&i.StoryTone,
 		&i.StoryPacing,
+		&i.PictureText,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CoverImageID,

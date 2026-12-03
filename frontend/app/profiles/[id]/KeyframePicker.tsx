@@ -19,7 +19,7 @@ import {
 import { shrinkPhoto } from "@/lib/photo";
 import { formatUsd } from "@/lib/format";
 import { memberNamedIn } from "@/lib/workflowPictures";
-import { hasThaiLetters, usePromptPair, type PromptPair, type PromptTexts } from "@/lib/promptPair";
+import { hasThaiOutsideQuotes, usePromptPair, type PromptPair, type PromptTexts } from "@/lib/promptPair";
 import { CAST_ROLES, type CastMember, type Keyframe, type KeyframeModels, type PickableProduct } from "@/lib/types";
 import { refreshCredits } from "../../CreditsBadge";
 import { ZoomLink } from "@/components/ZoomableImage";
@@ -344,7 +344,8 @@ export default function KeyframePicker({
       }
     }
     if (!restyling && english.trim() === "") return;
-    if (hasThaiLetters(english)) {
+    // Thai inside quotation marks is text to draw in the picture; anywhere else it was not translated.
+    if (hasThaiOutsideQuotes(english)) {
       message.error("The English box contains Thai. Press “แปลเป็นอังกฤษ” first.");
       return;
     }
