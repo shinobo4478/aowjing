@@ -83,11 +83,13 @@ type Builder struct {
 	q     *sqlc.Queries
 	store Store
 	limit time.Duration
-	mu    sync.Mutex
+	// editLimit is how long one Claude run may take (a field so tests can shorten it).
+	editLimit time.Duration
+	mu        sync.Mutex
 }
 
 func NewBuilder(q *sqlc.Queries, store Store) *Builder {
-	return &Builder{q: q, store: store, limit: BuildLimit}
+	return &Builder{q: q, store: store, limit: BuildLimit, editLimit: EditLimit}
 }
 
 // FailInterrupted marks builds left "building" by a worker that stopped. Called when the worker starts.

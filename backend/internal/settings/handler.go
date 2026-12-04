@@ -41,7 +41,11 @@ import (
 //     machine (recorded for phase 2's build) and whether "altered or synthetic content" starts
 //     ticked when a code film is posted ("off" = unticked); see internal/codefilms.
 //   - codeFilmShell: the sh that runs a code film's build.sh ("" = sh on PATH, else Git Bash).
-var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", "geminiApiKey", "geminiBalanceUsd", "geminiBalanceAt", clipstore.SettingDir, clipstore.SettingDays, codefilms.SettingRoot, codefilms.SettingSynthetic, codefilms.SettingShell}
+//   - anthropicApiKey / codeFilmClaude / codeFilmEditModel / codeFilmEditBudgetUsd: what edit requests on a code film
+//     need (phase 3): the Anthropic API key Claude Code is billed to (typed by the owner, never returned elsewhere),
+//     the path of the claude program ("" = claude on PATH), the model (empty = sonnet) and the most one request
+//     may cost in USD (empty = 2).
+var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", "geminiApiKey", "geminiBalanceUsd", "geminiBalanceAt", clipstore.SettingDir, clipstore.SettingDays, codefilms.SettingRoot, codefilms.SettingSynthetic, codefilms.SettingShell, codefilms.SettingAnthropicKey, codefilms.SettingClaude, codefilms.SettingEditModel, codefilms.SettingEditBudget}
 
 type Handler struct {
 	q     *sqlc.Queries
@@ -115,6 +119,16 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "Days to keep a clip must be a whole number from 1 to 365 (leave it empty for 30).")
 			return
 		}
+	}
+	if v := strings.TrimSpace(body[codefilms.SettingEditBudget]); v != "" {
+		if n, err := strconv.ParseFloat(v, 64); err != nil || n < codefilms.MinEditBudget || n > codefilms.MaxEditBudget {
+			writeError(w, http.StatusBadRequest, "The most one edit request may cost must be a number from "+strconv.FormatFloat(codefilms.MinEditBudget, 'f', -1, 64)+" to "+strconv.FormatFloat(codefilms.MaxEditBudget, 'f', -1, 64)+" dollars (leave it empty for 2).")
+			return
+		}
+	}
+	if v := strings.TrimSpace(body[codefilms.SettingEditModel]); v != "" && strings.ContainsAny(v, " \t\r\n\"'") {
+		writeError(w, http.StatusBadRequest, "The Claude model must be one word, like sonnet or opus (leave it empty for sonnet).")
+		return
 	}
 	if tz := strings.TrimSpace(body["dailyCapTz"]); tz != "" {
 		if _, err := time.LoadLocation(tz); err != nil {

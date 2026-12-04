@@ -18,7 +18,12 @@ import (
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
 )
 
-type fakeQueue struct{ calls []string }
+type fakeQueue struct{ calls, edits []string }
+
+func (f *fakeQueue) EnqueueCodeFilmEdit(_ context.Context, id string) error {
+	f.edits = append(f.edits, id)
+	return nil
+}
 
 func (f *fakeQueue) EnqueueCodeFilmBuild(_ context.Context, id string, voice bool) error {
 	f.calls = append(f.calls, id+map[bool]string{true: " voice", false: ""}[voice])
