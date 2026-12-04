@@ -99,17 +99,17 @@ func restoreSource(dir string, zipBytes []byte) error {
 		if err != nil {
 			return err
 		}
-		out, err := os.Create(dst)
+		data, err := io.ReadAll(rc)
+		rc.Close()
 		if err != nil {
-			rc.Close()
 			return err
 		}
-		_, err = io.Copy(out, rc)
-		rc.Close()
-		if cerr := out.Close(); err == nil {
-			err = cerr
+		// A file that already holds the same bytes is left alone, so its time does not change and the
+		// edit's list of changed files names only what the restore really changed.
+		if cur, err := os.ReadFile(dst); err == nil && bytes.Equal(cur, data) {
+			continue
 		}
-		if err != nil {
+		if err := os.WriteFile(dst, data, 0o644); err != nil {
 			return err
 		}
 		_ = os.Chtimes(dst, f.Modified, f.Modified)

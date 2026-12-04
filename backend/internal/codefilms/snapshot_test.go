@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, dir, rel, content string) {
@@ -70,5 +71,33 @@ func TestRestoreRefusesBadNames(t *testing.T) {
 		if err := restoreSource(dir, buf.Bytes()); err == nil {
 			t.Errorf("%q was accepted", name)
 		}
+	}
+}
+
+func TestRestoreLeavesUnchangedFilesAlone(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "film.js", "same")
+	write(t, dir, "TREATMENT.md", "before")
+	z, err := zipSource(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := os.Chtimes(filepath.Join(dir, "film.js"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "TREATMENT.md", "after")
+	if err := restoreSource(dir, z); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "film.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.ModTime().Equal(old) {
+		t.Errorf("film.js was rewritten: time %v, want %v", info.ModTime(), old)
+	}
+	if got := read(t, dir, "TREATMENT.md"); got != "before" {
+		t.Errorf("TREATMENT.md = %q, want before", got)
 	}
 }
