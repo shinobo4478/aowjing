@@ -358,13 +358,14 @@ func (h *Handler) proposeCast(w http.ResponseWriter, r *http.Request) {
 	type memberDTO struct {
 		Role      string `json:"role"`
 		Name      string `json:"name"`
+		CallName  string `json:"callName"`
 		Note      string `json:"note"`
 		PictureEn string `json:"pictureEn"`
 		PictureTh string `json:"pictureTh"`
 	}
 	out := make([]memberDTO, len(res.Members))
 	for i, m := range res.Members {
-		out[i] = memberDTO{Role: m.Role, Name: m.Name, Note: m.Note, PictureEn: m.PictureEn, PictureTh: m.PictureTh}
+		out[i] = memberDTO{Role: m.Role, Name: m.Name, CallName: m.Call, Note: m.Note, PictureEn: m.PictureEn, PictureTh: m.PictureTh}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"members": out, "costUsd": res.CostUSD, "model": res.Model, "room": room})
 }

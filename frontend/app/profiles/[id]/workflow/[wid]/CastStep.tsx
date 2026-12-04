@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { App, Button, Checkbox, Input, Modal, Space, Tag, Typography } from "antd";
+import { App, Button, Checkbox, Input, Modal, Space, Tag, Typography, Upload } from "antd";
 import { ZoomLink } from "@/components/ZoomableImage";
 import {
   attachCastImage,
@@ -18,10 +18,12 @@ import {
   listVideoCast,
   proposeWorkflowCast,
   translatePrompt,
+  uploadImage,
 } from "@/lib/api";
+import { shrinkPhoto } from "@/lib/photo";
 import { formatUsd } from "@/lib/format";
 import { hasThaiLetters } from "@/lib/promptPair";
-import { CAST_ROLES, type WorkflowCastProposal } from "@/lib/types";
+import { CAST_ROLES, videoStyleLabel, type WorkflowCastProposal } from "@/lib/types";
 import { refreshCredits } from "../../../../CreditsBadge";
 import FlowStep, { type StepStatus } from "./FlowStep";
 import { useKeyframeContext, type WfCtx } from "./useWorkflow";
@@ -35,6 +37,9 @@ const ROLE_TH: Record<string, string> = { hero: "ตัวเอก", costar: "�
 const cast0Count = (s: { cast?: { castIds: string[] } }) => s.cast?.castIds.length ?? 0;
 
 const castContext = (workflowId: string, i: number) => `wf:${workflowId}:cast:${i}`;
+
+/** A call name the cast routes accept: English, no quotation marks or backslash (the server checks again). */
+const callNameOk = (s: string) => !/[\u0E00-\u0E7F"\\]/.test(s);
 
 /**
  * Step: the cast. The AI proposes the subjects the story needs (a lead, a co-star, a prop, a
@@ -95,6 +100,8 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
 
   const included = cast.proposals.map((p, i) => ({ p, i })).filter((x) => x.p.include);
   const allChosen = included.length > 0 && included.every((x) => x.p.chosenImageId !== "");
+  // A member whose picture is the owner's own photo (realistic) needs no new pictures.
+  const toMake = included.filter((x) => !(x.p.fromPhoto && x.p.chosenImageId !== ""));
 
   function setProposals(change: (list: WorkflowCastProposal[]) => WorkflowCastProposal[]) {
     patch((s) => ({ ...s, cast: { ...(s.cast ?? cast), proposals: change((s.cast ?? cast).proposals) } }));
@@ -119,7 +126,7 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
       patch((s) => ({
         ...s,
         cast: {
-          proposals: r.members.map((m) => ({ ...m, include: true, chosenImageId: "" })),
+          proposals: r.members.map((m) => ({ ...m, callName: m.callName ?? "", include: true, chosenImageId: "" })),
           done: false,
           skipped: false,
           castIds: [],
@@ -134,13 +141,13 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
   }
 
   function confirmMakePictures() {
-    const total = ctx.pricePerPicture * CANDIDATES * included.length;
+    const total = ctx.pricePerPicture * CANDIDATES * toMake.length;
     modal.confirm({
-      title: `สร้างรูปให้ ${included.length} รายการ?`,
+      title: `สร้างรูปให้ ${toMake.length} รายการ?`,
       content: (
         <>
           <p style={{ margin: "0 0 8px" }}>
-            {included.length} รายการ × {CANDIDATES} รูปให้เลือก × {formatUsd(ctx.pricePerPicture)} ≈ <strong>{formatUsd(total)}</strong>{" "}
+            {toMake.length} รายการ × {CANDIDATES} รูปให้เลือก × {formatUsd(ctx.pricePerPicture)} ≈ <strong>{formatUsd(total)}</strong>{" "}
             หักจากเครดิต fal.ai
           </p>
           <p style={{ margin: 0, fontSize: 13 }}>
@@ -157,7 +164,7 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
   async function makePictures() {
     setBusy(true);
     try {
-      for (const { p, i } of included) {
+      for (const { p, i } of toMake) {
         await createKeyframe({
           profileId: profile.id,
           prompt: p.pictureEn,
@@ -168,7 +175,8 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
         });
       }
       // A new set replaces the old one: the earlier choice no longer exists.
-      setProposals((list) => list.map((p) => (p.include ? { ...p, chosenImageId: "" } : p)));
+      const made = new Set(toMake.map((x) => x.i));
+      setProposals((list) => list.map((p, j) => (made.has(j) ? { ...p, chosenImageId: "", fromPhoto: false } : p)));
       setTick((t) => t + 1);
     } catch (err) {
       message.error(err instanceof Error ? err.message : "Could not make the pictures.");
@@ -204,7 +212,7 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
             castIds: [],
             context: castContext(workflow.id, i),
           });
-          setProposals((list) => list.map((x, j) => (j === i ? { ...x, chosenImageId: "" } : x)));
+          setProposals((list) => list.map((x, j) => (j === i ? { ...x, chosenImageId: "", fromPhoto: false } : x)));
           setTick((t) => t + 1);
         } catch (err) {
           message.error(err instanceof Error ? err.message : "Could not make the pictures.");
@@ -220,7 +228,12 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
     const castIds: string[] = [];
     try {
       for (const { p } of included) {
-        const m = await createVideoCastMember(ctx.video.id, { role: p.role, name: p.name, note: p.note });
+        const m = await createVideoCastMember(ctx.video.id, {
+          role: p.role,
+          name: p.name,
+          note: p.note,
+          callName: p.callName?.trim() || undefined,
+        });
         castIds.push(m.id);
         await attachCastImage(profile.id, m.id, p.chosenImageId);
       }
@@ -434,8 +447,8 @@ export default function CastStep({ ctx, status }: { ctx: WfCtx; status: StepStat
 
           {!cast.done && (
             <Space wrap style={{ marginTop: 16 }}>
-              <Button type="primary" loading={busy} disabled={included.length === 0} onClick={confirmMakePictures}>
-                สร้างรูปให้ {included.length} รายการ (≈ {formatUsd(ctx.pricePerPicture * CANDIDATES * included.length)})
+              <Button type="primary" loading={busy} disabled={toMake.length === 0} onClick={confirmMakePictures}>
+                สร้างรูปให้ {toMake.length} รายการ (≈ {formatUsd(ctx.pricePerPicture * CANDIDATES * toMake.length)})
               </Button>
               <Button disabled={!allChosen || busy} onClick={() => void addToCast()}>
                 เพิ่ม {included.length} รายการเข้า Cast + ปรับบท (ไม่กี่เซ็นต์)
@@ -489,16 +502,16 @@ function MemberCard({
   const { message } = App.useApp();
   // Editing the member: its name, its note and its picture prompt (Thai for the owner, English for the model).
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState({ name: "", note: "", th: "", en: "" });
+  const [draft, setDraft] = useState({ name: "", callName: "", note: "", th: "", en: "" });
   const [translating, setTranslating] = useState(false);
   // The Thai text the English was last made from (or was last hand-edited alongside).
   const [syncedTh, setSyncedTh] = useState("");
   const staleEn = draft.th.trim() !== syncedTh.trim();
   const enHasThai = hasThaiLetters(draft.en);
-  const canSave = draft.name.trim() !== "" && draft.en.trim() !== "" && !enHasThai && !staleEn;
+  const canSave = draft.name.trim() !== "" && draft.en.trim() !== "" && !enHasThai && !staleEn && callNameOk(draft.callName);
 
   function startEdit() {
-    setDraft({ name: proposal.name, note: proposal.note, th: proposal.pictureTh, en: proposal.pictureEn });
+    setDraft({ name: proposal.name, callName: proposal.callName ?? "", note: proposal.note, th: proposal.pictureTh, en: proposal.pictureEn });
     setSyncedTh(proposal.pictureTh);
     setEditing(true);
   }
@@ -518,11 +531,72 @@ function MemberCard({
   }
 
   function save() {
-    onChange({ name: draft.name.trim(), note: draft.note.trim(), pictureTh: draft.th.trim(), pictureEn: draft.en.trim() });
+    onChange({
+      name: draft.name.trim(),
+      callName: draft.callName.trim(),
+      note: draft.note.trim(),
+      pictureTh: draft.th.trim(),
+      pictureEn: draft.en.trim(),
+    });
     setEditing(false);
     message.info("บันทึกพรอมต์แล้ว รูปเดิมยังเป็นของพรอมต์เก่า กด \"สร้างรูปใหม่\" ที่การ์ดนี้เพื่อสร้างตามที่แก้");
   }
   const { kf, refresh } = useKeyframeContext(ctx.profile.id, castContext(ctx.workflow.id, index));
+
+  // From a real photo: on a realistic profile the photo IS the member's picture (free); on 3d / 2d the image
+  // model redraws it in the profile's style (CANDIDATES pictures to choose from, asked first with the price).
+  const style = ctx.profile.videoStyle;
+  const usePhotoAsIs = style === "realistic";
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [photoId, setPhotoId] = useState("");
+  const [photoNotes, setPhotoNotes] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [redrawing, setRedrawing] = useState(false);
+  async function pickPhoto(file: File) {
+    if (file.type !== "image/jpeg" && file.type !== "image/png") {
+      message.error("Use a JPG or PNG photo.");
+      return;
+    }
+    setUploading(true);
+    try {
+      const img = await uploadImage(await shrinkPhoto(file));
+      setPhotoId(img.id);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "Could not upload the photo.");
+    } finally {
+      setUploading(false);
+    }
+  }
+  async function applyPhoto() {
+    if (usePhotoAsIs) {
+      onChange({ chosenImageId: photoId, fromPhoto: true });
+      setPhotoOpen(false);
+      setPhotoId("");
+      return;
+    }
+    setRedrawing(true);
+    try {
+      await createKeyframe({
+        profileId: ctx.profile.id,
+        prompt: photoNotes.trim(),
+        model: ctx.model,
+        count: CANDIDATES,
+        castIds: [],
+        context: castContext(ctx.workflow.id, index),
+        sourceImageId: photoId,
+      });
+      refreshCredits();
+      onChange({ chosenImageId: "", fromPhoto: false });
+      await refresh();
+      setPhotoOpen(false);
+      setPhotoId("");
+      setPhotoNotes("");
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "Could not redraw the photo.");
+    } finally {
+      setRedrawing(false);
+    }
+  }
   // A new request was made for this card (the step bumps `tick`): ask for it.
   const firstTick = useRef(tick);
   useEffect(() => {
@@ -540,6 +614,11 @@ function MemberCard({
         />
         <Typography.Text strong>{proposal.name}</Typography.Text>
         <Tag>{role?.label.split(" · ")[0] ?? proposal.role}</Tag>
+        {proposal.callName ? (
+          <Tag variant="outlined" title="คำเรียกในพรอมต์ภาษาอังกฤษ">
+            {proposal.callName}
+          </Tag>
+        ) : null}
       </div>
       <Typography.Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 4 }}>
         {proposal.pictureTh}
@@ -557,13 +636,88 @@ function MemberCard({
               สร้างรูปใหม่ (≈ {formatUsd(pricePerPicture)})
             </Button>
           )}
+          {proposal.include && (
+            <Button size="small" type="link" style={{ padding: 0 }} disabled={busy} onClick={() => setPhotoOpen(true)}>
+              📷 จากรูปจริง…
+            </Button>
+          )}
         </Space>
       )}
+      <Modal
+        open={photoOpen}
+        title={`"${proposal.name}" จากรูปจริง`}
+        okText={
+          usePhotoAsIs ? "ใช้รูปนี้ (ฟรี)" : `วาดใหม่เป็น ${videoStyleLabel(style)} (≈ ${formatUsd(pricePerPicture)})`
+        }
+        cancelText="ยกเลิก"
+        okButtonProps={{ disabled: photoId === "", loading: redrawing }}
+        onOk={() => void applyPhoto()}
+        onCancel={() => setPhotoOpen(false)}
+      >
+        <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
+          {usePhotoAsIs
+            ? "ช่องแบบ realistic ใช้รูปถ่ายจริงเป็นรูปของตัวละครได้เลย ไม่ต้องสร้างใหม่ ไม่เสียเงิน"
+            : `AI วาดรูปนี้ใหม่เป็นสไตล์ของช่อง (${videoStyleLabel(style)}) โดยคงท่าทางและหน้าตา ได้ ${CANDIDATES} รูปให้เลือกในการ์ดนี้ หักจากเครดิต fal.ai`}{" "}
+          ใช้เฉพาะรูปที่คุณมีสิทธิ์ใช้
+        </Typography.Paragraph>
+        {photoId ? (
+          <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 12 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={imageSrc(photoId)} alt="Source photo" style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 8 }} />
+            <Button type="text" size="small" onClick={() => setPhotoId("")}>
+              เลือกรูปอื่น
+            </Button>
+          </div>
+        ) : (
+          <Upload
+            accept="image/png,image/jpeg"
+            maxCount={1}
+            showUploadList={false}
+            beforeUpload={(file) => {
+              void pickPhoto(file);
+              return false;
+            }}
+          >
+            <Button loading={uploading} style={{ marginBottom: 12 }}>
+              เลือกรูปจริง…
+            </Button>
+          </Upload>
+        )}
+        {!usePhotoAsIs && (
+          <>
+            <Typography.Text style={{ fontSize: 12 }}>สิ่งที่อยากเปลี่ยน (ไม่บังคับ, ภาษาอังกฤษ) เช่น wearing a red jersey</Typography.Text>
+            <Input.TextArea
+              value={photoNotes}
+              autoSize={{ minRows: 2, maxRows: 4 }}
+              maxLength={600}
+              status={hasThaiLetters(photoNotes) ? "error" : undefined}
+              onChange={(e) => setPhotoNotes(e.target.value)}
+            />
+          </>
+        )}
+      </Modal>
       {editing && (
         <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
           <div>
             <Typography.Text style={{ fontSize: 12 }}>ชื่อ</Typography.Text>
             <Input value={draft.name} maxLength={60} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />
+          </div>
+          <div>
+            <Typography.Text style={{ fontSize: 12 }}>
+              คำเรียกในพรอมต์ (English) เช่น the older sister — ใช้แยกตัวละครที่คล้ายกัน
+            </Typography.Text>
+            <Input
+              value={draft.callName}
+              maxLength={60}
+              placeholder="the older sister"
+              status={callNameOk(draft.callName) ? undefined : "error"}
+              onChange={(e) => setDraft((d) => ({ ...d, callName: e.target.value }))}
+            />
+            {!callNameOk(draft.callName) && (
+              <Typography.Text type="danger" style={{ display: "block", fontSize: 12 }}>
+                ภาษาอังกฤษเท่านั้น ห้ามมีเครื่องหมายคำพูด
+              </Typography.Text>
+            )}
           </div>
           <div>
             <Typography.Text style={{ fontSize: 12 }}>
@@ -622,6 +776,19 @@ function MemberCard({
         </div>
       )}
 
+      {proposal.include && proposal.fromPhoto && proposal.chosenImageId !== "" && (
+        <div style={{ marginTop: 8 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={imageSrc(proposal.chosenImageId)}
+            alt={`${proposal.name} photo`}
+            style={{ width: 110, height: 196, objectFit: "cover", display: "block", borderRadius: 8, border: "3px solid var(--acmp-tungsten)" }}
+          />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            ใช้รูปจริงของคุณ
+          </Typography.Text>
+        </div>
+      )}
       {proposal.include && kf?.status === "pending" && (
         <Typography.Text type="warning" style={{ display: "block", marginTop: 8, fontSize: 12 }}>
           กำลังสร้างรูป…
@@ -643,7 +810,7 @@ function MemberCard({
                   disabled={locked}
                   aria-pressed={chosen}
                   aria-label={chosen ? "Chosen picture" : "Choose this picture"}
-                  onClick={() => onChange({ chosenImageId: id })}
+                  onClick={() => onChange({ chosenImageId: id, fromPhoto: false })}
                   style={{
                     padding: 0,
                     background: "none",
