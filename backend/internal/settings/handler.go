@@ -41,11 +41,12 @@ import (
 //     machine (recorded for phase 2's build) and whether "altered or synthetic content" starts
 //     ticked when a code film is posted ("off" = unticked); see internal/codefilms.
 //   - codeFilmShell: the sh that runs a code film's build.sh ("" = sh on PATH, else Git Bash).
+//   - codeFilmClaudeAuth: "apikey" (default) or "login" (the Claude login of this machine); see codefilms.ClaudeAuth.
 //   - anthropicApiKey / codeFilmClaude / codeFilmEditModel / codeFilmEditBudgetUsd: what edit requests on a code film
 //     need (phase 3): the Anthropic API key Claude Code is billed to (typed by the owner, never returned elsewhere),
 //     the path of the claude program ("" = claude on PATH), the model (empty = sonnet) and the most one request
 //     may cost in USD (empty = 2).
-var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", "geminiApiKey", "geminiBalanceUsd", "geminiBalanceAt", clipstore.SettingDir, clipstore.SettingDays, codefilms.SettingRoot, codefilms.SettingSynthetic, codefilms.SettingShell, codefilms.SettingAnthropicKey, codefilms.SettingClaude, codefilms.SettingEditModel, codefilms.SettingEditBudget}
+var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", "geminiApiKey", "geminiBalanceUsd", "geminiBalanceAt", clipstore.SettingDir, clipstore.SettingDays, codefilms.SettingRoot, codefilms.SettingSynthetic, codefilms.SettingShell, codefilms.SettingAnthropicKey, codefilms.SettingClaude, codefilms.SettingEditModel, codefilms.SettingEditBudget, codefilms.SettingClaudeAuth}
 
 type Handler struct {
 	q     *sqlc.Queries
@@ -125,6 +126,10 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "The most one edit request may cost must be a number from "+strconv.FormatFloat(codefilms.MinEditBudget, 'f', -1, 64)+" to "+strconv.FormatFloat(codefilms.MaxEditBudget, 'f', -1, 64)+" dollars (leave it empty for 2).")
 			return
 		}
+	}
+	if v := strings.TrimSpace(body[codefilms.SettingClaudeAuth]); v != "" && v != codefilms.AuthAPIKey && v != codefilms.AuthLogin {
+		writeError(w, http.StatusBadRequest, "Claude for code film edits must be apikey or login (leave it empty for apikey).")
+		return
 	}
 	if v := strings.TrimSpace(body[codefilms.SettingEditModel]); v != "" && strings.ContainsAny(v, " \t\r\n\"'") {
 		writeError(w, http.StatusBadRequest, "The Claude model must be one word, like sonnet or opus (leave it empty for sonnet).")

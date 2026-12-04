@@ -44,8 +44,8 @@ func (q *Queries) CreateCodeFilm(ctx context.Context, arg CreateCodeFilmParams) 
 }
 
 const createCodeFilmEdit = `-- name: CreateCodeFilmEdit :one
-INSERT INTO code_film_edits (film_id, number, kind, request, parent_id, reverts_id, session_id, model, budget_usd)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO code_film_edits (film_id, number, kind, request, parent_id, reverts_id, session_id, model, budget_usd, auth)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id
 `
 
@@ -59,6 +59,7 @@ type CreateCodeFilmEditParams struct {
 	SessionID string      `json:"session_id"`
 	Model     string      `json:"model"`
 	BudgetUsd float64     `json:"budget_usd"`
+	Auth      string      `json:"auth"`
 }
 
 func (q *Queries) CreateCodeFilmEdit(ctx context.Context, arg CreateCodeFilmEditParams) (pgtype.UUID, error) {
@@ -72,6 +73,7 @@ func (q *Queries) CreateCodeFilmEdit(ctx context.Context, arg CreateCodeFilmEdit
 		arg.SessionID,
 		arg.Model,
 		arg.BudgetUsd,
+		arg.Auth,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -337,7 +339,7 @@ func (q *Queries) GetCodeFilmByFolder(ctx context.Context, arg GetCodeFilmByFold
 
 const getCodeFilmEdit = `-- name: GetCodeFilmEdit :one
 SELECT id, film_id, number, kind, request, parent_id, reverts_id, status, session_id, model, reply, cost_usd,
-       budget_usd, turns, log, changed_files, voice, version_id, error, created_at, started_at, finished_at,
+       budget_usd, turns, log, changed_files, voice, version_id, error, auth, created_at, started_at, finished_at,
        (snapshot IS NOT NULL)::boolean AS has_snapshot
 FROM code_film_edits WHERE id = $1
 `
@@ -362,6 +364,7 @@ type GetCodeFilmEditRow struct {
 	Voice        bool               `json:"voice"`
 	VersionID    pgtype.UUID        `json:"version_id"`
 	Error        string             `json:"error"`
+	Auth         string             `json:"auth"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	StartedAt    pgtype.Timestamptz `json:"started_at"`
 	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
@@ -392,6 +395,7 @@ func (q *Queries) GetCodeFilmEdit(ctx context.Context, id pgtype.UUID) (GetCodeF
 		&i.Voice,
 		&i.VersionID,
 		&i.Error,
+		&i.Auth,
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
@@ -452,7 +456,7 @@ func (q *Queries) GetCodeFilmVersion(ctx context.Context, arg GetCodeFilmVersion
 
 const listCodeFilmEdits = `-- name: ListCodeFilmEdits :many
 SELECT e.id, e.film_id, e.number, e.kind, e.request, e.parent_id, e.reverts_id, e.status, e.session_id, e.model,
-       e.reply, e.cost_usd, e.budget_usd, e.turns, e.changed_files, e.voice, e.version_id, e.error,
+       e.reply, e.cost_usd, e.budget_usd, e.turns, e.changed_files, e.voice, e.version_id, e.error, e.auth,
        e.created_at, e.started_at, e.finished_at,
        (e.snapshot IS NOT NULL)::boolean AS has_snapshot,
        COALESCE(v.number, 0)::integer AS version_number,
@@ -485,6 +489,7 @@ type ListCodeFilmEditsRow struct {
 	Voice         bool               `json:"voice"`
 	VersionID     pgtype.UUID        `json:"version_id"`
 	Error         string             `json:"error"`
+	Auth          string             `json:"auth"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	StartedAt     pgtype.Timestamptz `json:"started_at"`
 	FinishedAt    pgtype.Timestamptz `json:"finished_at"`
@@ -523,6 +528,7 @@ func (q *Queries) ListCodeFilmEdits(ctx context.Context, filmID pgtype.UUID) ([]
 			&i.Voice,
 			&i.VersionID,
 			&i.Error,
+			&i.Auth,
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,

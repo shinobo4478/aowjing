@@ -207,3 +207,64 @@ func TestClaudeReason(t *testing.T) {
 		t.Fatalf("success: %q", r)
 	}
 }
+
+func TestClaudeEnvLoginMode(t *testing.T) {
+	for _, name := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"} {
+		t.Setenv(name, "inherited")
+	}
+	env := claudeEnv("")
+	got := strings.Join(env, "\n")
+	for _, name := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"} {
+		if strings.Contains(strings.ToUpper(got), name+"=") {
+			t.Errorf("login mode must not carry %s", name)
+		}
+	}
+	if !strings.Contains(got, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1") || !strings.Contains(got, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1") {
+		t.Error("the two DISABLE_* variables must stay")
+	}
+	if !strings.Contains(strings.Join(claudeEnv("sk-x"), "\n"), "ANTHROPIC_API_KEY=sk-x") {
+		t.Error("api key mode must carry the key")
+	}
+}
+
+func TestClaudeAuthSetting(t *testing.T) {
+	for in, want := range map[string]string{"": AuthAPIKey, "apikey": AuthAPIKey, "login": AuthLogin, " login ": AuthLogin, "oauth": AuthAPIKey, "LOGIN": AuthAPIKey} {
+		if got := ClaudeAuth(in); got != want {
+			t.Errorf("ClaudeAuth(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestParseLoginStatus(t *testing.T) {
+	st, err := ParseLoginStatus([]byte(`{"loggedIn": false, "authMethod": "none", "apiProvider": "firstParty", "loginExpiresAt": null}`))
+	if err != nil || st.LoggedIn || st.AuthMethod != "none" {
+		t.Fatalf("logged out: %+v %v", st, err)
+	}
+	st, err = ParseLoginStatus([]byte("\n" + `{"loggedIn": true, "authMethod": "claude.ai", "email": "a@b.c", "subscriptionType": "pro", "loginExpiresAt": "2027-01-01T00:00:00Z", "orgs": [1, 2], "extra": {"x": 1}}` + "\n"))
+	if err != nil || !st.LoggedIn || st.AuthMethod != "claude.ai" || st.Email != "a@b.c" || st.SubscriptionType != "pro" || st.LoginExpiresAt == "" {
+		t.Fatalf("logged in with extra fields: %+v %v", st, err)
+	}
+	st, err = ParseLoginStatus([]byte(`{"loggedIn": "yes", "authMethod": 5, "email": ["x"]}`))
+	if err != nil || st.LoggedIn || st.Email != "" {
+		t.Fatalf("odd types are ignored: %+v %v", st, err)
+	}
+	if _, err := ParseLoginStatus([]byte("Not logged in")); err == nil {
+		t.Fatal("text that is not JSON must be an error")
+	}
+}
+
+func TestClaudeAccountReason(t *testing.T) {
+	limit := claudeReason(&ClaudeResult{IsError: true, Subtype: "success", Result: "Claude AI usage limit reached|1764900000"}, nil, 2)
+	if !strings.HasPrefix(limit, "โควตาการใช้ Claude ของแพ็กเกจหมดชั่วคราว") || !strings.Contains(limit, "(ข้อความจาก Claude: Claude AI usage limit reached|1764900000)") {
+		t.Errorf("usage limit: %q", limit)
+	}
+	for _, m := range []string{"Not logged in · Please run /login", "OAuth token has expired", "please /login again"} {
+		r := claudeReason(&ClaudeResult{IsError: true, Subtype: "success", Result: m}, nil, 2)
+		if !strings.HasPrefix(r, "Claude ในเครื่องนี้ยังไม่ได้ล็อกอินหรือหมดอายุ") || !strings.Contains(r, m) {
+			t.Errorf("%q -> %q", m, r)
+		}
+	}
+	if r := claudeReason(&ClaudeResult{IsError: true, Subtype: "success", Result: "something else"}, nil, 2); !strings.HasPrefix(r, "Claude หยุดโดยไม่สำเร็จ") {
+		t.Errorf("other error: %q", r)
+	}
+}

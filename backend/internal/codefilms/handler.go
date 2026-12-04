@@ -23,6 +23,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -63,6 +65,12 @@ type Handler struct {
 	openDir func(dir string) error
 	// builds hands a rebuild to the worker (nil = no queue: builds are refused).
 	builds BuildQueue
+	// loginCache keeps the last answer of `claude auth status` for 30 s (the film page asks on every load).
+	loginMu    sync.Mutex
+	loginAt    time.Time
+	loginBin   string
+	loginState LoginStatus
+	loginErr   error
 }
 
 func NewHandler(q *sqlc.Queries, store Store) *Handler {
@@ -73,6 +81,7 @@ func NewHandler(q *sqlc.Queries, store Store) *Handler {
 func (h *Handler) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.Get("/", h.list)
+	r.Get("/claude-auth", h.claudeAuth)
 	r.Post("/", h.importFilm)
 	r.Get("/{id}", h.get)
 	r.Patch("/{id}", h.rename)
@@ -150,6 +159,8 @@ func (h *Handler) filmDetail(ctx context.Context, film sqlc.CodeFilm) (filmDTO, 
 	}
 	d.EditProblem = h.editProblem(ctx, d, true)
 	d.EditReady = d.EditProblem == ""
+	authSetting, _ := h.q.GetSetting(ctx, SettingClaudeAuth)
+	d.EditAuth = ClaudeAuth(authSetting)
 	budgetSetting, _ := h.q.GetSetting(ctx, SettingEditBudget)
 	d.EditBudgetUsd = EditBudget(budgetSetting)
 	versions, err := h.q.ListCodeFilmVersions(ctx, film.ID)
@@ -552,6 +563,8 @@ type filmDTO struct {
 	// EditReady: an edit request can be sent (the folder is here, the Anthropic key and claude are set); EditProblem says what is missing.
 	EditReady   bool   `json:"editReady"`
 	EditProblem string `json:"editProblem"`
+	// EditAuth is what Claude is paid with: "apikey" or "login" (the Claude login of this machine).
+	EditAuth string `json:"editAuth"`
 	// EditBudgetUsd is the most one edit request may cost (the setting, or 2).
 	EditBudgetUsd float64 `json:"editBudgetUsd"`
 	// Build is the build running now or run last (Status "" fields empty when never built).

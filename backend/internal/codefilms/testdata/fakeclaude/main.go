@@ -21,6 +21,14 @@ func emit(v any) {
 
 func main() {
 	args := os.Args[1:]
+	if len(args) >= 2 && args[0] == "auth" && args[1] == "status" {
+		if os.Getenv("FAKE_CLAUDE_LOGIN") == "1" {
+			fmt.Println(`{"loggedIn": true, "authMethod": "claude.ai", "email": "fake@example.com"}`)
+		} else {
+			fmt.Println(`{"loggedIn": false, "authMethod": "none", "apiProvider": "firstParty", "loginExpiresAt": null}`)
+		}
+		return
+	}
 	var prompt, model, resume string
 	var hasRestricted, hasStream, hasTools bool
 	for i := 0; i < len(args); i++ {
@@ -48,7 +56,11 @@ func main() {
 		}
 	}
 	if p := os.Getenv("FAKE_CLAUDE_ARGS"); p != "" {
-		_ = os.WriteFile(p, []byte(strings.Join(args, "\n")+"\n"), 0o644)
+		key := "no"
+		if os.Getenv("ANTHROPIC_API_KEY") != "" {
+			key = "yes"
+		}
+		_ = os.WriteFile(p, []byte(strings.Join(args, "\n")+"\nKEY="+key+"\n"), 0o644)
 	}
 	session := resume
 	if session == "" {
@@ -60,7 +72,7 @@ func main() {
 		emit(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "bad arguments", "session_id": session})
 		os.Exit(1)
 	}
-	if os.Getenv("ANTHROPIC_API_KEY") == "" {
+	if os.Getenv("ANTHROPIC_API_KEY") == "" && os.Getenv("FAKE_CLAUDE_LOGIN") != "1" {
 		emit(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "Invalid API key", "session_id": session})
 		os.Exit(1)
 	}
@@ -89,6 +101,9 @@ func main() {
 	switch {
 	case strings.Contains(prompt, "vo/dur.json now holds"):
 		appendFile("\n// VO table updated\n")
+	case strings.Contains(prompt, "USAGELIMIT"):
+		emit(map[string]any{"type": "result", "subtype": "success", "is_error": true, "result": "Claude AI usage limit reached|1764900000", "session_id": session, "num_turns": 1})
+		os.Exit(1)
 	case strings.Contains(prompt, "NOCHANGE"):
 	case strings.Contains(prompt, "FAIL"):
 		appendFile("\n// half-done edit\n")

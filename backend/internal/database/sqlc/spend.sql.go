@@ -58,7 +58,7 @@ func (q *Queries) SpendClipsSince(ctx context.Context, since pgtype.Timestamptz)
 const spendCodeFilmEditsSince = `-- name: SpendCodeFilmEditsSince :many
 SELECT cost_usd, budget_usd, status
 FROM code_film_edits
-WHERE kind = 'edit' AND created_at >= $1::timestamptz
+WHERE kind = 'edit' AND auth = 'apikey' AND created_at >= $1::timestamptz
 `
 
 type SpendCodeFilmEditsSinceRow struct {
