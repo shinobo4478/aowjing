@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  Alert,
   App,
   Button,
   Descriptions,
@@ -20,7 +21,8 @@ import { ZoomableImage } from "@/components/ZoomableImage";
 import { codeFilmSrc, deleteCodeFilm, getCodeFilm, openCodeFilmFolder, renameCodeFilm } from "@/lib/api";
 import { formatFilmLength, formatMB } from "@/lib/codeFilm";
 import { formatFull } from "@/lib/format";
-import type { CodeFilm, CodeFilmUpload } from "@/lib/types";
+import type { CodeFilm, CodeFilmUpload, CodeFilmVersion } from "@/lib/types";
+import BuildPanel, { FilmStatusTag, formatLufs, logStyle, readcheckLines } from "./CodeFilmBuild";
 import PostFilmModal from "./PostFilmModal";
 
 const pre = {
@@ -178,7 +180,7 @@ export default function CodeFilmView({
               {
                 key: "ver",
                 label: "เวอร์ชัน",
-                children: `v${v.number} · ${v.source === "import" ? "นำเข้า" : v.source} ${formatFull(v.createdAt)}`,
+                children: `v${v.number} · ${sourceLabel(v.source)} ${formatFull(v.createdAt)}`,
               },
               {
                 key: "folder",
@@ -214,9 +216,30 @@ export default function CodeFilmView({
               {
                 key: "status",
                 label: "สถานะ",
-                children: <Tag color={film.status === "ready" ? "green" : "default"}>{film.status}</Tag>,
+                children: <FilmStatusTag status={film.status} />,
               },
             ]}
+          />
+          {v.source === "build" && (
+            <Alert
+              style={{ marginTop: 12 }}
+              type={readcheckLines(v).length > 0 || v.folderChanges ? "warning" : "success"}
+              showIcon
+              title={`v${v.number}: ความดัง ${formatLufs(v.loudnessLufs)} · readcheck ${
+                readcheckLines(v).length > 0 ? `มีปัญหา ${readcheckLines(v).length} จุด` : "ผ่าน"
+              }`}
+              description={
+                v.folderChanges
+                  ? `ไฟล์ในโฟลเดอร์ถูกแก้ระหว่าง build ฟิล์มนี้อาจไม่ตรงกับโฟลเดอร์ตอนนี้: ${v.folderChanges.split("\n").join(", ")}`
+                  : undefined
+              }
+            />
+          )}
+          {/* A new key after each reload starts the panel again from the film's own build. */}
+          <BuildPanel
+            key={`${film.build.status}-${film.build.startedAt}-${film.build.finishedAt}`}
+            film={film}
+            onFinished={load}
           />
           {v.logline && (
             <Typography.Paragraph style={{ marginTop: 16 }}>
@@ -283,12 +306,33 @@ export default function CodeFilmView({
                 dataSource={film.versions}
                 onRow={(x) => ({ onClick: () => setVersionId(x.id), style: { cursor: "pointer" } })}
                 rowClassName={(x) => (x.id === v.id ? "ant-table-row-selected" : "")}
+                expandable={{
+                  rowExpandable: (x) => x.source === "build",
+                  expandedRowRender: (x) => <VersionBuild v={x} />,
+                }}
                 columns={[
                   { title: "#", dataIndex: "number", render: (n: number) => `v${n}` },
                   { title: "เมื่อ", dataIndex: "createdAt", render: (s: string) => formatFull(s) },
-                  { title: "ที่มา", dataIndex: "source" },
+                  { title: "ที่มา", dataIndex: "source", render: (s: string) => sourceLabel(s) },
                   { title: "ยาว", dataIndex: "durationMs", render: (ms: number) => formatFilmLength(ms) },
                   { title: "ไฟล์", dataIndex: "sizeBytes", render: (b: number) => formatMB(b) },
+                  {
+                    title: "ความดัง",
+                    dataIndex: "loudnessLufs",
+                    render: (l: number | null) => formatLufs(l),
+                  },
+                  {
+                    title: "readcheck",
+                    key: "readcheck",
+                    render: (_: unknown, x: CodeFilmVersion) =>
+                      x.source !== "build" ? (
+                      "–"
+                    ) : readcheckLines(x).length > 0 ? (
+                      <Tag color="warning">{readcheckLines(x).length} จุด</Tag>
+                    ) : (
+                      <Tag color="green">ผ่าน</Tag>
+                    ),
+                  },
                 ]}
               />
             ),
@@ -317,6 +361,37 @@ export default function CodeFilmView({
         onPosted={load}
       />
     </>
+  );
+}
+
+function sourceLabel(s: string) {
+  return s === "import" ? "นำเข้า" : s === "build" ? "Build จากแอป" : s;
+}
+
+/** What a build recorded on its version: readcheck problems, files changed meanwhile, the log. */
+function VersionBuild({ v }: { v: CodeFilmVersion }) {
+  const rc = readcheckLines(v);
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      <Typography.Text>ความดังของ master: {formatLufs(v.loudnessLufs)}</Typography.Text>
+      <div>
+        <Typography.Text strong>readcheck</Typography.Text>{" "}
+        {rc.length === 0 ? (
+          <Typography.Text type="secondary">ผ่าน (ตัวหนังสือบนจออยู่นานพอให้อ่าน)</Typography.Text>
+        ) : (
+          <pre style={{ ...logStyle, maxHeight: 200, marginTop: 4 }}>{rc.join("\n")}</pre>
+        )}
+      </div>
+      {v.folderChanges && (
+        <Alert type="warning" showIcon title="ไฟล์ในโฟลเดอร์ถูกแก้ระหว่าง build" description={<pre style={{ margin: 0 }}>{v.folderChanges}</pre>} />
+      )}
+      {v.buildLog && (
+        <div>
+          <Typography.Text strong>Log</Typography.Text>
+          <pre style={{ ...logStyle, marginTop: 4 }}>{v.buildLog}</pre>
+        </div>
+      )}
+    </div>
   );
 }
 

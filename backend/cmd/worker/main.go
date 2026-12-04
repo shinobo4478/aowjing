@@ -13,6 +13,7 @@ import (
 	"github.com/hibiken/asynq"
 
 	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
+	"github.com/shinobo4478/aowjing/backend/internal/codefilms"
 	"github.com/shinobo4478/aowjing/backend/internal/config"
 	"github.com/shinobo4478/aowjing/backend/internal/database"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
@@ -49,6 +50,13 @@ func run() error {
 	clips := clipstore.NewDisk(cfg.ClipStoreDir, generations.SettingReader(queries))
 	runner := generations.NewRunner(queries, cfg.FakeFal, clips)
 	keyframeRunner := keyframes.NewRunner(queries, cfg.FakeFal)
+	filmBuilder := codefilms.NewBuilder(queries, clips)
+	// A build this worker was running when it stopped will never finish: say so on the film.
+	if n, err := filmBuilder.FailInterrupted(ctx); err != nil {
+		log.Printf("code film builds: %v", err)
+	} else if n > 0 {
+		log.Printf("code film builds: marked %d interrupted build(s) failed", n)
+	}
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(queue.TaskKeyframeRun, func(ctx context.Context, t *asynq.Task) error {
@@ -57,6 +65,13 @@ func run() error {
 			return asynq.SkipRetry
 		}
 		return keyframeRunner.Run(ctx, p.KeyframeID)
+	})
+	mux.HandleFunc(queue.TaskCodeFilmBuild, func(ctx context.Context, t *asynq.Task) error {
+		var p queue.CodeFilmBuildPayload
+		if err := json.Unmarshal(t.Payload(), &p); err != nil {
+			return asynq.SkipRetry
+		}
+		return filmBuilder.Run(ctx, p.FilmID, p.Voice)
 	})
 	mux.HandleFunc(queue.TaskGenerationRun, func(ctx context.Context, t *asynq.Task) error {
 		var p queue.GenerationRunPayload

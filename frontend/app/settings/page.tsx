@@ -234,9 +234,16 @@ export default function SettingsPage() {
           <Form.Item
             label="โฟลเดอร์รากของฟิล์ม · Film root folder"
             name="codeFilmRoot"
-            extra="โฟลเดอร์บนเครื่องของคุณที่เก็บโฟลเดอร์ฟิล์มไว้ เช่น H:\Workspace\opuscar-project (เบราว์เซอร์ไม่บอก path เต็มตอนเลือกโฟลเดอร์ จึงจดไว้ที่นี่ ใช้แสดงที่หน้าฟิล์ม และเฟสถัดไปจะใช้รัน build.sh)"
+            extra="โฟลเดอร์บนเครื่องของคุณที่เก็บโฟลเดอร์ฟิล์มไว้ เช่น H:\Workspace\opuscar-project (เบราว์เซอร์ไม่บอก path เต็มตอนเลือกโฟลเดอร์ จึงจดไว้ที่นี่ ใช้แสดงที่หน้าฟิล์ม และปุ่ม Build ใหม่ใช้รัน build.sh ในโฟลเดอร์นั้น)"
           >
             <Input autoComplete="off" placeholder="H:\Workspace\opuscar-project" />
+          </Form.Item>
+          <Form.Item
+            label="Shell ที่ใช้รัน build.sh · Shell"
+            name="codeFilmShell"
+            extra="เว้นว่าง = ใช้ sh ใน PATH ถ้าไม่มีจะหา Git Bash (Program Files/Git/bin/sh.exe) เอง ใส่ path เต็มเมื่ออยากใช้ตัวอื่น (bash ของ WSL ใช้ไม่ได้)"
+          >
+            <Input autoComplete="off" placeholder="อัตโนมัติ (Git Bash)" />
           </Form.Item>
           <Form.Item
             label="ประกาศเนื้อหาสังเคราะห์ตอนโพสต์ · Altered or synthetic content"

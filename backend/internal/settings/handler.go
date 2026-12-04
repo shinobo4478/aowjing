@@ -40,7 +40,8 @@ import (
 //   - codeFilmRoot / youtubeSynthetic: the folder holding the code film folders on the owner's
 //     machine (recorded for phase 2's build) and whether "altered or synthetic content" starts
 //     ticked when a code film is posted ("off" = unticked); see internal/codefilms.
-var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", "geminiApiKey", "geminiBalanceUsd", "geminiBalanceAt", clipstore.SettingDir, clipstore.SettingDays, codefilms.SettingRoot, codefilms.SettingSynthetic}
+//   - codeFilmShell: the sh that runs a code film's build.sh ("" = sh on PATH, else Git Bash).
+var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", "geminiApiKey", "geminiBalanceUsd", "geminiBalanceAt", clipstore.SettingDir, clipstore.SettingDays, codefilms.SettingRoot, codefilms.SettingSynthetic, codefilms.SettingShell}
 
 type Handler struct {
 	q     *sqlc.Queries

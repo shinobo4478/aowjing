@@ -82,8 +82,8 @@ func New(db *pgxpool.Pool, cfg config.Config, q *queue.Client) http.Handler {
 		// POST only enqueues; cmd/worker runs the generation.
 		r.Mount("/generations", generations.NewHandler(queries, q, clips).Routes())
 
-		// Finished films made outside the app (Lemo-Opuscar): import, play, post.
-		r.Mount("/code-films", codefilms.NewHandler(queries, clips).Routes())
+		// Finished films made outside the app (Lemo-Opuscar): import, play, post; a rebuild is enqueued for cmd/worker.
+		r.Mount("/code-films", codefilms.NewHandler(queries, clips).WithQueue(q).Routes())
 
 		// OAuth connect + (later) publish for one platform: YouTube.
 		r.Mount("/youtube", youtube.NewHandler(queries, cfg).Routes())

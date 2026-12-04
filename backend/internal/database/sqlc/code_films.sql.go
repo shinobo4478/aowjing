@@ -14,7 +14,7 @@ import (
 const createCodeFilm = `-- name: CreateCodeFilm :one
 INSERT INTO code_films (profile_id, folder, title)
 VALUES ($1, $2, $3)
-RETURNING id, profile_id, folder, title, status, created_at, updated_at
+RETURNING id, profile_id, folder, title, status, created_at, updated_at, build_log, build_error, build_voice, build_started_at, build_finished_at
 `
 
 type CreateCodeFilmParams struct {
@@ -34,6 +34,11 @@ func (q *Queries) CreateCodeFilm(ctx context.Context, arg CreateCodeFilmParams) 
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BuildLog,
+		&i.BuildError,
+		&i.BuildVoice,
+		&i.BuildStartedAt,
+		&i.BuildFinishedAt,
 	)
 	return i, err
 }
@@ -79,28 +84,33 @@ func (q *Queries) CreateCodeFilmUpload(ctx context.Context, arg CreateCodeFilmUp
 
 const createCodeFilmVersion = `-- name: CreateCodeFilmVersion :one
 INSERT INTO code_film_versions (film_id, number, source, video_path, video_name, size_bytes, duration_ms,
-    width, height, poster, poster_type, srt, srt_name, treatment, facts, credits)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+    width, height, poster, poster_type, srt, srt_name, treatment, facts, credits,
+    build_log, loudness_lufs, readcheck, folder_changes)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
 RETURNING id, film_id, number, created_at
 `
 
 type CreateCodeFilmVersionParams struct {
-	FilmID     pgtype.UUID `json:"film_id"`
-	Number     int32       `json:"number"`
-	Source     string      `json:"source"`
-	VideoPath  string      `json:"video_path"`
-	VideoName  string      `json:"video_name"`
-	SizeBytes  int64       `json:"size_bytes"`
-	DurationMs int32       `json:"duration_ms"`
-	Width      int32       `json:"width"`
-	Height     int32       `json:"height"`
-	Poster     []byte      `json:"poster"`
-	PosterType string      `json:"poster_type"`
-	Srt        string      `json:"srt"`
-	SrtName    string      `json:"srt_name"`
-	Treatment  string      `json:"treatment"`
-	Facts      string      `json:"facts"`
-	Credits    string      `json:"credits"`
+	FilmID        pgtype.UUID `json:"film_id"`
+	Number        int32       `json:"number"`
+	Source        string      `json:"source"`
+	VideoPath     string      `json:"video_path"`
+	VideoName     string      `json:"video_name"`
+	SizeBytes     int64       `json:"size_bytes"`
+	DurationMs    int32       `json:"duration_ms"`
+	Width         int32       `json:"width"`
+	Height        int32       `json:"height"`
+	Poster        []byte      `json:"poster"`
+	PosterType    string      `json:"poster_type"`
+	Srt           string      `json:"srt"`
+	SrtName       string      `json:"srt_name"`
+	Treatment     string      `json:"treatment"`
+	Facts         string      `json:"facts"`
+	Credits       string      `json:"credits"`
+	BuildLog      string      `json:"build_log"`
+	LoudnessLufs  *float64    `json:"loudness_lufs"`
+	Readcheck     string      `json:"readcheck"`
+	FolderChanges string      `json:"folder_changes"`
 }
 
 type CreateCodeFilmVersionRow struct {
@@ -128,6 +138,10 @@ func (q *Queries) CreateCodeFilmVersion(ctx context.Context, arg CreateCodeFilmV
 		arg.Treatment,
 		arg.Facts,
 		arg.Credits,
+		arg.BuildLog,
+		arg.LoudnessLufs,
+		arg.Readcheck,
+		arg.FolderChanges,
 	)
 	var i CreateCodeFilmVersionRow
 	err := row.Scan(
@@ -151,8 +165,46 @@ func (q *Queries) DeleteCodeFilm(ctx context.Context, id pgtype.UUID) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const failInterruptedCodeFilmBuilds = `-- name: FailInterruptedCodeFilmBuilds :execrows
+UPDATE code_films SET status = 'failed', build_error = $1, build_finished_at = now()
+WHERE status = 'building'
+`
+
+// A worker that starts again finds builds it was running when it stopped.
+func (q *Queries) FailInterruptedCodeFilmBuilds(ctx context.Context, buildError string) (int64, error) {
+	result, err := q.db.Exec(ctx, failInterruptedCodeFilmBuilds, buildError)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const finishCodeFilmBuild = `-- name: FinishCodeFilmBuild :exec
+UPDATE code_films
+SET status = $1, build_log = $2, build_error = $3,
+    build_finished_at = now(), updated_at = now()
+WHERE id = $4
+`
+
+type FinishCodeFilmBuildParams struct {
+	Status     string      `json:"status"`
+	BuildLog   string      `json:"build_log"`
+	BuildError string      `json:"build_error"`
+	ID         pgtype.UUID `json:"id"`
+}
+
+func (q *Queries) FinishCodeFilmBuild(ctx context.Context, arg FinishCodeFilmBuildParams) error {
+	_, err := q.db.Exec(ctx, finishCodeFilmBuild,
+		arg.Status,
+		arg.BuildLog,
+		arg.BuildError,
+		arg.ID,
+	)
+	return err
+}
+
 const getCodeFilm = `-- name: GetCodeFilm :one
-SELECT id, profile_id, folder, title, status, created_at, updated_at FROM code_films WHERE id = $1
+SELECT id, profile_id, folder, title, status, created_at, updated_at, build_log, build_error, build_voice, build_started_at, build_finished_at FROM code_films WHERE id = $1
 `
 
 func (q *Queries) GetCodeFilm(ctx context.Context, id pgtype.UUID) (CodeFilm, error) {
@@ -166,13 +218,46 @@ func (q *Queries) GetCodeFilm(ctx context.Context, id pgtype.UUID) (CodeFilm, er
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BuildLog,
+		&i.BuildError,
+		&i.BuildVoice,
+		&i.BuildStartedAt,
+		&i.BuildFinishedAt,
+	)
+	return i, err
+}
+
+const getCodeFilmBuild = `-- name: GetCodeFilmBuild :one
+SELECT status, build_log, build_error, build_voice, build_started_at, build_finished_at
+FROM code_films WHERE id = $1
+`
+
+type GetCodeFilmBuildRow struct {
+	Status          string             `json:"status"`
+	BuildLog        string             `json:"build_log"`
+	BuildError      string             `json:"build_error"`
+	BuildVoice      bool               `json:"build_voice"`
+	BuildStartedAt  pgtype.Timestamptz `json:"build_started_at"`
+	BuildFinishedAt pgtype.Timestamptz `json:"build_finished_at"`
+}
+
+func (q *Queries) GetCodeFilmBuild(ctx context.Context, id pgtype.UUID) (GetCodeFilmBuildRow, error) {
+	row := q.db.QueryRow(ctx, getCodeFilmBuild, id)
+	var i GetCodeFilmBuildRow
+	err := row.Scan(
+		&i.Status,
+		&i.BuildLog,
+		&i.BuildError,
+		&i.BuildVoice,
+		&i.BuildStartedAt,
+		&i.BuildFinishedAt,
 	)
 	return i, err
 }
 
 const getCodeFilmByFolder = `-- name: GetCodeFilmByFolder :one
 
-SELECT id, profile_id, folder, title, status, created_at, updated_at FROM code_films WHERE profile_id = $1 AND folder = $2
+SELECT id, profile_id, folder, title, status, created_at, updated_at, build_log, build_error, build_voice, build_started_at, build_finished_at FROM code_films WHERE profile_id = $1 AND folder = $2
 `
 
 type GetCodeFilmByFolderParams struct {
@@ -192,12 +277,17 @@ func (q *Queries) GetCodeFilmByFolder(ctx context.Context, arg GetCodeFilmByFold
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BuildLog,
+		&i.BuildError,
+		&i.BuildVoice,
+		&i.BuildStartedAt,
+		&i.BuildFinishedAt,
 	)
 	return i, err
 }
 
 const getCodeFilmVersion = `-- name: GetCodeFilmVersion :one
-SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height, poster, poster_type, srt, srt_name, treatment, facts, credits, build_log, loudness_lufs, readcheck, created_at FROM code_film_versions WHERE id = $1 AND film_id = $2
+SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height, poster, poster_type, srt, srt_name, treatment, facts, credits, build_log, loudness_lufs, readcheck, created_at, folder_changes FROM code_film_versions WHERE id = $1 AND film_id = $2
 `
 
 type GetCodeFilmVersionParams struct {
@@ -230,6 +320,7 @@ func (q *Queries) GetCodeFilmVersion(ctx context.Context, arg GetCodeFilmVersion
 		&i.LoudnessLufs,
 		&i.Readcheck,
 		&i.CreatedAt,
+		&i.FolderChanges,
 	)
 	return i, err
 }
@@ -292,31 +383,32 @@ func (q *Queries) ListCodeFilmUploads(ctx context.Context, filmID pgtype.UUID) (
 const listCodeFilmVersions = `-- name: ListCodeFilmVersions :many
 SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height,
        (poster IS NOT NULL)::boolean AS has_poster, srt, srt_name, treatment, facts, credits,
-       build_log, loudness_lufs, readcheck, created_at
+       build_log, loudness_lufs, readcheck, folder_changes, created_at
 FROM code_film_versions WHERE film_id = $1 ORDER BY number DESC
 `
 
 type ListCodeFilmVersionsRow struct {
-	ID           pgtype.UUID        `json:"id"`
-	FilmID       pgtype.UUID        `json:"film_id"`
-	Number       int32              `json:"number"`
-	Source       string             `json:"source"`
-	VideoPath    string             `json:"video_path"`
-	VideoName    string             `json:"video_name"`
-	SizeBytes    int64              `json:"size_bytes"`
-	DurationMs   int32              `json:"duration_ms"`
-	Width        int32              `json:"width"`
-	Height       int32              `json:"height"`
-	HasPoster    bool               `json:"has_poster"`
-	Srt          string             `json:"srt"`
-	SrtName      string             `json:"srt_name"`
-	Treatment    string             `json:"treatment"`
-	Facts        string             `json:"facts"`
-	Credits      string             `json:"credits"`
-	BuildLog     string             `json:"build_log"`
-	LoudnessLufs *float64           `json:"loudness_lufs"`
-	Readcheck    string             `json:"readcheck"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	ID            pgtype.UUID        `json:"id"`
+	FilmID        pgtype.UUID        `json:"film_id"`
+	Number        int32              `json:"number"`
+	Source        string             `json:"source"`
+	VideoPath     string             `json:"video_path"`
+	VideoName     string             `json:"video_name"`
+	SizeBytes     int64              `json:"size_bytes"`
+	DurationMs    int32              `json:"duration_ms"`
+	Width         int32              `json:"width"`
+	Height        int32              `json:"height"`
+	HasPoster     bool               `json:"has_poster"`
+	Srt           string             `json:"srt"`
+	SrtName       string             `json:"srt_name"`
+	Treatment     string             `json:"treatment"`
+	Facts         string             `json:"facts"`
+	Credits       string             `json:"credits"`
+	BuildLog      string             `json:"build_log"`
+	LoudnessLufs  *float64           `json:"loudness_lufs"`
+	Readcheck     string             `json:"readcheck"`
+	FolderChanges string             `json:"folder_changes"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 }
 
 // Versions without the poster bytes (the page lists them; the poster has its own route).
@@ -349,6 +441,7 @@ func (q *Queries) ListCodeFilmVersions(ctx context.Context, filmID pgtype.UUID) 
 			&i.BuildLog,
 			&i.LoudnessLufs,
 			&i.Readcheck,
+			&i.FolderChanges,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -386,35 +479,40 @@ func (q *Queries) ListCodeFilmVideoPaths(ctx context.Context, filmID pgtype.UUID
 }
 
 const listCodeFilms = `-- name: ListCodeFilms :many
-SELECT f.id, f.profile_id, f.folder, f.title, f.status, f.created_at, f.updated_at,
+SELECT f.id, f.profile_id, f.folder, f.title, f.status, f.created_at, f.updated_at, f.build_log, f.build_error, f.build_voice, f.build_started_at, f.build_finished_at,
        v.id AS version_id, v.number AS version_number, v.duration_ms, v.width, v.height, v.size_bytes,
        (v.poster IS NOT NULL)::boolean AS has_poster,
        (SELECT COUNT(*) FROM youtube_uploads u JOIN code_film_versions x ON x.id = u.code_film_version_id
         WHERE x.film_id = f.id)::bigint AS upload_count
 FROM code_films f
 JOIN LATERAL (
-    SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height, poster, poster_type, srt, srt_name, treatment, facts, credits, build_log, loudness_lufs, readcheck, created_at FROM code_film_versions cv WHERE cv.film_id = f.id ORDER BY cv.number DESC LIMIT 1
+    SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height, poster, poster_type, srt, srt_name, treatment, facts, credits, build_log, loudness_lufs, readcheck, created_at, folder_changes FROM code_film_versions cv WHERE cv.film_id = f.id ORDER BY cv.number DESC LIMIT 1
 ) v ON true
 WHERE f.profile_id = $1
 ORDER BY f.updated_at DESC
 `
 
 type ListCodeFilmsRow struct {
-	ID            pgtype.UUID        `json:"id"`
-	ProfileID     pgtype.UUID        `json:"profile_id"`
-	Folder        string             `json:"folder"`
-	Title         string             `json:"title"`
-	Status        string             `json:"status"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
-	VersionID     pgtype.UUID        `json:"version_id"`
-	VersionNumber int32              `json:"version_number"`
-	DurationMs    int32              `json:"duration_ms"`
-	Width         int32              `json:"width"`
-	Height        int32              `json:"height"`
-	SizeBytes     int64              `json:"size_bytes"`
-	HasPoster     bool               `json:"has_poster"`
-	UploadCount   int64              `json:"upload_count"`
+	ID              pgtype.UUID        `json:"id"`
+	ProfileID       pgtype.UUID        `json:"profile_id"`
+	Folder          string             `json:"folder"`
+	Title           string             `json:"title"`
+	Status          string             `json:"status"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	BuildLog        string             `json:"build_log"`
+	BuildError      string             `json:"build_error"`
+	BuildVoice      bool               `json:"build_voice"`
+	BuildStartedAt  pgtype.Timestamptz `json:"build_started_at"`
+	BuildFinishedAt pgtype.Timestamptz `json:"build_finished_at"`
+	VersionID       pgtype.UUID        `json:"version_id"`
+	VersionNumber   int32              `json:"version_number"`
+	DurationMs      int32              `json:"duration_ms"`
+	Width           int32              `json:"width"`
+	Height          int32              `json:"height"`
+	SizeBytes       int64              `json:"size_bytes"`
+	HasPoster       bool               `json:"has_poster"`
+	UploadCount     int64              `json:"upload_count"`
 }
 
 // The films of a profile, newest change first, with what the list shows of their latest version.
@@ -435,6 +533,11 @@ func (q *Queries) ListCodeFilms(ctx context.Context, profileID pgtype.UUID) ([]L
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BuildLog,
+			&i.BuildError,
+			&i.BuildVoice,
+			&i.BuildStartedAt,
+			&i.BuildFinishedAt,
 			&i.VersionID,
 			&i.VersionNumber,
 			&i.DurationMs,
@@ -491,7 +594,7 @@ func (q *Queries) NextCodeFilmVersionNumber(ctx context.Context, filmID pgtype.U
 }
 
 const renameCodeFilm = `-- name: RenameCodeFilm :one
-UPDATE code_films SET title = $2, updated_at = now() WHERE id = $1 RETURNING id, profile_id, folder, title, status, created_at, updated_at
+UPDATE code_films SET title = $2, updated_at = now() WHERE id = $1 RETURNING id, profile_id, folder, title, status, created_at, updated_at, build_log, build_error, build_voice, build_started_at, build_finished_at
 `
 
 type RenameCodeFilmParams struct {
@@ -510,6 +613,79 @@ func (q *Queries) RenameCodeFilm(ctx context.Context, arg RenameCodeFilmParams) 
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BuildLog,
+		&i.BuildError,
+		&i.BuildVoice,
+		&i.BuildStartedAt,
+		&i.BuildFinishedAt,
+	)
+	return i, err
+}
+
+const runningCodeFilmBuild = `-- name: RunningCodeFilmBuild :exec
+UPDATE code_films SET status = 'building', build_error = '', build_started_at = now(), build_log = $2
+WHERE id = $1
+`
+
+type RunningCodeFilmBuildParams struct {
+	ID       pgtype.UUID `json:"id"`
+	BuildLog string      `json:"build_log"`
+}
+
+// The worker begins the build (it may have waited behind another one).
+func (q *Queries) RunningCodeFilmBuild(ctx context.Context, arg RunningCodeFilmBuildParams) error {
+	_, err := q.db.Exec(ctx, runningCodeFilmBuild, arg.ID, arg.BuildLog)
+	return err
+}
+
+const setCodeFilmBuildLog = `-- name: SetCodeFilmBuildLog :exec
+UPDATE code_films SET build_log = $2 WHERE id = $1
+`
+
+type SetCodeFilmBuildLogParams struct {
+	ID       pgtype.UUID `json:"id"`
+	BuildLog string      `json:"build_log"`
+}
+
+func (q *Queries) SetCodeFilmBuildLog(ctx context.Context, arg SetCodeFilmBuildLogParams) error {
+	_, err := q.db.Exec(ctx, setCodeFilmBuildLog, arg.ID, arg.BuildLog)
+	return err
+}
+
+const startCodeFilmBuild = `-- name: StartCodeFilmBuild :one
+UPDATE code_films
+SET status = 'building', build_log = '', build_error = '', build_voice = $1::boolean,
+    build_started_at = now(), build_finished_at = NULL, updated_at = now()
+WHERE id = $2
+  AND (status <> 'building' OR build_started_at IS NULL
+       OR build_started_at < now() - make_interval(mins => $3::integer))
+RETURNING id, profile_id, folder, title, status, created_at, updated_at, build_log, build_error, build_voice, build_started_at, build_finished_at
+`
+
+type StartCodeFilmBuildParams struct {
+	Voice        bool        `json:"voice"`
+	ID           pgtype.UUID `json:"id"`
+	StaleMinutes int32       `json:"stale_minutes"`
+}
+
+// Phase 2: a build of the film's folder. Marks the film building unless a build is already
+// running; one that started more than stale_minutes ago is taken as dead (the worker stopped).
+func (q *Queries) StartCodeFilmBuild(ctx context.Context, arg StartCodeFilmBuildParams) (CodeFilm, error) {
+	row := q.db.QueryRow(ctx, startCodeFilmBuild, arg.Voice, arg.ID, arg.StaleMinutes)
+	var i CodeFilm
+	err := row.Scan(
+		&i.ID,
+		&i.ProfileID,
+		&i.Folder,
+		&i.Title,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.BuildLog,
+		&i.BuildError,
+		&i.BuildVoice,
+		&i.BuildStartedAt,
+		&i.BuildFinishedAt,
 	)
 	return i, err
 }
