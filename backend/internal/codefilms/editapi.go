@@ -295,12 +295,13 @@ func (h *Handler) createEdit(w http.ResponseWriter, r *http.Request) {
 	authSetting, _ := h.q.GetSetting(ctx, SettingClaudeAuth)
 	p.Auth = ClaudeAuth(authSetting)
 	// A login edit costs the owner no money (the subscription's quota), so the daily limit does not apply.
-	if p.Auth == AuthLogin {
-	} else if over, err := spendcap.Check(ctx, h.q, p.BudgetUsd, time.Now()); err != nil {
-		log.Printf("code film edit: spend limit check: %v", err)
-	} else if over != nil {
-		writeError(w, http.StatusPaymentRequired, over.Error())
-		return
+	if p.Auth != AuthLogin {
+		if over, err := spendcap.Check(ctx, h.q, p.BudgetUsd, time.Now()); err != nil {
+			log.Printf("code film edit: spend limit check: %v", err)
+		} else if over != nil {
+			writeError(w, http.StatusPaymentRequired, over.Error())
+			return
+		}
 	}
 	h.startEdit(w, r, film, p)
 }

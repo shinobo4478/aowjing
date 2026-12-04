@@ -109,7 +109,7 @@ func claudeReason(res *ClaudeResult, runErr error, budget float64) string {
 	case res != nil && res.IsError:
 		switch res.Subtype {
 		case "error_max_budget_usd":
-			return fmt.Sprintf("ใช้เงินถึงเพดาน $%.2f แล้ว Claude จึงหยุด (ไฟล์ถูกคืนกลับเป็นเดิม)", budget)
+			return fmt.Sprintf("ใช้ถึงเพดานต่อคำสั่ง $%.2f แล้ว Claude จึงหยุด (ไฟล์ถูกคืนกลับเป็นเดิม)", budget)
 		case "error_max_turns":
 			return fmt.Sprintf("Claude ทำถึงจำนวนรอบสูงสุด (%d) แล้วยังไม่เสร็จ", EditMaxTurns)
 		}
@@ -309,7 +309,7 @@ func (b *Builder) secondPass(ctx context.Context, e *editRec, edit sqlc.GetCodeF
 	dbctx := e.ctx
 	remaining := edit.BudgetUsd - e.spent()
 	if remaining < minSecondPassBudget {
-		e.reply = strings.TrimSpace(e.reply + "\n\n(ปรับตาราง VO ไม่ได้: เงินเหลือไม่พอ)")
+		e.reply = strings.TrimSpace(e.reply + "\n\n(ปรับตาราง VO ไม่ได้: เพดานต่อคำสั่งเหลือไม่พอ)")
 		return blog
 	}
 	key := ""
