@@ -16,7 +16,8 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { codeFilmSrc, deleteCodeFilm, getCodeFilm, renameCodeFilm } from "@/lib/api";
+import { ZoomableImage } from "@/components/ZoomableImage";
+import { codeFilmSrc, deleteCodeFilm, getCodeFilm, openCodeFilmFolder, renameCodeFilm } from "@/lib/api";
 import { formatFilmLength, formatMB } from "@/lib/codeFilm";
 import { formatFull } from "@/lib/format";
 import type { CodeFilm, CodeFilmUpload } from "@/lib/types";
@@ -97,6 +98,15 @@ export default function CodeFilmView({
     }
   }
 
+  async function openFolder() {
+    if (!film) return;
+    try {
+      await openCodeFilmFolder(film.id);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "Could not open the folder.");
+    }
+  }
+
   const sources = v.sources ?? [];
 
   return (
@@ -149,17 +159,12 @@ export default function CodeFilmView({
         <div style={{ flex: "1 1 320px", minWidth: 0 }}>
           <Space wrap style={{ marginBottom: 16 }}>
             <Button type="primary" disabled={v.fileMissing} onClick={() => setPosting(true)}>
-              โพสต์ขึ้น YouTube…
+              โพสต์…
             </Button>
             {!v.fileMissing && (
               <Button href={`${codeFilmSrc(v.videoUrl)}?download=1`}>⬇ ไฟล์ฟิล์ม (.mp4)</Button>
             )}
             {v.srtUrl && <Button href={codeFilmSrc(v.srtUrl)}>⬇ ซับไตเติล (.srt)</Button>}
-            {v.posterUrl && (
-              <Button href={codeFilmSrc(v.posterUrl)} target="_blank">
-                Poster
-              </Button>
-            )}
           </Space>
 
           <Descriptions
@@ -175,7 +180,37 @@ export default function CodeFilmView({
                 label: "เวอร์ชัน",
                 children: `v${v.number} · ${v.source === "import" ? "นำเข้า" : v.source} ${formatFull(v.createdAt)}`,
               },
-              { key: "folder", label: "โฟลเดอร์", children: film.sourceDir || film.folder },
+              {
+                key: "folder",
+                label: "โฟลเดอร์",
+                children: (
+                  <Space size={8} wrap>
+                    <span style={{ wordBreak: "break-all" }}>{film.sourceDir || film.folder}</span>
+                    {film.sourceDirExists && (
+                      <Button size="small" onClick={openFolder}>
+                        📂 เปิดโฟลเดอร์
+                      </Button>
+                    )}
+                  </Space>
+                ),
+              },
+              ...(v.posterUrl
+                ? [
+                    {
+                      key: "poster",
+                      label: "Poster",
+                      children: (
+                        <ZoomableImage
+                          src={codeFilmSrc(v.posterUrl)}
+                          alt={`poster ${film.title}`}
+                          width={vertical ? 72 : 128}
+                          height={vertical ? 128 : 72}
+                          downloadName={`${film.folder}-poster`}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
               {
                 key: "status",
                 label: "สถานะ",

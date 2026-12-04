@@ -1160,6 +1160,11 @@ export function deleteCodeFilm(id: string) {
   return request<void>(`/code-films/${id}`, { method: "DELETE" });
 }
 
+/** Shows the film's source folder in the file manager of the computer that runs the api. */
+export function openCodeFilmFolder(id: string) {
+  return request<{ opened: string }>(`/code-films/${id}/open-folder`, { method: "POST" });
+}
+
 export function getCodeFilmPostDraft(id: string, versionId: string) {
   return request<{ versionId: string; title: string; description: string; synthetic: boolean }>(
     `/code-films/${id}/post-draft?versionId=${encodeURIComponent(versionId)}`,

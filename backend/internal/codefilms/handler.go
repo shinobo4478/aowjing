@@ -59,10 +59,12 @@ type Store interface {
 type Handler struct {
 	q     *sqlc.Queries
 	store Store
+	// openDir shows a folder in the file manager of the machine the api runs on (a field so tests do not open windows).
+	openDir func(dir string) error
 }
 
 func NewHandler(q *sqlc.Queries, store Store) *Handler {
-	return &Handler{q: q, store: store}
+	return &Handler{q: q, store: store, openDir: openInFileManager}
 }
 
 // Routes returns the router to mount at /code-films.
@@ -74,6 +76,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Patch("/{id}", h.rename)
 	r.Delete("/{id}", h.delete)
 	r.Get("/{id}/post-draft", h.postDraft)
+	r.Post("/{id}/open-folder", h.openFolder)
 	r.Get("/{id}/versions/{vid}/video", h.video)
 	r.Get("/{id}/versions/{vid}/poster", h.poster)
 	r.Get("/{id}/versions/{vid}/subtitles", h.subtitles)
@@ -131,6 +134,7 @@ func (h *Handler) filmDetail(ctx context.Context, film sqlc.CodeFilm) (filmDTO, 
 	}
 	if root, _ := h.q.GetSetting(ctx, SettingRoot); strings.TrimSpace(root) != "" {
 		d.SourceDir = filepath.Join(strings.TrimSpace(root), film.Folder)
+		d.SourceDirExists = isDir(d.SourceDir)
 	}
 	versions, err := h.q.ListCodeFilmVersions(ctx, film.ID)
 	if err != nil {
@@ -620,11 +624,13 @@ type filmDTO struct {
 	Title     string `json:"title"`
 	Status    string `json:"status"`
 	// SourceDir is codeFilmRoot + folder ("" while no root is set): where phase 2 will build.
-	SourceDir string       `json:"sourceDir"`
-	CreatedAt string       `json:"createdAt"`
-	UpdatedAt string       `json:"updatedAt"`
-	Versions  []versionDTO `json:"versions"`
-	Uploads   []uploadDTO  `json:"uploads"`
+	SourceDir string `json:"sourceDir"`
+	// SourceDirExists: that folder is on the machine the api runs on, so "open folder" can show it.
+	SourceDirExists bool         `json:"sourceDirExists"`
+	CreatedAt       string       `json:"createdAt"`
+	UpdatedAt       string       `json:"updatedAt"`
+	Versions        []versionDTO `json:"versions"`
+	Uploads         []uploadDTO  `json:"uploads"`
 }
 
 type versionDTO struct {

@@ -1018,6 +1018,8 @@ export interface CodeFilm {
   status: string;
   /** codeFilmRoot + folder ("" while Settings has no root): where the film's source lives. */
   sourceDir: string;
+  /** That folder exists on the computer that runs the api, so it can be opened in its file manager. */
+  sourceDirExists: boolean;
   createdAt: string;
   updatedAt: string;
   /** Newest first. */

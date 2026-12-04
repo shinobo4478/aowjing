@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -70,7 +71,10 @@ func TestCodeFilmAgainstPostgres(t *testing.T) {
 	_ = q.UpsertSetting(ctx, sqlc.UpsertSettingParams{Key: SettingRoot, Value: `H:\films`})
 	defer q.UpsertSetting(ctx, sqlc.UpsertSettingParams{Key: SettingRoot, Value: ""})
 
-	api := httptest.NewServer(NewHandler(q, store).Routes())
+	h := NewHandler(q, store)
+	var opened []string
+	h.openDir = func(d string) error { opened = append(opened, d); return nil }
+	api := httptest.NewServer(h.Routes())
 	defer api.Close()
 	post := func(body *bytes.Buffer, ct string) (int, map[string]any) {
 		res, err := http.Post(api.URL+"/", ct, body)
@@ -125,6 +129,27 @@ func TestCodeFilmAgainstPostgres(t *testing.T) {
 	if f["title"] != "น้ำบนดาวอังคาร (Water on Mars)" || f["sourceDir"] != `H:\films\mars-water` || f["status"] != "ready" {
 		t.Fatalf("film: %v", f)
 	}
+
+	// Open folder: the root of the test (H:ilms) is not on this machine, so 404 and nothing is opened;
+	// with a root that holds the folder it is opened.
+	openFolder := func() int {
+		res, err := http.Post(api.URL+"/"+id+"/open-folder", "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if f["sourceDirExists"] != false || openFolder() != 404 || len(opened) != 0 {
+		t.Fatalf("open a missing folder: %v %v", f["sourceDirExists"], opened)
+	}
+	root := t.TempDir()
+	_ = os.Mkdir(filepath.Join(root, "mars-water"), 0o755)
+	_ = q.UpsertSetting(ctx, sqlc.UpsertSettingParams{Key: SettingRoot, Value: root})
+	if code := openFolder(); code != 200 || len(opened) != 1 || opened[0] != filepath.Join(root, "mars-water") {
+		t.Fatalf("open folder: %d %v", code, opened)
+	}
+	_ = q.UpsertSetting(ctx, sqlc.UpsertSettingParams{Key: SettingRoot, Value: `H:ilms`})
 	v := f["versions"].([]any)[0].(map[string]any)
 	if v["number"].(float64) != 1 || v["durationMs"].(float64) != 60000 || v["width"].(float64) != 1080 || v["height"].(float64) != 1920 {
 		t.Fatalf("version: %v", v)
