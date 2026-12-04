@@ -258,14 +258,15 @@ func (b *Builder) RunEdit(ctx context.Context, editID string) error {
 		e.reply = strings.TrimSpace(res.Result)
 	}
 
-	changed := changedFiles(before, snapshot(dir, film.Folder, false))
+	after := snapshot(dir, film.Folder, false)
+	changed := changedFiles(before, after)
 	e.changed = changed
 	if changed == "" {
 		e.save("done")
 		b.finishFilm(dbctx, fid, "ready", "", "")
 		return nil
 	}
-	e.voice = edit.Kind == "edit" && containsLine(changed, "vo/lines.json")
+	e.voice = edit.Kind == "edit" && fileChanged(before, after, "vo/lines.json")
 	e.save("building")
 	_ = b.q.SetCodeFilmPhase(dbctx, sqlc.SetCodeFilmPhaseParams{ID: fid, Status: "building"})
 	_ = b.q.SetCodeFilmBuildLog(dbctx, sqlc.SetCodeFilmBuildLogParams{ID: fid, BuildLog: ""})
@@ -358,11 +359,9 @@ func (b *Builder) secondPass(ctx context.Context, e *editRec, edit sqlc.GetCodeF
 	return blog2
 }
 
-func containsLine(list, want string) bool {
-	for _, l := range strings.Split(list, "\n") {
-		if strings.TrimSpace(l) == want {
-			return true
-		}
-	}
-	return false
+// fileChanged: the file was added, removed or changed between two snapshots.
+func fileChanged(before, after map[string]fileStamp, rel string) bool {
+	b, okB := before[rel]
+	a, okA := after[rel]
+	return okB != okA || b.size != a.size || !b.mod.Equal(a.mod)
 }
