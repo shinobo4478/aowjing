@@ -150,6 +150,8 @@ func (h *Handler) filmDetail(ctx context.Context, film sqlc.CodeFilm) (filmDTO, 
 	}
 	d.EditProblem = h.editProblem(ctx, d, true)
 	d.EditReady = d.EditProblem == ""
+	budgetSetting, _ := h.q.GetSetting(ctx, SettingEditBudget)
+	d.EditBudgetUsd = EditBudget(budgetSetting)
 	versions, err := h.q.ListCodeFilmVersions(ctx, film.ID)
 	if err != nil {
 		return d, err
@@ -550,6 +552,8 @@ type filmDTO struct {
 	// EditReady: an edit request can be sent (the folder is here, the Anthropic key and claude are set); EditProblem says what is missing.
 	EditReady   bool   `json:"editReady"`
 	EditProblem string `json:"editProblem"`
+	// EditBudgetUsd is the most one edit request may cost (the setting, or 2).
+	EditBudgetUsd float64 `json:"editBudgetUsd"`
 	// Build is the build running now or run last (Status "" fields empty when never built).
 	Build     buildDTO     `json:"build"`
 	CreatedAt string       `json:"createdAt"`

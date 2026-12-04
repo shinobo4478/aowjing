@@ -486,6 +486,11 @@ export interface Settings {
   youtubeSynthetic: string;
   /** The sh that runs a film's build.sh ("" = sh on PATH, else Git Bash). */
   codeFilmShell: string;
+  /** Phase 3 (edit a film with Claude): the Anthropic API key ("" = not set), the claude program ("" = on PATH), the model ("" = sonnet) and the most one request may cost in USD ("" = 2). */
+  anthropicApiKey: string;
+  codeFilmClaude: string;
+  codeFilmEditModel: string;
+  codeFilmEditBudgetUsd: string;
 }
 
 /** What the server says about the clip store (GET /settings, `clipStore`). */
@@ -975,7 +980,7 @@ export interface CodeFilmSummary {
 export interface CodeFilmVersion {
   id: string;
   number: number;
-  /** "import" (from the browser) or "build" (rebuilt from the app). */
+  /** "import" (from the browser) or "build" (rebuilt from the app), "edit" (changed by Claude) or "revert" (an edit put back). */
   source: string;
   videoName: string;
   sizeBytes: number;
@@ -1017,6 +1022,40 @@ export interface CodeFilmBuild {
   finishedAt: string;
 }
 
+/** One edit request of a film (or a revert), see internal/codefilms/editapi.go. */
+export interface CodeFilmEdit {
+  id: string;
+  number: number;
+  kind: "edit" | "revert";
+  request: string;
+  /** The edit this one continues (its conversation), 0 = none. */
+  parentNumber: number;
+  /** The edit this one puts back, 0 = none. */
+  revertsNumber: number;
+  status: "queued" | "editing" | "building" | "done" | "failed";
+  sessionId: string;
+  model: string;
+  /** Claude's answer to the owner (Thai). */
+  reply: string;
+  /** What Claude reported it cost (null until it ends) and the most it was allowed to cost. */
+  costUsd: number | null;
+  budgetUsd: number;
+  turns: number;
+  /** Source files changed, one per line. */
+  changedFiles: string;
+  voice: boolean;
+  versionId: string;
+  versionNumber: number;
+  error: string;
+  /** A copy of the folder from before it ran exists, so it can be reverted. */
+  hasSnapshot: boolean;
+  createdAt: string;
+  startedAt: string;
+  finishedAt: string;
+  /** Only on a single edit (GET …/edits/{id}). */
+  log?: string;
+}
+
 export interface CodeFilmUpload {
   id: string;
   versionNumber: number;
@@ -1039,6 +1078,11 @@ export interface CodeFilm {
   sourceDir: string;
   /** That folder exists on the computer that runs the api, so it can be opened in its file manager. */
   sourceDirExists: boolean;
+  /** An edit request can be sent (the folder is here, the Anthropic key and claude are set); editProblem says what is missing. */
+  editReady: boolean;
+  editProblem: string;
+  /** The most one edit request may cost, in USD. */
+  editBudgetUsd: number;
   build: CodeFilmBuild;
   createdAt: string;
   updatedAt: string;
