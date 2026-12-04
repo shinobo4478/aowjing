@@ -332,7 +332,7 @@ func TestCodeFilmEditAgainstPostgres(t *testing.T) {
 		t.Fatalf("spent today = %v, want %v", base, want)
 	}
 	n, _ := q.NextCodeFilmEditNumber(ctx, film.ID)
-	if _, err := q.CreateCodeFilmEdit(ctx, sqlc.CreateCodeFilmEditParams{FilmID: film.ID, Number: n, Kind: "edit", Request: "queued", BudgetUsd: 2}); err != nil {
+	if _, err := q.CreateCodeFilmEdit(ctx, sqlc.CreateCodeFilmEditParams{FilmID: film.ID, Number: n, Kind: "edit", Request: "queued", BudgetUsd: 2, Auth: AuthAPIKey}); err != nil {
 		t.Fatal(err)
 	}
 	if d := spent() - base - 2; d > 1e-9 || d < -1e-9 {
@@ -379,5 +379,148 @@ func TestCodeFilmEditAgainstPostgres(t *testing.T) {
 	res.Body.Close()
 	if len(list.Edits) < 8 || list.Edits[0]["number"].(float64) < list.Edits[1]["number"].(float64) || list.Edits[0]["log"] != nil {
 		t.Fatalf("list: %d edits", len(list.Edits))
+	}
+}
+
+// TestCodeFilmEditLoginAgainstPostgres: the Claude login of the machine instead of an API key (fake claude, fake
+// build.sh). Skipped unless TEST_DATABASE_URL points at a THROWAWAY database made from db/schema.sql.
+func TestCodeFilmEditLoginAgainstPostgres(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	if _, err := FindShell(""); err != nil {
+		t.Skip("no sh on this machine:", err)
+	}
+	fake := buildFakeClaude(t)
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	q := sqlc.New(pool)
+	set := func(k, v string) { _ = q.UpsertSetting(ctx, sqlc.UpsertSettingParams{Key: k, Value: v}) }
+
+	var profileID string
+	if err := pool.QueryRow(ctx, `INSERT INTO profiles (name, niche) VALUES ('TMP code film login', 'x') RETURNING id::text`).Scan(&profileID); err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Exec(ctx, `DELETE FROM profiles WHERE id = $1`, profileID)
+	pid, _ := pgconv.ParseUUID(profileID)
+	film, err := q.CreateCodeFilm(ctx, sqlc.CreateCodeFilmParams{ProfileID: pid, Folder: "tmp-login", Title: "TMP login film"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	filmID := pgconv.UUIDString(film.ID)
+	root := t.TempDir()
+	set(SettingRoot, root)
+	set(SettingClaude, fake)
+	set(SettingAnthropicKey, "")
+	set(SettingClaudeAuth, AuthLogin)
+	set(spendcap.KeyCap, "0.01")
+	defer func() {
+		for _, k := range []string{SettingRoot, SettingClaude, SettingAnthropicKey, SettingClaudeAuth, spendcap.KeyCap} {
+			set(k, "")
+		}
+	}()
+	dir := filepath.Join(root, "tmp-login")
+	_ = os.MkdirAll(dir, 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "src.bin"), testMP4(12000, 1080, 1920, 0), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "film.js"), []byte("// film\n"), 0o644)
+	script := "set -e\ncp src.bin tmp-login.mp4\necho \"    I:         -14.0 LUFS\"\necho \"done: tmp-login.mp4\"\n"
+	_ = os.WriteFile(filepath.Join(dir, "build.sh"), []byte(script), 0o755)
+
+	api := httptest.NewServer(NewHandler(q, clipstore.NewDisk(t.TempDir(), nil)).WithQueue(&fakeQueue{}).Routes())
+	defer api.Close()
+	getJSON := func(path string) map[string]any {
+		res, err := http.Get(api.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		return out
+	}
+	postEdit := func(request string) (int, map[string]any) {
+		b, _ := json.Marshal(map[string]string{"request": request})
+		res, err := http.Post(api.URL+"/"+filmID+"/edits", "application/json", strings.NewReader(string(b)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	b := NewBuilder(q, clipstore.NewDisk(t.TempDir(), nil))
+	run := func(out map[string]any) map[string]any {
+		e, _ := out["edit"].(map[string]any)
+		id, _ := e["id"].(string)
+		if err := b.RunEdit(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		return getJSON("/" + filmID + "/edits/" + id)["edit"].(map[string]any)
+	}
+	spendRows := func() int {
+		rows, err := q.SpendCodeFilmEditsSince(ctx, pgtype.Timestamptz{Time: spendcap.StartOfDay(time.Now(), time.UTC), Valid: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(rows)
+	}
+
+	// Not signed in: the film says so, an edit is refused, the check endpoint says no.
+	st := getJSON("/claude-auth")
+	if st["auth"] != "login" || st["loggedIn"] != false || !strings.Contains(st["problem"].(string), "not signed in") {
+		t.Fatalf("claude-auth (logged out): %v", st)
+	}
+	f := getJSON("/" + filmID)["film"].(map[string]any)
+	if f["editReady"] != false || f["editAuth"] != "login" || !strings.Contains(f["editProblem"].(string), "claude auth login") {
+		t.Fatalf("film (logged out): %v", f)
+	}
+	if code, out := postEdit("shorter"); code != 422 {
+		t.Fatalf("an edit while signed out: %d %v", code, out)
+	}
+
+	// Signed in: no API key is needed, the check refreshes the cached answer.
+	t.Setenv("FAKE_CLAUDE_LOGIN", "1")
+	st = getJSON("/claude-auth")
+	if st["loggedIn"] != true || st["authMethod"] != "claude.ai" || st["email"] != "fake@example.com" || st["problem"] != "" {
+		t.Fatalf("claude-auth (logged in): %v", st)
+	}
+	if f = getJSON("/" + filmID)["film"].(map[string]any); f["editReady"] != true {
+		t.Fatalf("film (logged in): %v", f)
+	}
+	t.Setenv("ANTHROPIC_API_KEY", "inherited-must-not-reach-claude")
+	argsFile := filepath.Join(t.TempDir(), "args.txt")
+	t.Setenv("FAKE_CLAUDE_ARGS", argsFile)
+	// A cap of $0.01 does not refuse a login edit (its budget is $2), and the edit is not counted in it.
+	rowsBefore := spendRows()
+	code, out := postEdit("make the hook shorter")
+	if code != 202 {
+		t.Fatalf("login edit under a $0.01 limit: %d %v", code, out)
+	}
+	e1 := run(out)
+	if e1["status"] != "done" || e1["auth"] != "login" || e1["costUsd"] != 0.0123 {
+		t.Fatalf("login edit: %+v", e1)
+	}
+	if stored, _ := os.ReadFile(argsFile); !strings.Contains(string(stored), "\nKEY=no\n") {
+		t.Fatalf("claude must see no API key in login mode:\n%s", stored)
+	}
+	if after := spendRows(); after != rowsBefore {
+		t.Fatalf("the daily limit counted a login edit: %d rows before, %d after", rowsBefore, after)
+	}
+
+	// The subscription's usage limit becomes a Thai sentence.
+	code, out = postEdit("please USAGELIMIT")
+	if code != 202 {
+		t.Fatalf("usage limit start: %d %v", code, out)
+	}
+	e2 := run(out)
+	if e2["status"] != "failed" || !strings.HasPrefix(e2["error"].(string), "โควตาการใช้ Claude ของแพ็กเกจหมดชั่วคราว") ||
+		!strings.Contains(e2["error"].(string), "usage limit reached") {
+		t.Fatalf("usage limit: %+v", e2)
 	}
 }

@@ -18,4 +18,4 @@ WHERE status <> 'failed' AND created_at >= sqlc.arg(since)::timestamptz;
 -- name: SpendCodeFilmEditsSince :many
 SELECT cost_usd, budget_usd, status
 FROM code_film_edits
-WHERE kind = 'edit' AND created_at >= sqlc.arg(since)::timestamptz;
+WHERE kind = 'edit' AND auth = 'apikey' AND created_at >= sqlc.arg(since)::timestamptz;

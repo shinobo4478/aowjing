@@ -109,7 +109,7 @@ func claudeReason(res *ClaudeResult, runErr error, budget float64) string {
 	case res != nil && res.IsError:
 		switch res.Subtype {
 		case "error_max_budget_usd":
-			return fmt.Sprintf("ใช้เงินถึงเพดาน $%.2f แล้ว Claude จึงหยุด (ไฟล์ถูกคืนกลับเป็นเดิม)", budget)
+			return fmt.Sprintf("ใช้ถึงเพดานต่อคำสั่ง $%.2f แล้ว Claude จึงหยุด (ไฟล์ถูกคืนกลับเป็นเดิม)", budget)
 		case "error_max_turns":
 			return fmt.Sprintf("Claude ทำถึงจำนวนรอบสูงสุด (%d) แล้วยังไม่เสร็จ", EditMaxTurns)
 		}
@@ -119,6 +119,9 @@ func claudeReason(res *ClaudeResult, runErr error, budget float64) string {
 		}
 		if msg == "" {
 			msg = res.Subtype
+		}
+		if m := claudeAccountReason(msg); m != "" {
+			return m
 		}
 		return "Claude หยุดโดยไม่สำเร็จ: " + clip(msg, 500)
 	case runErr != nil:
@@ -230,9 +233,12 @@ func (b *Builder) RunEdit(ctx context.Context, editID string) error {
 		e.reply = fmt.Sprintf("คืนไฟล์ในโฟลเดอร์กลับเป็นก่อนคำสั่ง #%d", target.Number)
 		fmt.Fprintln(e.out, e.reply)
 	default:
-		key, _ := b.q.GetSetting(ctx, SettingAnthropicKey)
-		key = strings.TrimSpace(key)
-		if key == "" {
+		key := ""
+		if edit.Auth != AuthLogin {
+			k, _ := b.q.GetSetting(ctx, SettingAnthropicKey)
+			key = strings.TrimSpace(k)
+		}
+		if edit.Auth != AuthLogin && key == "" {
 			failEdit("No Anthropic API key is set in Settings → Code films.")
 			return nil
 		}
@@ -303,10 +309,14 @@ func (b *Builder) secondPass(ctx context.Context, e *editRec, edit sqlc.GetCodeF
 	dbctx := e.ctx
 	remaining := edit.BudgetUsd - e.spent()
 	if remaining < minSecondPassBudget {
-		e.reply = strings.TrimSpace(e.reply + "\n\n(ปรับตาราง VO ไม่ได้: เงินเหลือไม่พอ)")
+		e.reply = strings.TrimSpace(e.reply + "\n\n(ปรับตาราง VO ไม่ได้: เพดานต่อคำสั่งเหลือไม่พอ)")
 		return blog
 	}
-	key, _ := b.q.GetSetting(ctx, SettingAnthropicKey)
+	key := ""
+	if edit.Auth != AuthLogin {
+		k, _ := b.q.GetSetting(ctx, SettingAnthropicKey)
+		key = strings.TrimSpace(k)
+	}
 	claudeSetting, _ := b.q.GetSetting(ctx, SettingClaude)
 	bin, err := FindClaude(claudeSetting)
 	if err != nil {
@@ -321,7 +331,7 @@ func (b *Builder) secondPass(ctx context.Context, e *editRec, edit sqlc.GetCodeF
 		"\nUpdate the VO table at the top of film.js (dur, and t where a line would now overlap the next) to match. " +
 		"Change nothing else. Reply in one short Thai sentence."
 	fmt.Fprintln(e.out, "\n— ปรับตาราง VO ตามเสียงที่อัดใหม่ —")
-	res, problem := b.claudePass(ctx, e, bin, dir, strings.TrimSpace(key), ClaudeRun{
+	res, problem := b.claudePass(ctx, e, bin, dir, key, ClaudeRun{
 		Prompt: prompt, Resume: e.session, Model: edit.Model, Budget: remaining, Lib: lib, System: editSystem(lib),
 	})
 	if problem == "" && res != nil {
@@ -364,4 +374,17 @@ func fileChanged(before, after map[string]fileStamp, rel string) bool {
 	b, okB := before[rel]
 	a, okA := after[rel]
 	return okB != okA || b.size != a.size || !b.mod.Equal(a.mod)
+}
+
+// claudeAccountReason turns a usage-limit or not-signed-in message of claude into a Thai sentence that
+// says what to do ("" = it is neither). Claude's own words stay in the parentheses.
+func claudeAccountReason(msg string) string {
+	low := strings.ToLower(msg)
+	switch {
+	case strings.Contains(low, "usage limit"):
+		return "โควตาการใช้ Claude ของแพ็กเกจหมดชั่วคราว ลองใหม่ภายหลัง (ข้อความจาก Claude: " + clip(msg, 300) + ")"
+	case strings.Contains(low, "not logged in"), strings.Contains(low, "/login"), strings.Contains(low, "expired"):
+		return "Claude ในเครื่องนี้ยังไม่ได้ล็อกอินหรือหมดอายุ: เปิด PowerShell แล้วรัน claude auth login (ข้อความจาก Claude: " + clip(msg, 300) + ")"
+	}
+	return ""
 }

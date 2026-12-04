@@ -654,3 +654,8 @@ CREATE TABLE IF NOT EXISTS code_film_edits (
 );
 CREATE INDEX IF NOT EXISTS code_film_edits_created_at_idx ON code_film_edits (created_at);
 -- code_films.status gains 'editing' (Claude is changing the folder; then 'building' as in phase 2).
+
+-- Code films edits can use the Claude login of the machine (a Pro/Max subscription) instead of the API key:
+-- 'apikey' (billed to the key, counted in the daily limit) or 'login' (the subscription's quota; cost_usd is
+-- then only Claude Code's API-equivalent estimate and is not counted in the daily limit).
+ALTER TABLE code_film_edits ADD COLUMN IF NOT EXISTS auth text NOT NULL DEFAULT 'apikey' CHECK (auth IN ('apikey', 'login'));

@@ -127,14 +127,14 @@ UPDATE code_films SET status = $2, build_error = '', build_started_at = now() WH
 SELECT (COALESCE(MAX(number), 0) + 1)::integer FROM code_film_edits WHERE film_id = $1;
 
 -- name: CreateCodeFilmEdit :one
-INSERT INTO code_film_edits (film_id, number, kind, request, parent_id, reverts_id, session_id, model, budget_usd)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO code_film_edits (film_id, number, kind, request, parent_id, reverts_id, session_id, model, budget_usd, auth)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id;
 
 -- Edits without their snapshot and log (the list); the version they made, by number.
 -- name: ListCodeFilmEdits :many
 SELECT e.id, e.film_id, e.number, e.kind, e.request, e.parent_id, e.reverts_id, e.status, e.session_id, e.model,
-       e.reply, e.cost_usd, e.budget_usd, e.turns, e.changed_files, e.voice, e.version_id, e.error,
+       e.reply, e.cost_usd, e.budget_usd, e.turns, e.changed_files, e.voice, e.version_id, e.error, e.auth,
        e.created_at, e.started_at, e.finished_at,
        (e.snapshot IS NOT NULL)::boolean AS has_snapshot,
        COALESCE(v.number, 0)::integer AS version_number,
@@ -150,7 +150,7 @@ ORDER BY e.number DESC;
 -- One edit with its log (not the snapshot).
 -- name: GetCodeFilmEdit :one
 SELECT id, film_id, number, kind, request, parent_id, reverts_id, status, session_id, model, reply, cost_usd,
-       budget_usd, turns, log, changed_files, voice, version_id, error, created_at, started_at, finished_at,
+       budget_usd, turns, log, changed_files, voice, version_id, error, auth, created_at, started_at, finished_at,
        (snapshot IS NOT NULL)::boolean AS has_snapshot
 FROM code_film_edits WHERE id = $1;
 

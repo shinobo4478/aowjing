@@ -31,6 +31,11 @@ const (
 	SettingEditModel = "codeFilmEditModel"
 	// SettingEditBudget is the most one edit request may cost, in USD ("" = DefaultEditBudget).
 	SettingEditBudget = "codeFilmEditBudgetUsd"
+	// SettingClaudeAuth says what Claude Code is paid with: "apikey" (default) or "login" (the Claude Pro/Max
+	// login stored on this machine by `claude auth login`).
+	SettingClaudeAuth = "codeFilmClaudeAuth"
+	AuthAPIKey        = "apikey"
+	AuthLogin         = "login"
 
 	DefaultEditModel  = "sonnet" // owner's choice 2026-12-04
 	DefaultEditBudget = 2.0      // owner's choice 2026-12-04
@@ -44,6 +49,14 @@ const (
 	// editTools are the only tools Claude gets.
 	editTools = "Read,Edit,Write,Glob,Grep"
 )
+
+// ClaudeAuth reads the auth setting: login, or apikey for anything else (also empty or unknown).
+func ClaudeAuth(setting string) string {
+	if strings.TrimSpace(setting) == AuthLogin {
+		return AuthLogin
+	}
+	return AuthAPIKey
+}
 
 // EditBudget reads the per-request cap from its setting (default when empty or out of range).
 func EditBudget(setting string) float64 {
@@ -183,8 +196,10 @@ func claudeArgs(r ClaudeRun) []string {
 	return a
 }
 
-// claudeEnv is the worker's environment with the owner's key as the only Anthropic credential
-// (so the API key is billed, never a login found on the machine) and no background traffic.
+// claudeEnv is the worker's environment for claude. Every Anthropic credential inherited from the
+// worker's own surroundings is removed (so a key or token of a Claude session that started the worker
+// is never used or billed). With a key it is the only credential (the API key is billed); with an empty
+// key (login mode) none is added and claude uses the login stored on this machine. No background traffic.
 func claudeEnv(key string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
@@ -195,11 +210,66 @@ func claudeEnv(key string) []string {
 		}
 		env = append(env, kv)
 	}
+	if key != "" {
+		env = append(env, "ANTHROPIC_API_KEY="+key)
+	}
 	return append(env,
-		"ANTHROPIC_API_KEY="+key,
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
 		"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
 	)
+}
+
+// LoginStatus is what `claude auth status --json` says. Only loggedIn and authMethod are relied on;
+// the rest is shown when present and unknown fields are ignored.
+type LoginStatus struct {
+	LoggedIn         bool   `json:"loggedIn"`
+	AuthMethod       string `json:"authMethod"`
+	Email            string `json:"email,omitempty"`
+	SubscriptionType string `json:"subscriptionType,omitempty"`
+	LoginExpiresAt   string `json:"loginExpiresAt,omitempty"`
+}
+
+// ParseLoginStatus reads the JSON loosely (a field of another type is ignored, never an error).
+func ParseLoginStatus(b []byte) (LoginStatus, error) {
+	var raw map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(b), &raw); err != nil {
+		return LoginStatus{}, fmt.Errorf("claude auth status did not answer with JSON: %w", err)
+	}
+	str := func(k string) string {
+		switch v := raw[k].(type) {
+		case string:
+			return v
+		case float64:
+			return strconv.FormatFloat(v, 'f', -1, 64)
+		}
+		return ""
+	}
+	loggedIn, _ := raw["loggedIn"].(bool)
+	return LoginStatus{
+		LoggedIn: loggedIn, AuthMethod: str("authMethod"), Email: str("email"),
+		SubscriptionType: str("subscriptionType"), LoginExpiresAt: str("loginExpiresAt"),
+	}, nil
+}
+
+// ClaudeLoginStatus asks claude whether this machine is signed in (10 s at most, no credentials in the environment).
+func ClaudeLoginStatus(ctx context.Context, bin string) (LoginStatus, error) {
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, bin, "auth", "status", "--json")
+	cmd.Env = claudeEnv("")
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	// A logged-out claude may exit non-zero and still print its JSON: the output decides.
+	err := cmd.Run()
+	if st, perr := ParseLoginStatus(out.Bytes()); perr == nil {
+		return st, nil
+	} else if cctx.Err() != nil {
+		return LoginStatus{}, errors.New("claude auth status took longer than 10 seconds")
+	} else if err != nil {
+		return LoginStatus{}, fmt.Errorf("could not run claude auth status: %v", err)
+	} else {
+		return LoginStatus{}, perr
+	}
 }
 
 // --- the run ------------------------------------------------------------------

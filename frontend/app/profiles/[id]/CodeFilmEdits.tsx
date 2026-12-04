@@ -129,12 +129,16 @@ export default function EditsPanel({
 
   function confirmSend() {
     const budget = film.editBudgetUsd;
+    const login = film.editAuth === "login";
     modal.confirm({
       title: "ส่งคำสั่งให้ Claude แก้ฟิล์ม?",
       content: (
         <div>
-          Claude จะแก้ไฟล์ในโฟลเดอร์ {film.sourceDir} แล้วแอป build ให้ (build ไม่เสียเงิน) งานนี้เสียเงินจริงจาก Anthropic API key
-          ของคุณ สูงสุด ${budget.toFixed(2)} ต่อคำสั่ง ถ้าแก้ไม่สำเร็จไฟล์จะถูกคืนเป็นเดิม และย้อนกลับทีหลังได้
+          Claude จะแก้ไฟล์ในโฟลเดอร์ {film.sourceDir} แล้วแอป build ให้ (build ไม่เสียเงิน){" "}
+          {login
+            ? `งานนี้ใช้โควตาของแพ็กเกจ Claude ที่ล็อกอินในเครื่องนี้ ไม่เสียเงินเพิ่ม (จำกัดมูลค่าประมาณ $${budget.toFixed(2)} ต่อคำสั่ง)`
+            : `งานนี้เสียเงินจริงจาก Anthropic API key ของคุณ สูงสุด $${budget.toFixed(2)} ต่อคำสั่ง`}{" "}
+          ถ้าแก้ไม่สำเร็จไฟล์จะถูกคืนเป็นเดิม และย้อนกลับทีหลังได้
         </div>
       ),
       okText: "ส่ง",
@@ -178,7 +182,7 @@ export default function EditsPanel({
       />
       <Space wrap align="center" style={{ marginTop: 12 }}>
         <Button type="primary" disabled={!film.editReady || busy || !text.trim()} loading={sending} onClick={confirmSend}>
-          ส่งให้ Claude แก้ (สูงสุด ${film.editBudgetUsd.toFixed(2)})
+          {film.editAuth === "login" ? "ส่งให้ Claude แก้ (ใช้โควตา Claude Pro)" : `ส่งให้ Claude แก้ (สูงสุด $${film.editBudgetUsd.toFixed(2)})`}
         </Button>
         {canContinue && (
           <Checkbox checked={continueTicked} disabled={busy} onChange={(e) => setCont(e.target.checked)}>
@@ -251,7 +255,11 @@ export default function EditsPanel({
                 {e.error && <Alert type="error" showIcon style={{ marginTop: 6 }} title={e.error} />}
                 <div style={{ marginTop: 4, fontSize: 12 }}>
                   <Typography.Text type="secondary">
-                    {e.kind === "edit" ? `ค่าใช้จ่าย ${money(e.costUsd)} / $${e.budgetUsd.toFixed(2)} · ${e.turns} รอบ · ${e.model}` : ""}
+                    {e.kind !== "edit"
+                      ? ""
+                      : e.auth === "login"
+                        ? `มูลค่าประมาณ ${money(e.costUsd)} (โควตา Claude) · ${e.turns} รอบ · ${e.model}`
+                        : `ค่าใช้จ่าย ${money(e.costUsd)} / $${e.budgetUsd.toFixed(2)} · ${e.turns} รอบ · ${e.model}`}
                     {e.voice ? " · อัดเสียงพากย์ใหม่" : ""}
                   </Typography.Text>
                   {e.changedFiles && (

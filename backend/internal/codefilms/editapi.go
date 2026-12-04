@@ -46,6 +46,7 @@ type editDTO struct {
 	VersionNumber int      `json:"versionNumber"`
 	Error         string   `json:"error"`
 	HasSnapshot   bool     `json:"hasSnapshot"`
+	Auth          string   `json:"auth"`
 	CreatedAt     string   `json:"createdAt"`
 	StartedAt     string   `json:"startedAt"`
 	FinishedAt    string   `json:"finishedAt"`
@@ -58,7 +59,7 @@ func editFromList(e sqlc.ListCodeFilmEditsRow) editDTO {
 		ParentNumber: int(e.ParentNumber), RevertsNumber: int(e.RevertsNumber), Status: e.Status,
 		SessionID: e.SessionID, Model: e.Model, Reply: e.Reply, CostUsd: e.CostUsd, BudgetUsd: e.BudgetUsd,
 		Turns: int(e.Turns), ChangedFiles: e.ChangedFiles, Voice: e.Voice, VersionID: uuidOrEmpty(e.VersionID),
-		VersionNumber: int(e.VersionNumber), Error: e.Error, HasSnapshot: e.HasSnapshot,
+		VersionNumber: int(e.VersionNumber), Error: e.Error, HasSnapshot: e.HasSnapshot, Auth: e.Auth,
 		CreatedAt: pgconv.TimeString(e.CreatedAt), StartedAt: pgconv.TimeString(e.StartedAt), FinishedAt: pgconv.TimeString(e.FinishedAt),
 	}
 }
@@ -77,7 +78,7 @@ func (h *Handler) editDetail(ctx context.Context, e sqlc.GetCodeFilmEditRow) edi
 		ID: pgconv.UUIDString(e.ID), Number: int(e.Number), Kind: e.Kind, Request: e.Request, Status: e.Status,
 		SessionID: e.SessionID, Model: e.Model, Reply: e.Reply, CostUsd: e.CostUsd, BudgetUsd: e.BudgetUsd,
 		Turns: int(e.Turns), ChangedFiles: e.ChangedFiles, Voice: e.Voice, VersionID: uuidOrEmpty(e.VersionID),
-		Error: e.Error, HasSnapshot: e.HasSnapshot, Log: &logText,
+		Error: e.Error, HasSnapshot: e.HasSnapshot, Auth: e.Auth, Log: &logText,
 		CreatedAt: pgconv.TimeString(e.CreatedAt), StartedAt: pgconv.TimeString(e.StartedAt), FinishedAt: pgconv.TimeString(e.FinishedAt),
 	}
 	if e.ParentID.Valid {
@@ -118,12 +119,18 @@ func (h *Handler) editProblem(ctx context.Context, d filmDTO, needKey bool) stri
 		return capitalize(err.Error()) + "."
 	}
 	if needKey {
-		if key, _ := h.q.GetSetting(ctx, SettingAnthropicKey); strings.TrimSpace(key) == "" {
+		authSetting, _ := h.q.GetSetting(ctx, SettingClaudeAuth)
+		login := ClaudeAuth(authSetting) == AuthLogin
+		if key, _ := h.q.GetSetting(ctx, SettingAnthropicKey); !login && strings.TrimSpace(key) == "" {
 			return "Put your Anthropic API key in Settings → Code films first."
 		}
 		claudeSetting, _ := h.q.GetSetting(ctx, SettingClaude)
-		if _, err := FindClaude(claudeSetting); err != nil {
+		bin, err := FindClaude(claudeSetting)
+		if err != nil {
 			return capitalize(err.Error()) + "."
+		}
+		if login {
+			return loginProblem(h.loginStatus(ctx, bin, false))
 		}
 	}
 	return ""
@@ -285,11 +292,16 @@ func (h *Handler) createEdit(w http.ResponseWriter, r *http.Request) {
 	budgetSetting, _ := h.q.GetSetting(ctx, SettingEditBudget)
 	modelSetting, _ := h.q.GetSetting(ctx, SettingEditModel)
 	p.BudgetUsd, p.Model = EditBudget(budgetSetting), EditModel(modelSetting)
-	if over, err := spendcap.Check(ctx, h.q, p.BudgetUsd, time.Now()); err != nil {
-		log.Printf("code film edit: spend limit check: %v", err)
-	} else if over != nil {
-		writeError(w, http.StatusPaymentRequired, over.Error())
-		return
+	authSetting, _ := h.q.GetSetting(ctx, SettingClaudeAuth)
+	p.Auth = ClaudeAuth(authSetting)
+	// A login edit costs the owner no money (the subscription's quota), so the daily limit does not apply.
+	if p.Auth != AuthLogin {
+		if over, err := spendcap.Check(ctx, h.q, p.BudgetUsd, time.Now()); err != nil {
+			log.Printf("code film edit: spend limit check: %v", err)
+		} else if over != nil {
+			writeError(w, http.StatusPaymentRequired, over.Error())
+			return
+		}
 	}
 	h.startEdit(w, r, film, p)
 }
@@ -322,5 +334,54 @@ func (h *Handler) revertEdit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, msg)
 		return
 	}
-	h.startEdit(w, r, film, sqlc.CreateCodeFilmEditParams{Kind: "revert", RevertsID: target.ID})
+	h.startEdit(w, r, film, sqlc.CreateCodeFilmEditParams{Kind: "revert", RevertsID: target.ID, Auth: AuthAPIKey})
+}
+
+const loginCacheFor = 30 * time.Second
+
+// loginStatus is `claude auth status`, kept for 30 s (fresh = ask again now).
+func (h *Handler) loginStatus(ctx context.Context, bin string, fresh bool) (LoginStatus, error) {
+	h.loginMu.Lock()
+	defer h.loginMu.Unlock()
+	if !fresh && h.loginBin == bin && !h.loginAt.IsZero() && time.Since(h.loginAt) < loginCacheFor {
+		return h.loginState, h.loginErr
+	}
+	st, err := ClaudeLoginStatus(ctx, bin)
+	h.loginBin, h.loginAt, h.loginState, h.loginErr = bin, time.Now(), st, err
+	return st, err
+}
+
+// loginProblem is the sentence for the owner when the login cannot be used ("" = signed in).
+func loginProblem(st LoginStatus, err error) string {
+	switch {
+	case err != nil:
+		return "Could not check the Claude login of this computer: " + err.Error() + "."
+	case !st.LoggedIn:
+		return "Claude is not signed in on this computer: open PowerShell and run `claude auth login`, then press Check again in Settings → Code films."
+	}
+	return ""
+}
+
+// claudeAuth: GET /code-films/claude-auth is what the Settings screen shows for the login mode. It always asks claude again.
+func (h *Handler) claudeAuth(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	authSetting, _ := h.q.GetSetting(ctx, SettingClaudeAuth)
+	out := map[string]any{"auth": ClaudeAuth(authSetting), "loggedIn": false, "authMethod": "", "problem": ""}
+	claudeSetting, _ := h.q.GetSetting(ctx, SettingClaude)
+	bin, err := FindClaude(claudeSetting)
+	if err != nil {
+		out["problem"] = capitalize(err.Error()) + "."
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	st, err := h.loginStatus(ctx, bin, true)
+	out["loggedIn"], out["authMethod"] = st.LoggedIn, st.AuthMethod
+	if st.Email != "" {
+		out["email"] = st.Email
+	}
+	if st.SubscriptionType != "" {
+		out["subscriptionType"] = st.SubscriptionType
+	}
+	out["problem"] = loginProblem(st, err)
+	writeJSON(w, http.StatusOK, out)
 }

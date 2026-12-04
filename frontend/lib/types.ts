@@ -491,6 +491,8 @@ export interface Settings {
   codeFilmClaude: string;
   codeFilmEditModel: string;
   codeFilmEditBudgetUsd: string;
+  /** What Claude edits a film with: "apikey" (default, also "") or "login" (the Claude login of the computer that runs the api). */
+  codeFilmClaudeAuth: string;
 }
 
 /** What the server says about the clip store (GET /settings, `clipStore`). */
@@ -1049,6 +1051,8 @@ export interface CodeFilmEdit {
   error: string;
   /** A copy of the folder from before it ran exists, so it can be reverted. */
   hasSnapshot: boolean;
+  /** How this edit was paid: "login" = the subscription quota (costUsd is only an API-equivalent estimate). */
+  auth: "apikey" | "login";
   createdAt: string;
   startedAt: string;
   finishedAt: string;
@@ -1081,6 +1085,8 @@ export interface CodeFilm {
   /** An edit request can be sent (the folder is here, the Anthropic key and claude are set); editProblem says what is missing. */
   editReady: boolean;
   editProblem: string;
+  /** What Claude is paid with now: the API key or the login of the machine (Pro/Max quota). */
+  editAuth: "apikey" | "login";
   /** The most one edit request may cost, in USD. */
   editBudgetUsd: number;
   build: CodeFilmBuild;
@@ -1089,4 +1095,15 @@ export interface CodeFilm {
   /** Newest first. */
   versions: CodeFilmVersion[];
   uploads: CodeFilmUpload[];
+}
+
+/** GET /code-films/claude-auth: is the Claude login of the computer that runs the api usable for edits? */
+export interface ClaudeAuthStatus {
+  auth: "apikey" | "login";
+  loggedIn: boolean;
+  authMethod: string;
+  email?: string;
+  subscriptionType?: string;
+  /** Why it cannot be used ("" = fine). */
+  problem: string;
 }

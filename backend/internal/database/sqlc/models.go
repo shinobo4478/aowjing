@@ -76,6 +76,7 @@ type CodeFilmEdit struct {
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	StartedAt    pgtype.Timestamptz `json:"started_at"`
 	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+	Auth         string             `json:"auth"`
 }
 
 type CodeFilmVersion struct {
