@@ -484,6 +484,8 @@ export interface Settings {
    *  "altered or synthetic content" starts ticked when a code film is posted ("off" = unticked). */
   codeFilmRoot: string;
   youtubeSynthetic: string;
+  /** The sh that runs a film's build.sh ("" = sh on PATH, else Git Bash). */
+  codeFilmShell: string;
 }
 
 /** What the server says about the clip store (GET /settings, `clipStore`). */
@@ -973,7 +975,7 @@ export interface CodeFilmSummary {
 export interface CodeFilmVersion {
   id: string;
   number: number;
-  /** "import" (phase 2: "build"). */
+  /** "import" (from the browser) or "build" (rebuilt from the app). */
   source: string;
   videoName: string;
   sizeBytes: number;
@@ -994,8 +996,25 @@ export interface CodeFilmVersion {
   credits: string;
   buildLog: string;
   loudnessLufs: number | null;
+  /** buildLog: the output of the build that made it; loudnessLufs: the master loudness mux.sh measured (null = not stated);
+   *  readcheck: readcheck.mjs's problem lines ("" = none). */
   readcheck: string;
+  /** Source files changed in the folder WHILE it was built ("" = none, one per line). */
+  folderChanges: string;
   createdAt: string;
+}
+
+/** The build of a code film running now or run last (GET /code-films/{id}/build). */
+export interface CodeFilmBuild {
+  /** "ready", "building" or "failed" (the last build's outcome; the versions stay). */
+  status: string;
+  /** Its output, capped (the end is kept). */
+  log: string;
+  /** Why it failed ("" = it did not). */
+  error: string;
+  voice: boolean;
+  startedAt: string;
+  finishedAt: string;
 }
 
 export interface CodeFilmUpload {
@@ -1020,6 +1039,7 @@ export interface CodeFilm {
   sourceDir: string;
   /** That folder exists on the computer that runs the api, so it can be opened in its file manager. */
   sourceDirExists: boolean;
+  build: CodeFilmBuild;
   createdAt: string;
   updatedAt: string;
   /** Newest first. */

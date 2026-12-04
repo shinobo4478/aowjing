@@ -38,37 +38,43 @@ type Channel struct {
 }
 
 type CodeFilm struct {
-	ID        pgtype.UUID        `json:"id"`
-	ProfileID pgtype.UUID        `json:"profile_id"`
-	Folder    string             `json:"folder"`
-	Title     string             `json:"title"`
-	Status    string             `json:"status"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	ID              pgtype.UUID        `json:"id"`
+	ProfileID       pgtype.UUID        `json:"profile_id"`
+	Folder          string             `json:"folder"`
+	Title           string             `json:"title"`
+	Status          string             `json:"status"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	BuildLog        string             `json:"build_log"`
+	BuildError      string             `json:"build_error"`
+	BuildVoice      bool               `json:"build_voice"`
+	BuildStartedAt  pgtype.Timestamptz `json:"build_started_at"`
+	BuildFinishedAt pgtype.Timestamptz `json:"build_finished_at"`
 }
 
 type CodeFilmVersion struct {
-	ID           pgtype.UUID        `json:"id"`
-	FilmID       pgtype.UUID        `json:"film_id"`
-	Number       int32              `json:"number"`
-	Source       string             `json:"source"`
-	VideoPath    string             `json:"video_path"`
-	VideoName    string             `json:"video_name"`
-	SizeBytes    int64              `json:"size_bytes"`
-	DurationMs   int32              `json:"duration_ms"`
-	Width        int32              `json:"width"`
-	Height       int32              `json:"height"`
-	Poster       []byte             `json:"poster"`
-	PosterType   string             `json:"poster_type"`
-	Srt          string             `json:"srt"`
-	SrtName      string             `json:"srt_name"`
-	Treatment    string             `json:"treatment"`
-	Facts        string             `json:"facts"`
-	Credits      string             `json:"credits"`
-	BuildLog     string             `json:"build_log"`
-	LoudnessLufs *float64           `json:"loudness_lufs"`
-	Readcheck    string             `json:"readcheck"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	ID            pgtype.UUID        `json:"id"`
+	FilmID        pgtype.UUID        `json:"film_id"`
+	Number        int32              `json:"number"`
+	Source        string             `json:"source"`
+	VideoPath     string             `json:"video_path"`
+	VideoName     string             `json:"video_name"`
+	SizeBytes     int64              `json:"size_bytes"`
+	DurationMs    int32              `json:"duration_ms"`
+	Width         int32              `json:"width"`
+	Height        int32              `json:"height"`
+	Poster        []byte             `json:"poster"`
+	PosterType    string             `json:"poster_type"`
+	Srt           string             `json:"srt"`
+	SrtName       string             `json:"srt_name"`
+	Treatment     string             `json:"treatment"`
+	Facts         string             `json:"facts"`
+	Credits       string             `json:"credits"`
+	BuildLog      string             `json:"build_log"`
+	LoudnessLufs  *float64           `json:"loudness_lufs"`
+	Readcheck     string             `json:"readcheck"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	FolderChanges string             `json:"folder_changes"`
 }
 
 type Generation struct {

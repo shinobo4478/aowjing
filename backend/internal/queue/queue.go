@@ -6,6 +6,7 @@ package queue
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/hibiken/asynq"
 )
@@ -54,5 +55,25 @@ func (c *Client) EnqueueKeyframeRun(ctx context.Context, keyframeID string) erro
 		return err
 	}
 	_, err = c.c.EnqueueContext(ctx, asynq.NewTask(TaskKeyframeRun, payload), asynq.MaxRetry(2))
+	return err
+}
+
+// TaskCodeFilmBuild runs a code film's build.sh and stores the result as a new
+// version (internal/codefilms). Payload: CodeFilmBuildPayload.
+const TaskCodeFilmBuild = "codefilm:build"
+
+type CodeFilmBuildPayload struct {
+	FilmID string `json:"filmId"`
+	Voice  bool   `json:"voice"`
+}
+
+// EnqueueCodeFilmBuild queues a build. It is never retried (the outcome is stored on the
+// film; a build may take up to 30 minutes and waits behind another one, hence the long timeout).
+func (c *Client) EnqueueCodeFilmBuild(ctx context.Context, filmID string, voice bool) error {
+	payload, err := json.Marshal(CodeFilmBuildPayload{FilmID: filmID, Voice: voice})
+	if err != nil {
+		return err
+	}
+	_, err = c.c.EnqueueContext(ctx, asynq.NewTask(TaskCodeFilmBuild, payload), asynq.MaxRetry(0), asynq.Timeout(3*time.Hour))
 	return err
 }

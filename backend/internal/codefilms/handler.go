@@ -5,7 +5,7 @@
 // Mounted at /code-films.
 //
 // A film is one folder per profile; each import of that folder is a new VERSION
-// (phase 2's rebuild job will add versions the same way). The mp4 goes to the clip
+// (a rebuild from the app adds versions the same way, see build.go). The mp4 goes to the clip
 // store's folder with no expiry (owner's decision 2026-12-04), the poster and the
 // text files go in the row.
 package codefilms
@@ -35,7 +35,7 @@ import (
 
 const (
 	// SettingRoot is the folder on the owner's machine that holds the film folders
-	// (e.g. H:\Workspace\opuscar-project). Only recorded for phase 2 (build.sh runs there).
+	// (e.g. H:\Workspace\opuscar-project). build.sh runs in root + folder (build.go).
 	SettingRoot = "codeFilmRoot"
 	// SettingSynthetic is the default of the "altered or synthetic content" tick when posting: "off" = unticked, anything else = ticked.
 	SettingSynthetic = "youtubeSynthetic"
@@ -61,6 +61,8 @@ type Handler struct {
 	store Store
 	// openDir shows a folder in the file manager of the machine the api runs on (a field so tests do not open windows).
 	openDir func(dir string) error
+	// builds hands a rebuild to the worker (nil = no queue: builds are refused).
+	builds BuildQueue
 }
 
 func NewHandler(q *sqlc.Queries, store Store) *Handler {
@@ -77,6 +79,8 @@ func (h *Handler) Routes() http.Handler {
 	r.Delete("/{id}", h.delete)
 	r.Get("/{id}/post-draft", h.postDraft)
 	r.Post("/{id}/open-folder", h.openFolder)
+	r.Post("/{id}/build", h.build)
+	r.Get("/{id}/build", h.buildStatus)
 	r.Get("/{id}/versions/{vid}/video", h.video)
 	r.Get("/{id}/versions/{vid}/poster", h.poster)
 	r.Get("/{id}/versions/{vid}/subtitles", h.subtitles)
@@ -132,6 +136,10 @@ func (h *Handler) filmDetail(ctx context.Context, film sqlc.CodeFilm) (filmDTO, 
 		Status: film.Status, CreatedAt: pgconv.TimeString(film.CreatedAt), UpdatedAt: pgconv.TimeString(film.UpdatedAt),
 		Versions: []versionDTO{}, Uploads: []uploadDTO{},
 	}
+	d.Build = buildDTO{
+		Status: film.Status, Log: film.BuildLog, Error: film.BuildError, Voice: film.BuildVoice,
+		StartedAt: pgconv.TimeString(film.BuildStartedAt), FinishedAt: pgconv.TimeString(film.BuildFinishedAt),
+	}
 	if root, _ := h.q.GetSetting(ctx, SettingRoot); strings.TrimSpace(root) != "" {
 		d.SourceDir = filepath.Join(strings.TrimSpace(root), film.Folder)
 		d.SourceDirExists = isDir(d.SourceDir)
@@ -146,7 +154,7 @@ func (h *Handler) filmDetail(ctx context.Context, film sqlc.CodeFilm) (filmDTO, 
 			ID: vid, Number: int(v.Number), Source: v.Source, VideoName: v.VideoName, SizeBytes: v.SizeBytes,
 			DurationMs: int(v.DurationMs), Width: int(v.Width), Height: int(v.Height),
 			SrtName: v.SrtName, Srt: v.Srt, Treatment: v.Treatment, Facts: v.Facts, Credits: v.Credits,
-			BuildLog: v.BuildLog, LoudnessLufs: v.LoudnessLufs, Readcheck: v.Readcheck,
+			BuildLog: v.BuildLog, LoudnessLufs: v.LoudnessLufs, Readcheck: v.Readcheck, FolderChanges: v.FolderChanges,
 			CreatedAt: pgconv.TimeString(v.CreatedAt), VideoURL: versionURL(id, vid, "video"),
 			Sources: SourcesFrom(v.Facts), Logline: LoglineFrom(v.Treatment),
 		}
@@ -218,93 +226,40 @@ func (h *Handler) importFilm(w http.ResponseWriter, r *http.Request) {
 		fieldErr("video", "The film is larger than 300 MB.")
 		return
 	}
-
-	texts := map[string]string{}
-	for _, name := range []string{"treatment", "facts", "credits"} {
-		t, problem := readText(r, name, maxTextBytes)
-		if problem != "" {
-			fieldErr(name, problem)
-			return
-		}
-		texts[name] = t
-	}
-	srt, problem := readText(r, "srt", maxSrtBytes)
-	if problem != "" {
-		fieldErr("srt", problem)
-		return
-	}
-	srtName := ""
-	if _, sh, err := r.FormFile("srt"); err == nil {
-		srtName = filepath.Base(sh.Filename)
-	}
-	poster, posterType, problem := readPoster(r)
-	if problem != "" {
-		fieldErr("poster", problem)
-		return
-	}
-
-	// Store the film, then read its header from the stored file.
-	path, err := h.store.Put(r.Context(), "film-"+randomName(), vf)
-	if err != nil {
-		if errors.Is(err, clipstore.ErrTooLarge) {
-			fieldErr("video", "The film is larger than 300 MB.")
-			return
-		}
-		log.Printf("code film: store %s: %v", folder, err)
-		writeError(w, http.StatusInternalServerError, "Could not store the film file.")
-		return
-	}
-	keep := false
-	defer func() {
-		if !keep {
-			_ = h.store.Delete(path)
-		}
-	}()
-	f, err := h.store.Open(path)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Could not read the stored film.")
-		return
-	}
-	st, _ := f.Stat()
-	info, err := ReadMP4(f, st.Size())
-	_ = f.Close()
-	if err != nil {
-		fieldErr("video", "That file is not an MP4 film this app can read.")
-		return
-	}
-
-	film, err := h.q.GetCodeFilmByFolder(r.Context(), sqlc.GetCodeFilmByFolderParams{ProfileID: profileID, Folder: folder})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		title := TitleFrom(texts["treatment"])
-		if title == "" {
-			title = folder
-		}
-		film, err = h.q.CreateCodeFilm(r.Context(), sqlc.CreateCodeFilmParams{ProfileID: profileID, Folder: folder, Title: truncateRunes(title, maxTitleLen)})
+	in := FilmFiles{VideoName: vh.Filename, Video: vf}
+	for _, p := range []struct {
+		field string
+		max   int
+		name  *string
+		dst   *[]byte
+	}{
+		{"treatment", maxTextBytes, &in.TreatmentName, &in.Treatment}, {"facts", maxTextBytes, &in.FactsName, &in.Facts},
+		{"credits", maxTextBytes, &in.CreditsName, &in.Credits}, {"srt", maxSrtBytes, &in.SrtName, &in.Srt},
+		{"poster", maxPosterBytes, &in.PosterName, &in.Poster},
+	} {
+		f, fh, err := r.FormFile(p.field)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "Failed to save the film.")
+			continue // an optional file that is not there
+		}
+		b, err := readLimited(f, p.max)
+		_ = f.Close()
+		if err != nil {
+			fieldErr(p.field, "Could not read "+fh.Filename+".")
 			return
 		}
-	case err != nil:
-		writeError(w, http.StatusInternalServerError, "Failed to look up the film.")
+		*p.name, *p.dst = fh.Filename, b
+	}
+
+	film, err := saveVersion(r.Context(), h.q, h.store, profileID, folder, nil, in, "import", BuildFacts{})
+	var fe *fieldError
+	if errors.As(err, &fe) {
+		fieldErr(fe.Field, fe.Msg)
 		return
 	}
-	number, err := h.q.NextCodeFilmVersionNumber(r.Context(), film.ID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Failed to number the version.")
+		writeError(w, http.StatusInternalServerError, "Import failed: "+err.Error()+".")
 		return
 	}
-	if _, err := h.q.CreateCodeFilmVersion(r.Context(), sqlc.CreateCodeFilmVersionParams{
-		FilmID: film.ID, Number: number, Source: "import", VideoPath: path, VideoName: filepath.Base(vh.Filename),
-		SizeBytes: st.Size(), DurationMs: int32(info.DurationMs), Width: int32(info.Width), Height: int32(info.Height),
-		Poster: poster, PosterType: posterType, Srt: srt, SrtName: srtName,
-		Treatment: texts["treatment"], Facts: texts["facts"], Credits: texts["credits"],
-	}); err != nil {
-		writeError(w, http.StatusInternalServerError, "Failed to save the version.")
-		return
-	}
-	keep = true
-	_ = h.q.TouchCodeFilm(r.Context(), film.ID)
 	d, err := h.filmDetail(r.Context(), film)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Imported, but failed to reload the film.")
@@ -324,47 +279,6 @@ func FolderProblem(folder string) string {
 		return "The folder name may not hold / \\ or :."
 	}
 	return ""
-}
-
-// readText reads an optional text part (UTF-8, a byte-order mark dropped, CRLF kept as LF).
-func readText(r *http.Request, field string, max int64) (string, string) {
-	f, h, err := r.FormFile(field)
-	if err != nil {
-		return "", ""
-	}
-	defer f.Close()
-	if h.Size > max {
-		return "", "The file " + h.Filename + " is too large."
-	}
-	b, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil || int64(len(b)) > max {
-		return "", "Could not read " + h.Filename + "."
-	}
-	b = []byte(strings.TrimPrefix(string(b), "\ufeff"))
-	if !utf8.Valid(b) {
-		return "", h.Filename + " is not UTF-8 text."
-	}
-	return strings.ReplaceAll(string(b), "\r\n", "\n"), ""
-}
-
-func readPoster(r *http.Request) ([]byte, string, string) {
-	f, h, err := r.FormFile("poster")
-	if err != nil {
-		return nil, "", ""
-	}
-	defer f.Close()
-	if h.Size > maxPosterBytes {
-		return nil, "", "The poster is larger than 8 MB."
-	}
-	b, err := io.ReadAll(io.LimitReader(f, maxPosterBytes+1))
-	if err != nil || len(b) > maxPosterBytes {
-		return nil, "", "Could not read the poster."
-	}
-	ct := http.DetectContentType(b)
-	if ct != "image/jpeg" && ct != "image/png" {
-		return nil, "", "The poster must be a JPG or PNG picture."
-	}
-	return b, ct, ""
 }
 
 func randomName() string {
@@ -623,40 +537,43 @@ type filmDTO struct {
 	Folder    string `json:"folder"`
 	Title     string `json:"title"`
 	Status    string `json:"status"`
-	// SourceDir is codeFilmRoot + folder ("" while no root is set): where phase 2 will build.
+	// SourceDir is codeFilmRoot + folder ("" while no root is set): where build.sh runs.
 	SourceDir string `json:"sourceDir"`
 	// SourceDirExists: that folder is on the machine the api runs on, so "open folder" can show it.
-	SourceDirExists bool         `json:"sourceDirExists"`
-	CreatedAt       string       `json:"createdAt"`
-	UpdatedAt       string       `json:"updatedAt"`
-	Versions        []versionDTO `json:"versions"`
-	Uploads         []uploadDTO  `json:"uploads"`
+	SourceDirExists bool `json:"sourceDirExists"`
+	// Build is the build running now or run last (Status "" fields empty when never built).
+	Build     buildDTO     `json:"build"`
+	CreatedAt string       `json:"createdAt"`
+	UpdatedAt string       `json:"updatedAt"`
+	Versions  []versionDTO `json:"versions"`
+	Uploads   []uploadDTO  `json:"uploads"`
 }
 
 type versionDTO struct {
-	ID           string   `json:"id"`
-	Number       int      `json:"number"`
-	Source       string   `json:"source"`
-	VideoName    string   `json:"videoName"`
-	SizeBytes    int64    `json:"sizeBytes"`
-	DurationMs   int      `json:"durationMs"`
-	Width        int      `json:"width"`
-	Height       int      `json:"height"`
-	VideoURL     string   `json:"videoUrl"`
-	FileMissing  bool     `json:"fileMissing"`
-	PosterURL    string   `json:"posterUrl"`
-	SrtURL       string   `json:"srtUrl"`
-	SrtName      string   `json:"srtName"`
-	Srt          string   `json:"srt"`
-	Treatment    string   `json:"treatment"`
-	Logline      string   `json:"logline"`
-	Facts        string   `json:"facts"`
-	Sources      []string `json:"sources"`
-	Credits      string   `json:"credits"`
-	BuildLog     string   `json:"buildLog"`
-	LoudnessLufs *float64 `json:"loudnessLufs"`
-	Readcheck    string   `json:"readcheck"`
-	CreatedAt    string   `json:"createdAt"`
+	ID            string   `json:"id"`
+	Number        int      `json:"number"`
+	Source        string   `json:"source"`
+	VideoName     string   `json:"videoName"`
+	SizeBytes     int64    `json:"sizeBytes"`
+	DurationMs    int      `json:"durationMs"`
+	Width         int      `json:"width"`
+	Height        int      `json:"height"`
+	VideoURL      string   `json:"videoUrl"`
+	FileMissing   bool     `json:"fileMissing"`
+	PosterURL     string   `json:"posterUrl"`
+	SrtURL        string   `json:"srtUrl"`
+	SrtName       string   `json:"srtName"`
+	Srt           string   `json:"srt"`
+	Treatment     string   `json:"treatment"`
+	Logline       string   `json:"logline"`
+	Facts         string   `json:"facts"`
+	Sources       []string `json:"sources"`
+	Credits       string   `json:"credits"`
+	BuildLog      string   `json:"buildLog"`
+	LoudnessLufs  *float64 `json:"loudnessLufs"`
+	Readcheck     string   `json:"readcheck"`
+	FolderChanges string   `json:"folderChanges"`
+	CreatedAt     string   `json:"createdAt"`
 }
 
 type uploadDTO struct {

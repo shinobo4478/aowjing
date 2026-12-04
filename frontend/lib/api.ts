@@ -7,6 +7,7 @@
 import type {
   Channel,
   CodeFilm,
+  CodeFilmBuild,
   CodeFilmSummary,
   ChannelInput,
   Dashboard,
@@ -1163,6 +1164,19 @@ export function deleteCodeFilm(id: string) {
 /** Shows the film's source folder in the file manager of the computer that runs the api. */
 export function openCodeFilmFolder(id: string) {
   return request<{ opened: string }>(`/code-films/${id}/open-folder`, { method: "POST" });
+}
+
+/** Rebuilds the film from its folder (build.sh, run by the worker). */
+export function buildCodeFilm(id: string, voice: boolean) {
+  return request<{ film: CodeFilm }>(`/code-films/${id}/build`, {
+    method: "POST",
+    body: JSON.stringify({ voice }),
+  }).then((r) => r.film);
+}
+
+/** The build running now or run last (polled while it runs). */
+export function getCodeFilmBuild(id: string) {
+  return request<CodeFilmBuild>(`/code-films/${id}/build`);
 }
 
 export function getCodeFilmPostDraft(id: string, versionId: string) {

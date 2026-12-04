@@ -603,3 +603,18 @@ ALTER TABLE youtube_uploads DROP CONSTRAINT IF EXISTS youtube_uploads_one_source
 ALTER TABLE youtube_uploads
     ADD CONSTRAINT youtube_uploads_one_source CHECK (num_nonnulls(generation_id, code_film_version_id) = 1);
 CREATE INDEX IF NOT EXISTS youtube_uploads_code_film_version_id_idx ON youtube_uploads (code_film_version_id) WHERE code_film_version_id IS NOT NULL;
+
+-- Code films phase 2 (2026-12-04): rebuilding a film from the app. A worker job runs `sh build.sh`
+-- in codeFilmRoot + folder; a successful build adds a version (source 'build').
+-- code_films.status: 'ready' | 'building' | 'failed' (the LAST build's outcome; the versions stay).
+-- build_log: the output of the build running now or run last (capped, its end kept);
+-- build_error: why the last build failed ('' = it did not); build_voice: it ran with VOICE=1.
+-- code_film_versions.folder_changes: source files the owner changed in the folder WHILE the
+-- build ran ('' = none), so the film may not match the folder.
+ALTER TABLE code_films
+    ADD COLUMN IF NOT EXISTS build_log text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS build_error text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS build_voice boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS build_started_at timestamptz,
+    ADD COLUMN IF NOT EXISTS build_finished_at timestamptz;
+ALTER TABLE code_film_versions ADD COLUMN IF NOT EXISTS folder_changes text NOT NULL DEFAULT '';
