@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/shinobo4478/aowjing/backend/internal/generate"
+	"github.com/shinobo4478/aowjing/backend/internal/studio"
 )
 
 // Proposals for a workflow (internal/workflows): after a draft exists, the same LLM
@@ -36,6 +37,9 @@ type CastProposal struct {
 	Note      string // English, what must stay fixed (sent to the picture model as typed)
 	PictureEn string // English: a reference picture of this subject alone
 	PictureTh string
+	// Call is the member's call name: the English words every English prompt uses for it ("the older sister").
+	// "" when the model gave none usable (too long, Thai letters, or the same as another member's).
+	Call string
 }
 
 // CastRequest asks for a cast.
@@ -83,12 +87,13 @@ type ScenesProposal struct {
 const castSystem = `You design the recurring CAST of a short vertical video: the few subjects whose look must stay the same from shot to shot (a person, an animal, an object). You reply with JSON only: no prose, no markdown, no code fences.
 
 The JSON has this shape:
-{"members": [{"role": string, "name": string, "note": string, "picturePrompt": string, "picturePromptTh": string}]}
+{"members": [{"role": string, "name": string, "callName": string, "note": string, "picturePrompt": string, "picturePromptTh": string}]}
 
 Rules:
 - Propose only what the story needs, as few as possible, never more than the number asked. Never invent a subject that no shot uses. Do not repeat a subject that is already in the existing cast.
 - "role" is one of: "hero" (the lead character; at most one), "costar" (another character: a person or an animal), "prop" (an object that must look the same every time). NEVER propose a place or location: the places of the video are planned in a separate step.
 - "name": a short name for the owner to read, in the language of the owner's idea (Thai if the idea is Thai).
+- "callName": English, two to four words starting with "the": the words every English prompt of the video will use for this member, saying what it is in THIS story ("the older sister", "the coach", "the spacecraft", "the green bottle"), never a name and never its looks in detail. Every member's call name differs from every other member's, and from the call names of the existing cast. Two members of the same kind must be told apart by it ("the older sister" and "the younger sister", never "the sister" twice).
 - "note": English, at most 150 characters: only what must stay fixed and can be seen (clothes and their colours, hair, build, a state such as "cap open"). It is sent to the picture model exactly as written. No Thai letters.
 - "picturePrompt": English. A reference picture of THIS subject ALONE: a person or an animal standing facing the camera, full body, relaxed neutral pose, on a plain neutral light background; an object alone on a plain background, shown in the state the story needs; a place with nobody in it. One subject per picture. Describe the look concretely (age, build, clothes, colours, material). No text, logos or readable writing anywhere. Never write a negative ("no", "not", "without", "empty"). Never use a style word ("photo", "photograph", "3D", "cartoon", "illustration", "realistic", "cinematic"): the studio adds the style itself.
 - PEOPLE ARE THAI by default. Unless the owner's idea or the channel notes name another origin, every PERSON (a hero or a co-star who is a person) has a Thai appearance, and you say so in both "picturePrompt" and "note" ("a Thai man in his fifties", "a Thai woman with long black hair"). Never leave a person's origin unstated: the picture model would choose one.
@@ -138,7 +143,11 @@ func castPrompt(r CastRequest) string {
 	if len(r.Existing) > 0 {
 		s.WriteString("\nThe cast that already exists (do not propose these again):\n")
 		for _, c := range r.Existing {
-			fmt.Fprintf(&s, "- %s: %q\n", c.Role, c.Name)
+			if c.Call != "" {
+				fmt.Fprintf(&s, "- %s: %q, call name %q\n", c.Role, c.Name, c.Call)
+			} else {
+				fmt.Fprintf(&s, "- %s: %q\n", c.Role, c.Name)
+			}
 		}
 	}
 	if r.Review {
@@ -167,23 +176,27 @@ func scenesPrompt(r ScenesRequest) string {
 	return s.String()
 }
 
+// rawCastMember is one member as the model wrote it.
+type rawCastMember struct {
+	Role            string `json:"role"`
+	Name            string `json:"name"`
+	CallName        string `json:"callName"`
+	Note            string `json:"note"`
+	PicturePrompt   string `json:"picturePrompt"`
+	PicturePromptTh string `json:"picturePromptTh"`
+}
+
 // parseCast reads the model's reply. A usable member has a known role, a name, an
 // English note and picture prompt without Thai letters, and a Thai twin of the picture
 // prompt. A second hero becomes a co-star; members past max are dropped; a reply with
 // none usable is an error.
-func parseCast(raw string, max int) ([]CastProposal, error) {
+func parseCast(raw string, max int, existing []CastNote) ([]CastProposal, error) {
 	start, end := strings.Index(raw, "{"), strings.LastIndex(raw, "}")
 	if start < 0 || end <= start {
 		return nil, errors.New("the model did not answer with JSON")
 	}
 	var r struct {
-		Members []struct {
-			Role            string `json:"role"`
-			Name            string `json:"name"`
-			Note            string `json:"note"`
-			PicturePrompt   string `json:"picturePrompt"`
-			PicturePromptTh string `json:"picturePromptTh"`
-		} `json:"members"`
+		Members []rawCastMember `json:"members"`
 	}
 	if err := json.Unmarshal([]byte(raw[start:end+1]), &r); err != nil {
 		return nil, fmt.Errorf("the model's JSON could not be read: %w", err)
@@ -226,7 +239,38 @@ func parseCast(raw string, max int) ([]CastProposal, error) {
 	if max > 0 && len(out) > max {
 		out = out[:max]
 	}
+	keepCallNames(out, r.Members, existing)
 	return out, nil
+}
+
+// keepCallNames sets each proposal's call name from the reply when it is usable: it passes the studio's check
+// (English, short, no quotes) and is not the same as an existing member's or an earlier proposal's. A call name
+// that is not usable is left empty: the owner can type one, and Draft / the fit to the cast can give one later.
+func keepCallNames(out []CastProposal, raw []rawCastMember, existing []CastNote) {
+	calls := map[string]string{} // name -> call name, from the reply
+	for _, m := range raw {
+		calls[strings.TrimSpace(m.Name)] = strings.TrimSpace(m.CallName)
+	}
+	taken := func(c string, upto int) bool {
+		for _, e := range existing {
+			if studio.SameCallName(e.Call, c) {
+				return true
+			}
+		}
+		for j := 0; j < upto; j++ {
+			if studio.SameCallName(out[j].Call, c) {
+				return true
+			}
+		}
+		return false
+	}
+	for i := range out {
+		c := calls[out[i].Name]
+		if c == "" || studio.CallNameProblem(c) != "" || taken(c, i) {
+			continue
+		}
+		out[i].Call = c
+	}
 }
 
 // parseScenes reads the model's reply: English scenes with no Thai letters and a Thai
@@ -287,7 +331,7 @@ func askTwice[T any](ctx context.Context, llm generate.LLM, req generate.LLMRequ
 
 func castFrom(ctx context.Context, llm generate.LLM, model string, r CastRequest) (CastProposals, error) {
 	req := generate.LLMRequest{Model: model, System: castSystem, Prompt: castPrompt(r), MaxTokens: 3000, Temperature: 0.7}
-	members, spent, err := askTwice(ctx, llm, req, func(s string) ([]CastProposal, error) { return parseCast(s, r.Max) })
+	members, spent, err := askTwice(ctx, llm, req, func(s string) ([]CastProposal, error) { return parseCast(s, r.Max, r.Existing) })
 	if err != nil {
 		return CastProposals{}, err
 	}

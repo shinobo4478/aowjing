@@ -40,7 +40,7 @@ func TestParseCast(t *testing.T) {
 	 {"role":"costar","name":"ไทย","note":"ภาษาไทย","picturePrompt":"A dog.","picturePromptTh":"สุนัข"},
 	 {"role":"costar","name":"ภาพไทย","note":"","picturePrompt":"สุนัขสีน้ำตาล","picturePromptTh":"สุนัข"},
 	 {"role":"place","name":"สนาม","note":"","picturePrompt":"An empty court.","picturePromptTh":"english only"}]}`
-	got, err := parseCast(raw, 3)
+	got, err := parseCast(raw, 3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,10 +49,10 @@ func TestParseCast(t *testing.T) {
 	if len(got) != 3 || got[0].Role != "hero" || got[1].Role != "costar" || got[2].Role != "prop" {
 		t.Fatalf("got %+v", got)
 	}
-	if _, err := parseCast(`{"members":[{"role":"villain","name":"x","picturePrompt":"y","picturePromptTh":"ย"}]}`, 3); err == nil || !strings.Contains(err.Error(), "unknown role") {
+	if _, err := parseCast(`{"members":[{"role":"villain","name":"x","picturePrompt":"y","picturePromptTh":"ย"}]}`, 3, nil); err == nil || !strings.Contains(err.Error(), "unknown role") {
 		t.Errorf("no usable member must say why: %v", err)
 	}
-	if _, err := parseCast("no json", 3); err == nil {
+	if _, err := parseCast("no json", 3, nil); err == nil {
 		t.Error("a reply with no JSON must be an error")
 	}
 }
@@ -102,7 +102,7 @@ func TestFakeLLMProposes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m, err := parseCast(res.Text, 3); err != nil || len(m) != 2 {
+	if m, err := parseCast(res.Text, 3, nil); err != nil || len(m) != 2 {
 		t.Fatalf("the fake cast is not usable: %v %+v", err, m)
 	}
 	res, err = fakeLLM{}.Complete(context.Background(), generate.LLMRequest{Prompt: scenesPrompt(ScenesRequest{Count: 2})})

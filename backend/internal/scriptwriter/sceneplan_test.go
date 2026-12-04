@@ -120,7 +120,7 @@ func TestCastNeverProposesAPlace(t *testing.T) {
 	raw := `{"members":[
 	 {"role":"place","name":"สนาม","note":"","picturePrompt":"A court.","picturePromptTh":"สนาม"},
 	 {"role":"prop","name":"กระติก","note":"green","picturePrompt":"A bottle.","picturePromptTh":"กระติก"}]}`
-	got, err := parseCast(raw, 3)
+	got, err := parseCast(raw, 3, nil)
 	if err != nil || len(got) != 1 || got[0].Role != "prop" {
 		t.Fatalf("a place must be dropped: %+v %v", got, err)
 	}

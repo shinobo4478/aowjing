@@ -104,7 +104,7 @@ func TestReviewCastPromptAsksForExactlyOneReviewer(t *testing.T) {
 		t.Errorf("the ordinary cast prompt changed:\n%s", q)
 	}
 	// Only one member survives even if the model returns two.
-	members, err := parseCast(`{"members":[{"role":"hero","name":"มะลิ","note":"a Thai woman","picturePrompt":"A Thai woman standing.","picturePromptTh":"ผู้หญิงไทยยืน"},{"role":"prop","name":"ขวด","note":"bottle","picturePrompt":"A bottle.","picturePromptTh":"ขวด"}]}`, 1)
+	members, err := parseCast(`{"members":[{"role":"hero","name":"มะลิ","note":"a Thai woman","picturePrompt":"A Thai woman standing.","picturePromptTh":"ผู้หญิงไทยยืน"},{"role":"prop","name":"ขวด","note":"bottle","picturePrompt":"A bottle.","picturePromptTh":"ขวด"}]}`, 1, nil)
 	if err != nil || len(members) != 1 || members[0].Role != "hero" {
 		t.Fatalf("parseCast with max 1: %+v %v", members, err)
 	}

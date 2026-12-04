@@ -869,6 +869,8 @@ export interface ShotVoice {
 export interface WorkflowCastProposal {
   role: "hero" | "costar" | "prop" | "place";
   name: string;
+  /** English words every English prompt uses for this member ("the older sister"); "" or missing = none. */
+  callName?: string;
   note: string;
   /** What the reference picture shows (English, for the image model) and its Thai. */
   pictureEn: string;
@@ -877,6 +879,8 @@ export interface WorkflowCastProposal {
   include: boolean;
   /** The candidate picture the owner chose ("" = not chosen yet). */
   chosenImageId: string;
+  /** The chosen picture is the owner's own photo used as it is (realistic profiles): "make pictures" leaves it alone. */
+  fromPhoto?: boolean;
 }
 
 /** One scene option: the place only (English, with its Thai twin). */

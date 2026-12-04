@@ -947,7 +947,7 @@ export function deleteWorkflow(id: string) {
  *  the model's reply (`costUsd`). */
 export function proposeWorkflowCast(id: string, review = false) {
   return request<{
-    members: { role: WorkflowCastProposal["role"]; name: string; note: string; pictureEn: string; pictureTh: string }[];
+    members: { role: WorkflowCastProposal["role"]; name: string; callName: string; note: string; pictureEn: string; pictureTh: string }[];
     costUsd: number;
     model: string;
     room: number;
