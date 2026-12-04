@@ -250,7 +250,7 @@ func (h *Handler) importFilm(w http.ResponseWriter, r *http.Request) {
 		*p.name, *p.dst = fh.Filename, b
 	}
 
-	film, err := saveVersion(r.Context(), h.q, h.store, profileID, folder, nil, in, "import", BuildFacts{})
+	film, _, err := saveVersion(r.Context(), h.q, h.store, profileID, folder, nil, in, "import", BuildFacts{})
 	var fe *fieldError
 	if errors.As(err, &fe) {
 		fieldErr(fe.Field, fe.Msg)

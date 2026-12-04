@@ -52,6 +52,32 @@ type CodeFilm struct {
 	BuildFinishedAt pgtype.Timestamptz `json:"build_finished_at"`
 }
 
+type CodeFilmEdit struct {
+	ID           pgtype.UUID        `json:"id"`
+	FilmID       pgtype.UUID        `json:"film_id"`
+	Number       int32              `json:"number"`
+	Kind         string             `json:"kind"`
+	Request      string             `json:"request"`
+	ParentID     pgtype.UUID        `json:"parent_id"`
+	RevertsID    pgtype.UUID        `json:"reverts_id"`
+	Status       string             `json:"status"`
+	SessionID    string             `json:"session_id"`
+	Model        string             `json:"model"`
+	Reply        string             `json:"reply"`
+	CostUsd      *float64           `json:"cost_usd"`
+	BudgetUsd    float64            `json:"budget_usd"`
+	Turns        int32              `json:"turns"`
+	Log          string             `json:"log"`
+	ChangedFiles string             `json:"changed_files"`
+	Voice        bool               `json:"voice"`
+	Snapshot     []byte             `json:"snapshot"`
+	VersionID    pgtype.UUID        `json:"version_id"`
+	Error        string             `json:"error"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	StartedAt    pgtype.Timestamptz `json:"started_at"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+}
+
 type CodeFilmVersion struct {
 	ID            pgtype.UUID        `json:"id"`
 	FilmID        pgtype.UUID        `json:"film_id"`

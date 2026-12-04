@@ -618,3 +618,39 @@ ALTER TABLE code_films
     ADD COLUMN IF NOT EXISTS build_started_at timestamptz,
     ADD COLUMN IF NOT EXISTS build_finished_at timestamptz;
 ALTER TABLE code_film_versions ADD COLUMN IF NOT EXISTS folder_changes text NOT NULL DEFAULT '';
+
+-- Code films phase 3 (2026-12-04): edit a film from the web. Each request runs Claude Code headless
+-- (`claude -p`, restricted to file tools) in codeFilmRoot + folder, then the phase 2 build; the result is a
+-- new version (version_id). kind 'revert' puts the folder back as it was before another edit (reverts_id)
+-- and builds again. snapshot: a zip of the folder's source files taken just before this edit ran (what a
+-- revert of it restores). session_id: Claude's conversation, continued by a follow-up (parent_id).
+-- cost_usd: what Claude's JSON reported (NULL until it ends); budget_usd: the cap it was given, counted in
+-- the daily limit while the cost is not known yet.
+CREATE TABLE IF NOT EXISTS code_film_edits (
+    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    film_id       uuid        NOT NULL REFERENCES code_films (id) ON DELETE CASCADE,
+    number        integer     NOT NULL,
+    kind          text        NOT NULL DEFAULT 'edit' CHECK (kind IN ('edit', 'revert')),
+    request       text        NOT NULL DEFAULT '',
+    parent_id     uuid        REFERENCES code_film_edits (id) ON DELETE SET NULL,
+    reverts_id    uuid        REFERENCES code_film_edits (id) ON DELETE SET NULL,
+    status        text        NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'editing', 'building', 'done', 'failed')),
+    session_id    text        NOT NULL DEFAULT '',
+    model         text        NOT NULL DEFAULT '',
+    reply         text        NOT NULL DEFAULT '',
+    cost_usd      double precision,
+    budget_usd    double precision NOT NULL DEFAULT 0,
+    turns         integer     NOT NULL DEFAULT 0,
+    log           text        NOT NULL DEFAULT '',
+    changed_files text        NOT NULL DEFAULT '',
+    voice         boolean     NOT NULL DEFAULT false,
+    snapshot      bytea,
+    version_id    uuid        REFERENCES code_film_versions (id) ON DELETE SET NULL,
+    error         text        NOT NULL DEFAULT '',
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    started_at    timestamptz,
+    finished_at   timestamptz,
+    UNIQUE (film_id, number)
+);
+CREATE INDEX IF NOT EXISTS code_film_edits_created_at_idx ON code_film_edits (created_at);
+-- code_films.status gains 'editing' (Claude is changing the folder; then 'building' as in phase 2).
