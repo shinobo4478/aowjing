@@ -19,6 +19,7 @@ import (
 // BuildQueue hands a build to the worker (queue.Client).
 type BuildQueue interface {
 	EnqueueCodeFilmBuild(ctx context.Context, filmID string, voice bool) error
+	EnqueueCodeFilmEdit(ctx context.Context, editID string) error
 }
 
 // WithQueue lets the handler start builds (without it POST /build answers 503).

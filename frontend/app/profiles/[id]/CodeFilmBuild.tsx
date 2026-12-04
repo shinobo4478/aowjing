@@ -20,8 +20,9 @@ export const logStyle = {
   background: "rgba(127,127,127,0.10)",
 } as const;
 
-/** The film's status as a tag: ready / building / failed (the last build's outcome). */
+/** The film's status as a tag: ready / editing (Claude is changing the folder) / building / failed (the last build's outcome). */
 export function FilmStatusTag({ status }: { status: string }) {
+  if (status === "editing") return <Tag color="processing">Claude กำลังแก้…</Tag>;
   if (status === "building") return <Tag color="processing">กำลัง build…</Tag>;
   if (status === "failed") return <Tag color="error">build ล่าสุดไม่สำเร็จ</Tag>;
   return <Tag color="green">พร้อม</Tag>;
@@ -77,6 +78,8 @@ export default function BuildPanel({ film, onFinished }: { film: CodeFilm; onFin
   const [starting, setStarting] = useState(false);
   const [, tick] = useState(0);
   const running = build.status === "building";
+  // Claude is changing the folder (an edit request): a build now would wait for it.
+  const editing = film.status === "editing";
 
   // Poll the small status reply while it runs; reload the film when it ends.
   useEffect(() => {
@@ -150,9 +153,9 @@ export default function BuildPanel({ film, onFinished }: { film: CodeFilm; onFin
           }
           okText="Build"
           onConfirm={start}
-          disabled={running}
+          disabled={running || editing}
         >
-          <Button type="primary" loading={starting} disabled={running}>
+          <Button type="primary" loading={starting} disabled={running || editing}>
             🔨 Build ใหม่
           </Button>
         </Popconfirm>

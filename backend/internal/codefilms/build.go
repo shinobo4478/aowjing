@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/pgconv"
@@ -82,11 +83,13 @@ type Builder struct {
 	q     *sqlc.Queries
 	store Store
 	limit time.Duration
-	mu    sync.Mutex
+	// editLimit is how long one Claude run may take (a field so tests can shorten it).
+	editLimit time.Duration
+	mu        sync.Mutex
 }
 
 func NewBuilder(q *sqlc.Queries, store Store) *Builder {
-	return &Builder{q: q, store: store, limit: BuildLimit}
+	return &Builder{q: q, store: store, limit: BuildLimit, editLimit: EditLimit}
 }
 
 // FailInterrupted marks builds left "building" by a worker that stopped. Called when the worker starts.
@@ -110,40 +113,58 @@ func (b *Builder) Run(ctx context.Context, filmID string, voice bool) error {
 
 	// DB writes after the build use a context that a worker shutdown does not cancel.
 	dbctx := context.WithoutCancel(ctx)
-	fail := func(out *logTail, msg string) error {
-		logText := ""
-		if out != nil {
-			logText = out.String()
-		}
-		if err := b.q.FinishCodeFilmBuild(dbctx, sqlc.FinishCodeFilmBuildParams{ID: id, Status: "failed", BuildLog: logText, BuildError: msg}); err != nil {
-			log.Printf("code film build %s: record failure: %v", filmID, err)
-		}
-		log.Printf("code film build %s: failed: %s", filmID, msg)
-		return nil
-	}
-
-	film, err := b.q.GetCodeFilm(ctx, id)
-	if err != nil {
-		return nil
-	}
 	if err := b.q.RunningCodeFilmBuild(ctx, sqlc.RunningCodeFilmBuildParams{ID: id, BuildLog: ""}); err != nil {
-		return fail(nil, "Could not start: "+err.Error())
+		b.finishFilm(dbctx, id, "failed", "", "Could not start: "+err.Error())
+		return nil
 	}
-	root, _ := b.q.GetSetting(ctx, SettingRoot)
-	if strings.TrimSpace(root) == "" {
-		return fail(nil, "Set the film root folder in Settings → Code films first.")
+	_, logText, err := b.buildLocked(ctx, id, voice, "build")
+	switch {
+	case errors.Is(err, errFilmGone):
+	case err != nil:
+		b.finishFilm(dbctx, id, "failed", logText, err.Error())
+	default:
+		b.finishFilm(dbctx, id, "ready", logText, "")
 	}
-	dir := filepath.Join(strings.TrimSpace(root), film.Folder)
-	if !isDir(dir) {
-		return fail(nil, "The folder "+dir+" is not on the computer that runs the worker.")
+	return nil
+}
+
+// errFilmGone: the film was deleted while it was worked on (nothing is stored).
+var errFilmGone = errors.New("the film was deleted")
+
+// finishFilm records the outcome of the film's build (or edit) on the film.
+func (b *Builder) finishFilm(ctx context.Context, id pgtype.UUID, status, logText, msg string) {
+	if err := b.q.FinishCodeFilmBuild(ctx, sqlc.FinishCodeFilmBuildParams{ID: id, Status: status, BuildLog: logText, BuildError: msg}); err != nil {
+		log.Printf("code film %s: record %s: %v", pgconv.UUIDString(id), status, err)
+	}
+	if msg != "" {
+		log.Printf("code film %s: %s: %s", pgconv.UUIDString(id), status, msg)
+	}
+}
+
+// buildLocked runs build.sh in the film's folder (b.mu held, the film marked building) and stores
+// a success as a new version with the given source ('build', 'edit', 'revert'). It returns that
+// version's id and the build's log; the error is a sentence for the owner (errFilmGone when the
+// film was deleted meanwhile). The film's status is left to the caller.
+func (b *Builder) buildLocked(ctx context.Context, id pgtype.UUID, voice bool, source string) (pgtype.UUID, string, error) {
+	dbctx := context.WithoutCancel(ctx)
+	film, err := b.q.GetCodeFilm(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pgtype.UUID{}, "", errFilmGone
+	}
+	if err != nil {
+		return pgtype.UUID{}, "", errors.New("Could not load the film: " + err.Error())
+	}
+	dir, err := b.filmDir(ctx, film)
+	if err != nil {
+		return pgtype.UUID{}, "", err
 	}
 	if st, err := os.Stat(filepath.Join(dir, "build.sh")); err != nil || st.IsDir() {
-		return fail(nil, "The folder "+dir+" has no build.sh.")
+		return pgtype.UUID{}, "", errors.New("The folder " + dir + " has no build.sh.")
 	}
 	shSetting, _ := b.q.GetSetting(ctx, SettingShell)
 	shell, err := FindShell(shSetting)
 	if err != nil {
-		return fail(nil, capitalize(err.Error())+".")
+		return pgtype.UUID{}, "", errors.New(capitalize(err.Error()) + ".")
 	}
 
 	out := newLogTail(maxLogBytes)
@@ -175,7 +196,7 @@ func (b *Builder) Run(ctx context.Context, filmID string, voice bool) error {
 	fmt.Fprintf(out, "\n[%s]\n", time.Since(started).Round(time.Second))
 
 	if runErr != nil {
-		return fail(out, runErr.Error())
+		return pgtype.UUID{}, out.String(), runErr
 	}
 
 	facts := BuildFacts{LoudnessLufs: out.loudness, Readcheck: strings.Join(out.readcheck, "\n")}
@@ -184,25 +205,36 @@ func (b *Builder) Run(ctx context.Context, filmID string, voice bool) error {
 
 	files, closer, err := FilesFromDir(dir, film.Folder)
 	if err != nil {
-		return fail(out, "The build finished but its folder could not be read: "+err.Error())
+		return pgtype.UUID{}, facts.Log, errors.New("The build finished but its folder could not be read: " + err.Error())
 	}
 	defer closer.Close()
 	// The film may have been deleted while it built: then nothing is stored.
 	film, err = b.q.GetCodeFilm(dbctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return pgtype.UUID{}, facts.Log, errFilmGone
 	}
 	if err != nil {
-		return fail(out, "Could not reload the film: "+err.Error())
+		return pgtype.UUID{}, facts.Log, errors.New("Could not reload the film: " + err.Error())
 	}
-	if _, err := saveVersion(dbctx, b.q, b.store, film.ProfileID, film.Folder, &film, files, "build", facts); err != nil {
-		return fail(out, "The build finished but its film could not be kept: "+err.Error())
+	_, vid, err := saveVersion(dbctx, b.q, b.store, film.ProfileID, film.Folder, &film, files, source, facts)
+	if err != nil {
+		return pgtype.UUID{}, facts.Log, errors.New("The build finished but its film could not be kept: " + err.Error())
 	}
-	if err := b.q.FinishCodeFilmBuild(dbctx, sqlc.FinishCodeFilmBuildParams{ID: id, Status: "ready", BuildLog: facts.Log}); err != nil {
-		log.Printf("code film build %s: record success: %v", filmID, err)
+	log.Printf("code film %s: %s done in %s", pgconv.UUIDString(id), source, time.Since(started).Round(time.Second))
+	return vid, facts.Log, nil
+}
+
+// filmDir is codeFilmRoot + the film's folder, when it is on this machine.
+func (b *Builder) filmDir(ctx context.Context, film sqlc.CodeFilm) (string, error) {
+	root, _ := b.q.GetSetting(ctx, SettingRoot)
+	if strings.TrimSpace(root) == "" {
+		return "", errors.New("Set the film root folder in Settings → Code films first.")
 	}
-	log.Printf("code film build %s: done in %s", filmID, time.Since(started).Round(time.Second))
-	return nil
+	dir := filepath.Join(strings.TrimSpace(root), film.Folder)
+	if !isDir(dir) {
+		return "", errors.New("The folder " + dir + " is not on the computer that runs the worker.")
+	}
+	return dir, nil
 }
 
 // runBuild runs build.sh and says why it failed (nil = exit code 0).
@@ -372,9 +404,28 @@ const maxSnapshotFiles = 20000
 // the narration is voiced again) and caches (.git, node_modules, __pycache__).
 func snapshot(dir, folder string, voice bool) map[string]fileStamp {
 	m := map[string]fileStamp{}
-	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || len(m) >= maxSnapshotFiles {
-			return filepath.SkipDir
+	_ = walkSource(dir, voice, func(rel string, info fs.FileInfo) bool {
+		if len(m) >= maxSnapshotFiles {
+			return false
+		}
+		m[rel] = fileStamp{info.Size(), info.ModTime()}
+		return true
+	})
+	return m
+}
+
+// walkSource calls fn with each SOURCE file of a film folder (slash path relative to dir):
+// everything except what build.sh writes (out/, stills/, the top-level .mp4, poster and .srt
+// files, and vo/ when skipVoice: the narration is voiced again) and caches (.git, node_modules,
+// __pycache__). fn returns false to stop.
+func walkSource(dir string, skipVoice bool, fn func(rel string, info fs.FileInfo) bool) error {
+	stop := errors.New("stop")
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if path == dir {
+				return err
+			}
+			return nil
 		}
 		rel, _ := filepath.Rel(dir, path)
 		if rel == "." {
@@ -387,20 +438,30 @@ func snapshot(dir, folder string, voice bool) map[string]fileStamp {
 			switch {
 			case name == ".git" || name == "node_modules" || name == "__pycache__":
 				return filepath.SkipDir
-			case top && (name == "out" || name == "stills" || (voice && name == "vo")):
+			case top && (name == "out" || name == "stills" || (skipVoice && name == "vo")):
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
 			return nil
 		}
 		if top && (strings.HasSuffix(name, ".mp4") || strings.HasSuffix(name, ".srt") || strings.HasPrefix(name, "poster.")) {
 			return nil
 		}
-		if info, err := d.Info(); err == nil {
-			m[rel] = fileStamp{info.Size(), info.ModTime()}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		if !fn(rel, info) {
+			return stop
 		}
 		return nil
 	})
-	return m
+	if errors.Is(err, stop) {
+		return nil
+	}
+	return err
 }
 
 // changedFiles lists what differs between two snapshots ("" = nothing), at most 10 names.

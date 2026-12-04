@@ -7,6 +7,7 @@
 import type {
   Channel,
   CodeFilm,
+  CodeFilmEdit,
   CodeFilmBuild,
   CodeFilmSummary,
   ChannelInput,
@@ -1177,6 +1178,29 @@ export function buildCodeFilm(id: string, voice: boolean) {
 /** The build running now or run last (polled while it runs). */
 export function getCodeFilmBuild(id: string) {
   return request<CodeFilmBuild>(`/code-films/${id}/build`);
+}
+
+/** The edit requests of a film, newest first (no logs). */
+export function listCodeFilmEdits(id: string) {
+  return request<{ edits: CodeFilmEdit[] }>(`/code-films/${id}/edits`).then((r) => r.edits);
+}
+
+/** One edit with its log (polled while it runs). */
+export function getCodeFilmEdit(id: string, editId: string) {
+  return request<{ edit: CodeFilmEdit }>(`/code-films/${id}/edits/${editId}`).then((r) => r.edit);
+}
+
+/** Sends an edit request: Claude changes the film's folder, then the app builds it. parentId continues that edit's conversation. */
+export function createCodeFilmEdit(id: string, text: string, parentId?: string) {
+  return request<{ edit: CodeFilmEdit; film: CodeFilm }>(`/code-films/${id}/edits`, {
+    method: "POST",
+    body: JSON.stringify({ request: text, parentId: parentId || undefined }),
+  });
+}
+
+/** Puts the folder back as it was before that edit, then builds (free). */
+export function revertCodeFilmEdit(id: string, editId: string) {
+  return request<{ edit: CodeFilmEdit; film: CodeFilm }>(`/code-films/${id}/edits/${editId}/revert`, { method: "POST" });
 }
 
 export function getCodeFilmPostDraft(id: string, versionId: string) {

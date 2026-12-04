@@ -257,6 +257,37 @@ export default function SettingsPage() {
               ]}
             />
           </Form.Item>
+          <SectionHead title="สั่งแก้ฟิล์มด้วย Claude">
+            หน้าฟิล์มมีช่องสั่งแก้ ให้ Claude Code เปิดไฟล์ในโฟลเดอร์ฟิล์มแล้วแก้ จากนั้นแอป build ให้ ค่า Claude คิดเข้า API key ด้านล่าง
+          </SectionHead>
+          <Form.Item
+            label="Anthropic API key"
+            name="anthropicApiKey"
+            extra="ใส่ที่นี่ที่เดียว ไม่ต้องบอกใครในแชต Claude จะถูกเรียกด้วย key นี้เท่านั้น (ไม่ใช้บัญชีที่ล็อกอินไว้ในเครื่อง) เว้นว่าง = ปิดการสั่งแก้"
+          >
+            <Input.Password autoComplete="off" placeholder="sk-ant-…" />
+          </Form.Item>
+          <Form.Item
+            label="โปรแกรม claude · Path of claude"
+            name="codeFilmClaude"
+            extra="เว้นว่าง = ใช้ claude ที่อยู่ใน PATH ใส่ path เต็มของ claude.exe เมื่อหาไม่เจอ"
+          >
+            <Input autoComplete="off" placeholder="claude ใน PATH" />
+          </Form.Item>
+          <Form.Item
+            label="โมเดล · Model"
+            name="codeFilmEditModel"
+            extra="ชื่อสั้นอย่าง sonnet หรือ opus หรือชื่อโมเดลเต็ม เว้นว่าง = sonnet"
+          >
+            <Input autoComplete="off" placeholder="sonnet" />
+          </Form.Item>
+          <Form.Item
+            label="เพดานเงินต่อหนึ่งคำสั่ง (USD) · Budget per request"
+            name="codeFilmEditBudgetUsd"
+            extra="Claude หยุดเองเมื่อใช้ถึงเท่านี้ และไฟล์จะถูกคืนเป็นเดิม ตั้งได้ 0.1–20 เว้นว่าง = 2 ยอดนี้นับรวมในเพดานรายวันของ Settings → Spending ด้วย"
+          >
+            <Input autoComplete="off" inputMode="decimal" placeholder="2" />
+          </Form.Item>
           {saveButton}
         </div>
       ),

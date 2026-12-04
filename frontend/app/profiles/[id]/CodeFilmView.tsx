@@ -23,6 +23,7 @@ import { formatFilmLength, formatMB } from "@/lib/codeFilm";
 import { formatFull } from "@/lib/format";
 import type { CodeFilm, CodeFilmUpload, CodeFilmVersion } from "@/lib/types";
 import BuildPanel, { FilmStatusTag, formatLufs, logStyle, readcheckLines } from "./CodeFilmBuild";
+import EditsPanel from "./CodeFilmEdits";
 import PostFilmModal from "./PostFilmModal";
 
 const pre = {
@@ -220,7 +221,7 @@ export default function CodeFilmView({
               },
             ]}
           />
-          {v.source === "build" && (
+          {v.source !== "import" && (
             <Alert
               style={{ marginTop: 12 }}
               type={readcheckLines(v).length > 0 || v.folderChanges ? "warning" : "success"}
@@ -241,6 +242,7 @@ export default function CodeFilmView({
             film={film}
             onFinished={load}
           />
+          {film.sourceDirExists && <EditsPanel film={film} onChanged={load} onSelectVersion={setVersionId} />}
           {v.logline && (
             <Typography.Paragraph style={{ marginTop: 16 }}>
               <Typography.Text type="secondary">Logline · </Typography.Text>
@@ -307,7 +309,7 @@ export default function CodeFilmView({
                 onRow={(x) => ({ onClick: () => setVersionId(x.id), style: { cursor: "pointer" } })}
                 rowClassName={(x) => (x.id === v.id ? "ant-table-row-selected" : "")}
                 expandable={{
-                  rowExpandable: (x) => x.source === "build",
+                  rowExpandable: (x) => x.source !== "import",
                   expandedRowRender: (x) => <VersionBuild v={x} />,
                 }}
                 columns={[
@@ -325,7 +327,7 @@ export default function CodeFilmView({
                     title: "readcheck",
                     key: "readcheck",
                     render: (_: unknown, x: CodeFilmVersion) =>
-                      x.source !== "build" ? (
+                      x.source === "import" ? (
                       "–"
                     ) : readcheckLines(x).length > 0 ? (
                       <Tag color="warning">{readcheckLines(x).length} จุด</Tag>
@@ -365,6 +367,8 @@ export default function CodeFilmView({
 }
 
 function sourceLabel(s: string) {
+  if (s === "edit") return "แก้ด้วย Claude";
+  if (s === "revert") return "ย้อนกลับ";
   return s === "import" ? "นำเข้า" : s === "build" ? "Build จากแอป" : s;
 }
 

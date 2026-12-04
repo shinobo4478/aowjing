@@ -81,7 +81,7 @@ UPDATE code_films
 SET status = 'building', build_log = '', build_error = '', build_voice = sqlc.arg(voice)::boolean,
     build_started_at = now(), build_finished_at = NULL, updated_at = now()
 WHERE id = sqlc.arg(id)
-  AND (status <> 'building' OR build_started_at IS NULL
+  AND (status NOT IN ('building', 'editing') OR build_started_at IS NULL
        OR build_started_at < now() - make_interval(mins => sqlc.arg(stale_minutes)::integer))
 RETURNING *;
 
@@ -102,8 +102,83 @@ WHERE id = sqlc.arg(id);
 -- A worker that starts again finds builds it was running when it stopped.
 -- name: FailInterruptedCodeFilmBuilds :execrows
 UPDATE code_films SET status = 'failed', build_error = $1, build_finished_at = now()
-WHERE status = 'building';
+WHERE status IN ('building', 'editing');
 
 -- name: GetCodeFilmBuild :one
 SELECT status, build_log, build_error, build_voice, build_started_at, build_finished_at
 FROM code_films WHERE id = $1;
+
+-- Phase 3: edit requests (Claude Code in the folder, then a build). An edit takes the same lock as a
+-- build: the film goes 'editing' unless a build or another edit runs (or one is stale).
+-- name: StartCodeFilmEdit :one
+UPDATE code_films
+SET status = 'editing', build_log = '', build_error = '', build_voice = false,
+    build_started_at = now(), build_finished_at = NULL, updated_at = now()
+WHERE id = sqlc.arg(id)
+  AND (status NOT IN ('building', 'editing') OR build_started_at IS NULL
+       OR build_started_at < now() - make_interval(mins => sqlc.arg(stale_minutes)::integer))
+RETURNING *;
+
+-- The worker moves the film to another phase (editing → building) and restarts its clock.
+-- name: SetCodeFilmPhase :exec
+UPDATE code_films SET status = $2, build_error = '', build_started_at = now() WHERE id = $1;
+
+-- name: NextCodeFilmEditNumber :one
+SELECT (COALESCE(MAX(number), 0) + 1)::integer FROM code_film_edits WHERE film_id = $1;
+
+-- name: CreateCodeFilmEdit :one
+INSERT INTO code_film_edits (film_id, number, kind, request, parent_id, reverts_id, session_id, model, budget_usd)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id;
+
+-- Edits without their snapshot and log (the list); the version they made, by number.
+-- name: ListCodeFilmEdits :many
+SELECT e.id, e.film_id, e.number, e.kind, e.request, e.parent_id, e.reverts_id, e.status, e.session_id, e.model,
+       e.reply, e.cost_usd, e.budget_usd, e.turns, e.changed_files, e.voice, e.version_id, e.error,
+       e.created_at, e.started_at, e.finished_at,
+       (e.snapshot IS NOT NULL)::boolean AS has_snapshot,
+       COALESCE(v.number, 0)::integer AS version_number,
+       COALESCE(p.number, 0)::integer AS parent_number,
+       COALESCE(r.number, 0)::integer AS reverts_number
+FROM code_film_edits e
+LEFT JOIN code_film_versions v ON v.id = e.version_id
+LEFT JOIN code_film_edits p ON p.id = e.parent_id
+LEFT JOIN code_film_edits r ON r.id = e.reverts_id
+WHERE e.film_id = $1
+ORDER BY e.number DESC;
+
+-- One edit with its log (not the snapshot).
+-- name: GetCodeFilmEdit :one
+SELECT id, film_id, number, kind, request, parent_id, reverts_id, status, session_id, model, reply, cost_usd,
+       budget_usd, turns, log, changed_files, voice, version_id, error, created_at, started_at, finished_at,
+       (snapshot IS NOT NULL)::boolean AS has_snapshot
+FROM code_film_edits WHERE id = $1;
+
+-- name: GetCodeFilmEditSnapshot :one
+SELECT snapshot FROM code_film_edits WHERE id = $1;
+
+-- The worker takes a queued edit (anything else was swept or already ran).
+-- name: TakeCodeFilmEdit :one
+UPDATE code_film_edits SET status = 'editing', started_at = now()
+WHERE id = $1 AND status = 'queued'
+RETURNING id;
+
+-- name: SetCodeFilmEditSnapshot :exec
+UPDATE code_film_edits SET snapshot = $2 WHERE id = $1;
+
+-- name: SetCodeFilmEditLog :exec
+UPDATE code_film_edits SET log = $2 WHERE id = $1;
+
+-- name: SaveCodeFilmEdit :exec
+UPDATE code_film_edits
+SET status = sqlc.arg(status), session_id = sqlc.arg(session_id), reply = sqlc.arg(reply),
+    cost_usd = sqlc.narg(cost_usd), turns = sqlc.arg(turns), log = sqlc.arg(log),
+    changed_files = sqlc.arg(changed_files), voice = sqlc.arg(voice), version_id = sqlc.narg(version_id),
+    error = sqlc.arg(error),
+    finished_at = CASE WHEN sqlc.arg(status)::text IN ('done', 'failed') THEN now() ELSE finished_at END
+WHERE id = sqlc.arg(id);
+
+-- A worker that starts again: edits it was running when it stopped never finish.
+-- name: FailInterruptedCodeFilmEdits :execrows
+UPDATE code_film_edits SET status = 'failed', error = $1, finished_at = now()
+WHERE status IN ('editing', 'building');

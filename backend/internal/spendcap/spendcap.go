@@ -51,6 +51,7 @@ type Store interface {
 	GetSetting(ctx context.Context, key string) (string, error)
 	SpendClipsSince(ctx context.Context, since pgtype.Timestamptz) ([]sqlc.SpendClipsSinceRow, error)
 	SpendKeyframesSince(ctx context.Context, since pgtype.Timestamptz) ([]sqlc.SpendKeyframesSinceRow, error)
+	SpendCodeFilmEditsSince(ctx context.Context, since pgtype.Timestamptz) ([]sqlc.SpendCodeFilmEditsSinceRow, error)
 }
 
 // ClipUSD is the price counted for one clip before its bill is known: the
@@ -137,7 +138,27 @@ func SpentToday(ctx context.Context, s Store, loc *time.Location, now time.Time)
 	if err != nil {
 		return 0, err
 	}
-	return Sum(clips, frames), nil
+	edits, err := s.SpendCodeFilmEditsSince(ctx, since)
+	if err != nil {
+		return 0, err
+	}
+	return Sum(clips, frames) + EditsUSD(edits), nil
+}
+
+// EditsUSD counts the edit requests of code films (Claude Code, billed to the owner's Anthropic key):
+// the cost Claude reported where known, else the budget the edit was given while it is still queued or
+// running (it may spend that much), else nothing (a failed edit that never reported a cost).
+func EditsUSD(rows []sqlc.SpendCodeFilmEditsSinceRow) float64 {
+	total := 0.0
+	for _, e := range rows {
+		switch {
+		case e.CostUsd != nil:
+			total += *e.CostUsd
+		case e.Status == "queued" || e.Status == "editing" || e.Status == "building":
+			total += e.BudgetUsd
+		}
+	}
+	return total
 }
 
 // Sum is the arithmetic of SpentToday, apart from the database so it can be

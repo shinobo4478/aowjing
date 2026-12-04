@@ -43,6 +43,41 @@ func (q *Queries) CreateCodeFilm(ctx context.Context, arg CreateCodeFilmParams) 
 	return i, err
 }
 
+const createCodeFilmEdit = `-- name: CreateCodeFilmEdit :one
+INSERT INTO code_film_edits (film_id, number, kind, request, parent_id, reverts_id, session_id, model, budget_usd)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id
+`
+
+type CreateCodeFilmEditParams struct {
+	FilmID    pgtype.UUID `json:"film_id"`
+	Number    int32       `json:"number"`
+	Kind      string      `json:"kind"`
+	Request   string      `json:"request"`
+	ParentID  pgtype.UUID `json:"parent_id"`
+	RevertsID pgtype.UUID `json:"reverts_id"`
+	SessionID string      `json:"session_id"`
+	Model     string      `json:"model"`
+	BudgetUsd float64     `json:"budget_usd"`
+}
+
+func (q *Queries) CreateCodeFilmEdit(ctx context.Context, arg CreateCodeFilmEditParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, createCodeFilmEdit,
+		arg.FilmID,
+		arg.Number,
+		arg.Kind,
+		arg.Request,
+		arg.ParentID,
+		arg.RevertsID,
+		arg.SessionID,
+		arg.Model,
+		arg.BudgetUsd,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createCodeFilmUpload = `-- name: CreateCodeFilmUpload :one
 INSERT INTO youtube_uploads (code_film_version_id, channel_id, youtube_video_id, privacy, title, synthetic)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -167,12 +202,26 @@ func (q *Queries) DeleteCodeFilm(ctx context.Context, id pgtype.UUID) (int64, er
 
 const failInterruptedCodeFilmBuilds = `-- name: FailInterruptedCodeFilmBuilds :execrows
 UPDATE code_films SET status = 'failed', build_error = $1, build_finished_at = now()
-WHERE status = 'building'
+WHERE status IN ('building', 'editing')
 `
 
 // A worker that starts again finds builds it was running when it stopped.
 func (q *Queries) FailInterruptedCodeFilmBuilds(ctx context.Context, buildError string) (int64, error) {
 	result, err := q.db.Exec(ctx, failInterruptedCodeFilmBuilds, buildError)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const failInterruptedCodeFilmEdits = `-- name: FailInterruptedCodeFilmEdits :execrows
+UPDATE code_film_edits SET status = 'failed', error = $1, finished_at = now()
+WHERE status IN ('editing', 'building')
+`
+
+// A worker that starts again: edits it was running when it stopped never finish.
+func (q *Queries) FailInterruptedCodeFilmEdits(ctx context.Context, error string) (int64, error) {
+	result, err := q.db.Exec(ctx, failInterruptedCodeFilmEdits, error)
 	if err != nil {
 		return 0, err
 	}
@@ -286,6 +335,82 @@ func (q *Queries) GetCodeFilmByFolder(ctx context.Context, arg GetCodeFilmByFold
 	return i, err
 }
 
+const getCodeFilmEdit = `-- name: GetCodeFilmEdit :one
+SELECT id, film_id, number, kind, request, parent_id, reverts_id, status, session_id, model, reply, cost_usd,
+       budget_usd, turns, log, changed_files, voice, version_id, error, created_at, started_at, finished_at,
+       (snapshot IS NOT NULL)::boolean AS has_snapshot
+FROM code_film_edits WHERE id = $1
+`
+
+type GetCodeFilmEditRow struct {
+	ID           pgtype.UUID        `json:"id"`
+	FilmID       pgtype.UUID        `json:"film_id"`
+	Number       int32              `json:"number"`
+	Kind         string             `json:"kind"`
+	Request      string             `json:"request"`
+	ParentID     pgtype.UUID        `json:"parent_id"`
+	RevertsID    pgtype.UUID        `json:"reverts_id"`
+	Status       string             `json:"status"`
+	SessionID    string             `json:"session_id"`
+	Model        string             `json:"model"`
+	Reply        string             `json:"reply"`
+	CostUsd      *float64           `json:"cost_usd"`
+	BudgetUsd    float64            `json:"budget_usd"`
+	Turns        int32              `json:"turns"`
+	Log          string             `json:"log"`
+	ChangedFiles string             `json:"changed_files"`
+	Voice        bool               `json:"voice"`
+	VersionID    pgtype.UUID        `json:"version_id"`
+	Error        string             `json:"error"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	StartedAt    pgtype.Timestamptz `json:"started_at"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+	HasSnapshot  bool               `json:"has_snapshot"`
+}
+
+// One edit with its log (not the snapshot).
+func (q *Queries) GetCodeFilmEdit(ctx context.Context, id pgtype.UUID) (GetCodeFilmEditRow, error) {
+	row := q.db.QueryRow(ctx, getCodeFilmEdit, id)
+	var i GetCodeFilmEditRow
+	err := row.Scan(
+		&i.ID,
+		&i.FilmID,
+		&i.Number,
+		&i.Kind,
+		&i.Request,
+		&i.ParentID,
+		&i.RevertsID,
+		&i.Status,
+		&i.SessionID,
+		&i.Model,
+		&i.Reply,
+		&i.CostUsd,
+		&i.BudgetUsd,
+		&i.Turns,
+		&i.Log,
+		&i.ChangedFiles,
+		&i.Voice,
+		&i.VersionID,
+		&i.Error,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.HasSnapshot,
+	)
+	return i, err
+}
+
+const getCodeFilmEditSnapshot = `-- name: GetCodeFilmEditSnapshot :one
+SELECT snapshot FROM code_film_edits WHERE id = $1
+`
+
+func (q *Queries) GetCodeFilmEditSnapshot(ctx context.Context, id pgtype.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getCodeFilmEditSnapshot, id)
+	var snapshot []byte
+	err := row.Scan(&snapshot)
+	return snapshot, err
+}
+
 const getCodeFilmVersion = `-- name: GetCodeFilmVersion :one
 SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height, poster, poster_type, srt, srt_name, treatment, facts, credits, build_log, loudness_lufs, readcheck, created_at, folder_changes FROM code_film_versions WHERE id = $1 AND film_id = $2
 `
@@ -323,6 +448,97 @@ func (q *Queries) GetCodeFilmVersion(ctx context.Context, arg GetCodeFilmVersion
 		&i.FolderChanges,
 	)
 	return i, err
+}
+
+const listCodeFilmEdits = `-- name: ListCodeFilmEdits :many
+SELECT e.id, e.film_id, e.number, e.kind, e.request, e.parent_id, e.reverts_id, e.status, e.session_id, e.model,
+       e.reply, e.cost_usd, e.budget_usd, e.turns, e.changed_files, e.voice, e.version_id, e.error,
+       e.created_at, e.started_at, e.finished_at,
+       (e.snapshot IS NOT NULL)::boolean AS has_snapshot,
+       COALESCE(v.number, 0)::integer AS version_number,
+       COALESCE(p.number, 0)::integer AS parent_number,
+       COALESCE(r.number, 0)::integer AS reverts_number
+FROM code_film_edits e
+LEFT JOIN code_film_versions v ON v.id = e.version_id
+LEFT JOIN code_film_edits p ON p.id = e.parent_id
+LEFT JOIN code_film_edits r ON r.id = e.reverts_id
+WHERE e.film_id = $1
+ORDER BY e.number DESC
+`
+
+type ListCodeFilmEditsRow struct {
+	ID            pgtype.UUID        `json:"id"`
+	FilmID        pgtype.UUID        `json:"film_id"`
+	Number        int32              `json:"number"`
+	Kind          string             `json:"kind"`
+	Request       string             `json:"request"`
+	ParentID      pgtype.UUID        `json:"parent_id"`
+	RevertsID     pgtype.UUID        `json:"reverts_id"`
+	Status        string             `json:"status"`
+	SessionID     string             `json:"session_id"`
+	Model         string             `json:"model"`
+	Reply         string             `json:"reply"`
+	CostUsd       *float64           `json:"cost_usd"`
+	BudgetUsd     float64            `json:"budget_usd"`
+	Turns         int32              `json:"turns"`
+	ChangedFiles  string             `json:"changed_files"`
+	Voice         bool               `json:"voice"`
+	VersionID     pgtype.UUID        `json:"version_id"`
+	Error         string             `json:"error"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	StartedAt     pgtype.Timestamptz `json:"started_at"`
+	FinishedAt    pgtype.Timestamptz `json:"finished_at"`
+	HasSnapshot   bool               `json:"has_snapshot"`
+	VersionNumber int32              `json:"version_number"`
+	ParentNumber  int32              `json:"parent_number"`
+	RevertsNumber int32              `json:"reverts_number"`
+}
+
+// Edits without their snapshot and log (the list); the version they made, by number.
+func (q *Queries) ListCodeFilmEdits(ctx context.Context, filmID pgtype.UUID) ([]ListCodeFilmEditsRow, error) {
+	rows, err := q.db.Query(ctx, listCodeFilmEdits, filmID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCodeFilmEditsRow
+	for rows.Next() {
+		var i ListCodeFilmEditsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FilmID,
+			&i.Number,
+			&i.Kind,
+			&i.Request,
+			&i.ParentID,
+			&i.RevertsID,
+			&i.Status,
+			&i.SessionID,
+			&i.Model,
+			&i.Reply,
+			&i.CostUsd,
+			&i.BudgetUsd,
+			&i.Turns,
+			&i.ChangedFiles,
+			&i.Voice,
+			&i.VersionID,
+			&i.Error,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.HasSnapshot,
+			&i.VersionNumber,
+			&i.ParentNumber,
+			&i.RevertsNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCodeFilmUploads = `-- name: ListCodeFilmUploads :many
@@ -582,6 +798,17 @@ func (q *Queries) ListProfileCodeFilmPaths(ctx context.Context, profileID pgtype
 	return items, nil
 }
 
+const nextCodeFilmEditNumber = `-- name: NextCodeFilmEditNumber :one
+SELECT (COALESCE(MAX(number), 0) + 1)::integer FROM code_film_edits WHERE film_id = $1
+`
+
+func (q *Queries) NextCodeFilmEditNumber(ctx context.Context, filmID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, nextCodeFilmEditNumber, filmID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const nextCodeFilmVersionNumber = `-- name: NextCodeFilmVersionNumber :one
 SELECT (COALESCE(MAX(number), 0) + 1)::integer FROM code_film_versions WHERE film_id = $1
 `
@@ -638,6 +865,47 @@ func (q *Queries) RunningCodeFilmBuild(ctx context.Context, arg RunningCodeFilmB
 	return err
 }
 
+const saveCodeFilmEdit = `-- name: SaveCodeFilmEdit :exec
+UPDATE code_film_edits
+SET status = $1, session_id = $2, reply = $3,
+    cost_usd = $4, turns = $5, log = $6,
+    changed_files = $7, voice = $8, version_id = $9,
+    error = $10,
+    finished_at = CASE WHEN $1::text IN ('done', 'failed') THEN now() ELSE finished_at END
+WHERE id = $11
+`
+
+type SaveCodeFilmEditParams struct {
+	Status       string      `json:"status"`
+	SessionID    string      `json:"session_id"`
+	Reply        string      `json:"reply"`
+	CostUsd      *float64    `json:"cost_usd"`
+	Turns        int32       `json:"turns"`
+	Log          string      `json:"log"`
+	ChangedFiles string      `json:"changed_files"`
+	Voice        bool        `json:"voice"`
+	VersionID    pgtype.UUID `json:"version_id"`
+	Error        string      `json:"error"`
+	ID           pgtype.UUID `json:"id"`
+}
+
+func (q *Queries) SaveCodeFilmEdit(ctx context.Context, arg SaveCodeFilmEditParams) error {
+	_, err := q.db.Exec(ctx, saveCodeFilmEdit,
+		arg.Status,
+		arg.SessionID,
+		arg.Reply,
+		arg.CostUsd,
+		arg.Turns,
+		arg.Log,
+		arg.ChangedFiles,
+		arg.Voice,
+		arg.VersionID,
+		arg.Error,
+		arg.ID,
+	)
+	return err
+}
+
 const setCodeFilmBuildLog = `-- name: SetCodeFilmBuildLog :exec
 UPDATE code_films SET build_log = $2 WHERE id = $1
 `
@@ -652,12 +920,55 @@ func (q *Queries) SetCodeFilmBuildLog(ctx context.Context, arg SetCodeFilmBuildL
 	return err
 }
 
+const setCodeFilmEditLog = `-- name: SetCodeFilmEditLog :exec
+UPDATE code_film_edits SET log = $2 WHERE id = $1
+`
+
+type SetCodeFilmEditLogParams struct {
+	ID  pgtype.UUID `json:"id"`
+	Log string      `json:"log"`
+}
+
+func (q *Queries) SetCodeFilmEditLog(ctx context.Context, arg SetCodeFilmEditLogParams) error {
+	_, err := q.db.Exec(ctx, setCodeFilmEditLog, arg.ID, arg.Log)
+	return err
+}
+
+const setCodeFilmEditSnapshot = `-- name: SetCodeFilmEditSnapshot :exec
+UPDATE code_film_edits SET snapshot = $2 WHERE id = $1
+`
+
+type SetCodeFilmEditSnapshotParams struct {
+	ID       pgtype.UUID `json:"id"`
+	Snapshot []byte      `json:"snapshot"`
+}
+
+func (q *Queries) SetCodeFilmEditSnapshot(ctx context.Context, arg SetCodeFilmEditSnapshotParams) error {
+	_, err := q.db.Exec(ctx, setCodeFilmEditSnapshot, arg.ID, arg.Snapshot)
+	return err
+}
+
+const setCodeFilmPhase = `-- name: SetCodeFilmPhase :exec
+UPDATE code_films SET status = $2, build_error = '', build_started_at = now() WHERE id = $1
+`
+
+type SetCodeFilmPhaseParams struct {
+	ID     pgtype.UUID `json:"id"`
+	Status string      `json:"status"`
+}
+
+// The worker moves the film to another phase (editing → building) and restarts its clock.
+func (q *Queries) SetCodeFilmPhase(ctx context.Context, arg SetCodeFilmPhaseParams) error {
+	_, err := q.db.Exec(ctx, setCodeFilmPhase, arg.ID, arg.Status)
+	return err
+}
+
 const startCodeFilmBuild = `-- name: StartCodeFilmBuild :one
 UPDATE code_films
 SET status = 'building', build_log = '', build_error = '', build_voice = $1::boolean,
     build_started_at = now(), build_finished_at = NULL, updated_at = now()
 WHERE id = $2
-  AND (status <> 'building' OR build_started_at IS NULL
+  AND (status NOT IN ('building', 'editing') OR build_started_at IS NULL
        OR build_started_at < now() - make_interval(mins => $3::integer))
 RETURNING id, profile_id, folder, title, status, created_at, updated_at, build_log, build_error, build_voice, build_started_at, build_finished_at
 `
@@ -688,6 +999,57 @@ func (q *Queries) StartCodeFilmBuild(ctx context.Context, arg StartCodeFilmBuild
 		&i.BuildFinishedAt,
 	)
 	return i, err
+}
+
+const startCodeFilmEdit = `-- name: StartCodeFilmEdit :one
+UPDATE code_films
+SET status = 'editing', build_log = '', build_error = '', build_voice = false,
+    build_started_at = now(), build_finished_at = NULL, updated_at = now()
+WHERE id = $1
+  AND (status NOT IN ('building', 'editing') OR build_started_at IS NULL
+       OR build_started_at < now() - make_interval(mins => $2::integer))
+RETURNING id, profile_id, folder, title, status, created_at, updated_at, build_log, build_error, build_voice, build_started_at, build_finished_at
+`
+
+type StartCodeFilmEditParams struct {
+	ID           pgtype.UUID `json:"id"`
+	StaleMinutes int32       `json:"stale_minutes"`
+}
+
+// Phase 3: edit requests (Claude Code in the folder, then a build). An edit takes the same lock as a
+// build: the film goes 'editing' unless a build or another edit runs (or one is stale).
+func (q *Queries) StartCodeFilmEdit(ctx context.Context, arg StartCodeFilmEditParams) (CodeFilm, error) {
+	row := q.db.QueryRow(ctx, startCodeFilmEdit, arg.ID, arg.StaleMinutes)
+	var i CodeFilm
+	err := row.Scan(
+		&i.ID,
+		&i.ProfileID,
+		&i.Folder,
+		&i.Title,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.BuildLog,
+		&i.BuildError,
+		&i.BuildVoice,
+		&i.BuildStartedAt,
+		&i.BuildFinishedAt,
+	)
+	return i, err
+}
+
+const takeCodeFilmEdit = `-- name: TakeCodeFilmEdit :one
+UPDATE code_film_edits SET status = 'editing', started_at = now()
+WHERE id = $1 AND status = 'queued'
+RETURNING id
+`
+
+// The worker takes a queued edit (anything else was swept or already ran).
+func (q *Queries) TakeCodeFilmEdit(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, takeCodeFilmEdit, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const touchCodeFilm = `-- name: TouchCodeFilm :exec

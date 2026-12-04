@@ -57,6 +57,11 @@ func run() error {
 	} else if n > 0 {
 		log.Printf("code film builds: marked %d interrupted build(s) failed", n)
 	}
+	if n, err := filmBuilder.FailInterruptedEdits(ctx); err != nil {
+		log.Printf("code film edits: %v", err)
+	} else if n > 0 {
+		log.Printf("code film edits: marked %d interrupted edit(s) failed", n)
+	}
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(queue.TaskKeyframeRun, func(ctx context.Context, t *asynq.Task) error {
@@ -72,6 +77,13 @@ func run() error {
 			return asynq.SkipRetry
 		}
 		return filmBuilder.Run(ctx, p.FilmID, p.Voice)
+	})
+	mux.HandleFunc(queue.TaskCodeFilmEdit, func(ctx context.Context, t *asynq.Task) error {
+		var p queue.CodeFilmEditPayload
+		if err := json.Unmarshal(t.Payload(), &p); err != nil {
+			return asynq.SkipRetry
+		}
+		return filmBuilder.RunEdit(ctx, p.EditID)
 	})
 	mux.HandleFunc(queue.TaskGenerationRun, func(ctx context.Context, t *asynq.Task) error {
 		var p queue.GenerationRunPayload

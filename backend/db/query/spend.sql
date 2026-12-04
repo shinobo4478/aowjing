@@ -13,3 +13,9 @@ WHERE g.provider IN ('fal', 'google') AND g.created_at >= sqlc.arg(since)::times
 SELECT model, count
 FROM keyframes
 WHERE status <> 'failed' AND created_at >= sqlc.arg(since)::timestamptz;
+
+-- Code film edits (Claude Code): the cost Claude reported, else the budget it was given while it runs.
+-- name: SpendCodeFilmEditsSince :many
+SELECT cost_usd, budget_usd, status
+FROM code_film_edits
+WHERE kind = 'edit' AND created_at >= sqlc.arg(since)::timestamptz;

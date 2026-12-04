@@ -48,9 +48,9 @@ func (e *fieldError) Error() string { return e.Msg }
 // saveVersion checks the files, stores the film's mp4 and adds a version. film is the film
 // to add to (a build), or nil to find the film by its folder or create it (an import).
 func saveVersion(ctx context.Context, q *sqlc.Queries, store Store, profileID pgtype.UUID, folder string,
-	film *sqlc.CodeFilm, in FilmFiles, source string, b BuildFacts) (sqlc.CodeFilm, error) {
+	film *sqlc.CodeFilm, in FilmFiles, source string, b BuildFacts) (sqlc.CodeFilm, pgtype.UUID, error) {
 	if in.Video == nil {
-		return sqlc.CodeFilm{}, &fieldError{"video", "The folder has no finished .mp4 film."}
+		return sqlc.CodeFilm{}, pgtype.UUID{}, &fieldError{"video", "The folder has no finished .mp4 film."}
 	}
 	texts := map[string]string{}
 	for _, t := range []struct {
@@ -59,13 +59,13 @@ func saveVersion(ctx context.Context, q *sqlc.Queries, store Store, profileID pg
 	}{{"treatment", in.TreatmentName, in.Treatment}, {"facts", in.FactsName, in.Facts}, {"credits", in.CreditsName, in.Credits}} {
 		s, problem := cleanText(t.name, t.b, maxTextBytes)
 		if problem != "" {
-			return sqlc.CodeFilm{}, &fieldError{t.field, problem}
+			return sqlc.CodeFilm{}, pgtype.UUID{}, &fieldError{t.field, problem}
 		}
 		texts[t.field] = s
 	}
 	srt, problem := cleanText(in.SrtName, in.Srt, maxSrtBytes)
 	if problem != "" {
-		return sqlc.CodeFilm{}, &fieldError{"srt", problem}
+		return sqlc.CodeFilm{}, pgtype.UUID{}, &fieldError{"srt", problem}
 	}
 	srtName := ""
 	if in.Srt != nil {
@@ -73,17 +73,17 @@ func saveVersion(ctx context.Context, q *sqlc.Queries, store Store, profileID pg
 	}
 	poster, posterType, problem := checkPoster(in.Poster)
 	if problem != "" {
-		return sqlc.CodeFilm{}, &fieldError{"poster", problem}
+		return sqlc.CodeFilm{}, pgtype.UUID{}, &fieldError{"poster", problem}
 	}
 
 	// Store the film, then read its header from the stored file.
 	path, err := store.Put(ctx, "film-"+randomName(), in.Video)
 	if err != nil {
 		if errors.Is(err, clipstore.ErrTooLarge) {
-			return sqlc.CodeFilm{}, &fieldError{"video", "The film is larger than 300 MB."}
+			return sqlc.CodeFilm{}, pgtype.UUID{}, &fieldError{"video", "The film is larger than 300 MB."}
 		}
 		log.Printf("code film: store %s: %v", folder, err)
-		return sqlc.CodeFilm{}, errors.New("could not store the film file")
+		return sqlc.CodeFilm{}, pgtype.UUID{}, errors.New("could not store the film file")
 	}
 	keep := false
 	defer func() {
@@ -93,13 +93,13 @@ func saveVersion(ctx context.Context, q *sqlc.Queries, store Store, profileID pg
 	}()
 	f, err := store.Open(path)
 	if err != nil {
-		return sqlc.CodeFilm{}, errors.New("could not read the stored film")
+		return sqlc.CodeFilm{}, pgtype.UUID{}, errors.New("could not read the stored film")
 	}
 	st, _ := f.Stat()
 	info, err := ReadMP4(f, st.Size())
 	_ = f.Close()
 	if err != nil {
-		return sqlc.CodeFilm{}, &fieldError{"video", "That file is not an MP4 film this app can read."}
+		return sqlc.CodeFilm{}, pgtype.UUID{}, &fieldError{"video", "That file is not an MP4 film this app can read."}
 	}
 
 	var target sqlc.CodeFilm
@@ -115,28 +115,29 @@ func saveVersion(ctx context.Context, q *sqlc.Queries, store Store, profileID pg
 			}
 			target, err = q.CreateCodeFilm(ctx, sqlc.CreateCodeFilmParams{ProfileID: profileID, Folder: folder, Title: truncateRunes(title, maxTitleLen)})
 			if err != nil {
-				return sqlc.CodeFilm{}, errors.New("failed to save the film")
+				return sqlc.CodeFilm{}, pgtype.UUID{}, errors.New("failed to save the film")
 			}
 		case err != nil:
-			return sqlc.CodeFilm{}, errors.New("failed to look up the film")
+			return sqlc.CodeFilm{}, pgtype.UUID{}, errors.New("failed to look up the film")
 		}
 	}
 	number, err := q.NextCodeFilmVersionNumber(ctx, target.ID)
 	if err != nil {
-		return sqlc.CodeFilm{}, errors.New("failed to number the version")
+		return sqlc.CodeFilm{}, pgtype.UUID{}, errors.New("failed to number the version")
 	}
-	if _, err := q.CreateCodeFilmVersion(ctx, sqlc.CreateCodeFilmVersionParams{
+	ver, err := q.CreateCodeFilmVersion(ctx, sqlc.CreateCodeFilmVersionParams{
 		FilmID: target.ID, Number: number, Source: source, VideoPath: path, VideoName: filepath.Base(in.VideoName),
 		SizeBytes: st.Size(), DurationMs: int32(info.DurationMs), Width: int32(info.Width), Height: int32(info.Height),
 		Poster: poster, PosterType: posterType, Srt: srt, SrtName: srtName,
 		Treatment: texts["treatment"], Facts: texts["facts"], Credits: texts["credits"],
 		BuildLog: b.Log, LoudnessLufs: b.LoudnessLufs, Readcheck: b.Readcheck, FolderChanges: b.FolderChanges,
-	}); err != nil {
-		return sqlc.CodeFilm{}, fmt.Errorf("failed to save the version: %w", err)
+	})
+	if err != nil {
+		return sqlc.CodeFilm{}, pgtype.UUID{}, fmt.Errorf("failed to save the version: %w", err)
 	}
 	keep = true
 	_ = q.TouchCodeFilm(ctx, target.ID)
-	return target, nil
+	return target, ver.ID, nil
 }
 
 // cleanText checks an optional text file (nil = absent): at most max bytes, UTF-8, a

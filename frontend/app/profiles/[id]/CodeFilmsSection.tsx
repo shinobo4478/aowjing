@@ -132,6 +132,11 @@ export default function CodeFilmsSection({ profileId }: { profileId: string }) {
                 </Typography.Text>
                 <div style={{ marginTop: 4, display: "flex", gap: 4, flexWrap: "wrap" }}>
                   <Tag style={{ marginInlineEnd: 0 }}>{f.folder}</Tag>
+                  {f.status === "editing" && (
+                    <Tag color="processing" style={{ marginInlineEnd: 0 }}>
+                      Claude กำลังแก้
+                    </Tag>
+                  )}
                   {f.status === "building" && (
                     <Tag color="processing" style={{ marginInlineEnd: 0 }}>
                       กำลัง build

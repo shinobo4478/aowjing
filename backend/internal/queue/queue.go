@@ -77,3 +77,22 @@ func (c *Client) EnqueueCodeFilmBuild(ctx context.Context, filmID string, voice 
 	_, err = c.c.EnqueueContext(ctx, asynq.NewTask(TaskCodeFilmBuild, payload), asynq.MaxRetry(0), asynq.Timeout(3*time.Hour))
 	return err
 }
+
+// TaskCodeFilmEdit carries out an edit request on a code film: Claude Code in the film's folder,
+// then a build (internal/codefilms). Payload: CodeFilmEditPayload.
+const TaskCodeFilmEdit = "codefilm:edit"
+
+type CodeFilmEditPayload struct {
+	EditID string `json:"editId"`
+}
+
+// EnqueueCodeFilmEdit queues an edit. It is never retried (a retry would be paid for again; the
+// outcome is stored on the edit).
+func (c *Client) EnqueueCodeFilmEdit(ctx context.Context, editID string) error {
+	payload, err := json.Marshal(CodeFilmEditPayload{EditID: editID})
+	if err != nil {
+		return err
+	}
+	_, err = c.c.EnqueueContext(ctx, asynq.NewTask(TaskCodeFilmEdit, payload), asynq.MaxRetry(0), asynq.Timeout(3*time.Hour))
+	return err
+}

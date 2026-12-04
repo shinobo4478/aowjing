@@ -55,6 +55,39 @@ func (q *Queries) SpendClipsSince(ctx context.Context, since pgtype.Timestamptz)
 	return items, nil
 }
 
+const spendCodeFilmEditsSince = `-- name: SpendCodeFilmEditsSince :many
+SELECT cost_usd, budget_usd, status
+FROM code_film_edits
+WHERE kind = 'edit' AND created_at >= $1::timestamptz
+`
+
+type SpendCodeFilmEditsSinceRow struct {
+	CostUsd   *float64 `json:"cost_usd"`
+	BudgetUsd float64  `json:"budget_usd"`
+	Status    string   `json:"status"`
+}
+
+// Code film edits (Claude Code): the cost Claude reported, else the budget it was given while it runs.
+func (q *Queries) SpendCodeFilmEditsSince(ctx context.Context, since pgtype.Timestamptz) ([]SpendCodeFilmEditsSinceRow, error) {
+	rows, err := q.db.Query(ctx, spendCodeFilmEditsSince, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SpendCodeFilmEditsSinceRow
+	for rows.Next() {
+		var i SpendCodeFilmEditsSinceRow
+		if err := rows.Scan(&i.CostUsd, &i.BudgetUsd, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const spendKeyframesSince = `-- name: SpendKeyframesSince :many
 SELECT model, count
 FROM keyframes
