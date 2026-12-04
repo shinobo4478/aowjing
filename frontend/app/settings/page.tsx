@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { App, Button, Divider, Form, Grid, Input, Select, Spin, Tabs, Typography } from "antd";
-import { getClipStoreInfo, getSettings, updateSettings } from "@/lib/api";
-import type { ClipStoreInfo, Settings } from "@/lib/types";
+import { Alert, App, Button, Divider, Form, Grid, Input, Radio, Select, Spin, Tabs, Typography } from "antd";
+import { getClaudeAuth, getClipStoreInfo, getSettings, updateSettings } from "@/lib/api";
+import type { ClaudeAuthStatus, ClipStoreInfo, Settings } from "@/lib/types";
 import { pageLede, pageTitle } from "@/lib/ui";
 import VoiceSamples from "./VoiceSamples";
 
@@ -23,9 +23,56 @@ function SectionHead({ title, children }: { title: string; children?: React.Reac
   );
 }
 
+/** The Claude login of the computer that runs the api: signed in or not, and how to sign in. */
+function ClaudeLoginStatus() {
+  const [status, setStatus] = useState<ClaudeAuthStatus | null>(null);
+  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
+
+  async function check() {
+    setChecking(true);
+    setError("");
+    try {
+      setStatus(await getClaudeAuth());
+    } catch (err) {
+      setStatus(null);
+      setError(err instanceof Error ? err.message : "ตรวจไม่ได้");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  useEffect(() => {
+    void check();
+  }, []);
+
+  const detail = status
+    ? [status.authMethod, status.email, status.subscriptionType].filter(Boolean).join(" · ")
+    : "";
+  return (
+    <div style={{ marginBottom: 16 }}>
+      {error ? (
+        <Alert type="error" showIcon title={error} />
+      ) : status?.loggedIn ? (
+        <Alert type="success" showIcon title={`✓ ล็อกอินแล้ว${detail ? ` (${detail})` : ""}`} />
+      ) : status ? (
+        <Alert type="warning" showIcon title={`✗ ${status.problem || "ยังไม่ได้ล็อกอิน"}`} />
+      ) : null}
+      <Button style={{ marginTop: 8 }} loading={checking} onClick={() => void check()}>
+        ตรวจอีกครั้ง
+      </Button>
+      <Typography.Paragraph type="secondary" style={{ margin: "8px 0 0" }}>
+        วิธีล็อกอิน: เปิด PowerShell บนเครื่องที่รันแอป แล้วรัน <Typography.Text code>claude auth login</Typography.Text>{" "}
+        เลือกบัญชี Claude Pro ในเบราว์เซอร์ ใช้โควตาเดียวกับที่คุณใช้ Claude ปกติ ไม่เสียเงินเพิ่ม ไม่นับในวงเงินต่อวัน
+      </Typography.Paragraph>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const { message } = App.useApp();
   const [form] = Form.useForm<Settings>();
+  const claudeAuth = Form.useWatch("codeFilmClaudeAuth", form) === "login" ? "login" : "apikey";
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState("keys");
@@ -258,9 +305,23 @@ export default function SettingsPage() {
             />
           </Form.Item>
           <SectionHead title="สั่งแก้ฟิล์มด้วย Claude">
-            หน้าฟิล์มมีช่องสั่งแก้ ให้ Claude Code เปิดไฟล์ในโฟลเดอร์ฟิล์มแล้วแก้ จากนั้นแอป build ให้ ค่า Claude คิดเข้า API key ด้านล่าง
+            หน้าฟิล์มมีช่องสั่งแก้ ให้ Claude Code เปิดไฟล์ในโฟลเดอร์ฟิล์มแล้วแก้ จากนั้นแอป build ให้ เลือกด้านล่างว่าจะจ่ายด้วย API key หรือใช้ล็อกอิน Claude Pro ของเครื่องนี้
           </SectionHead>
           <Form.Item
+            label="Claude ที่ใช้แก้ฟิล์ม"
+            name="codeFilmClaudeAuth"
+            getValueProps={(v) => ({ value: v === "login" ? "login" : "apikey" })}
+          >
+            <Radio.Group
+              options={[
+                { value: "apikey", label: "Anthropic API key (จ่ายตามใช้)" },
+                { value: "login", label: "ล็อกอิน Claude ของเครื่องนี้ (Pro/Max)" },
+              ]}
+            />
+          </Form.Item>
+          {claudeAuth === "login" && <ClaudeLoginStatus />}
+          <Form.Item
+            hidden={claudeAuth === "login"}
             label="Anthropic API key"
             name="anthropicApiKey"
             extra="ใส่ที่นี่ที่เดียว ไม่ต้องบอกใครในแชต Claude จะถูกเรียกด้วย key นี้เท่านั้น (ไม่ใช้บัญชีที่ล็อกอินไว้ในเครื่อง) เว้นว่าง = ปิดการสั่งแก้"
@@ -282,9 +343,13 @@ export default function SettingsPage() {
             <Input autoComplete="off" placeholder="sonnet" />
           </Form.Item>
           <Form.Item
-            label="เพดานเงินต่อหนึ่งคำสั่ง (USD) · Budget per request"
+            label="เพดานต่อหนึ่งคำสั่ง (USD) · Budget per request"
             name="codeFilmEditBudgetUsd"
-            extra="Claude หยุดเองเมื่อใช้ถึงเท่านี้ และไฟล์จะถูกคืนเป็นเดิม ตั้งได้ 0.1–20 เว้นว่าง = 2 ยอดนี้นับรวมในเพดานรายวันของ Settings → Spending ด้วย"
+            extra={
+              claudeAuth === "login"
+                ? "จำกัดว่าคำสั่งหนึ่งใช้โควตาได้มากแค่ไหน ค่านี้เป็นมูลค่าประมาณเป็นดอลลาร์ที่ Claude Code คำนวณ ไม่ใช่เงินที่จ่ายจริง ตั้งได้ 0.1–20 เว้นว่าง = 2 และไม่นับในเพดานรายวัน"
+                : "Claude หยุดเองเมื่อใช้ถึงเท่านี้ และไฟล์จะถูกคืนเป็นเดิม ตั้งได้ 0.1–20 เว้นว่าง = 2 ยอดนี้นับรวมในเพดานรายวันของ Settings → Spending ด้วย"
+            }
           >
             <Input autoComplete="off" inputMode="decimal" placeholder="2" />
           </Form.Item>

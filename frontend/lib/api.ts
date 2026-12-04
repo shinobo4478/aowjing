@@ -7,6 +7,7 @@
 import type {
   Channel,
   CodeFilm,
+  ClaudeAuthStatus,
   CodeFilmEdit,
   CodeFilmBuild,
   CodeFilmSummary,
@@ -1227,4 +1228,9 @@ export function publishCodeFilm(input: {
 /** A code film API path ("/code-films/…") as a URL the browser can load (the session cookie authorises it). */
 export function codeFilmSrc(path: string) {
   return path ? `${API_BASE}${path}` : "";
+}
+
+/** Asks claude on the api's computer whether it is signed in (always a fresh check). */
+export function getClaudeAuth() {
+  return request<ClaudeAuthStatus>("/code-films/claude-auth");
 }
