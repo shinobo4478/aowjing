@@ -39,6 +39,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Get("/uploads", h.listUploads)
 	r.Get("/product-block", h.productBlock)
 	r.Post("/publish", h.publish)
+	r.Post("/publish-film", h.publishFilm)
 	return r
 }
 

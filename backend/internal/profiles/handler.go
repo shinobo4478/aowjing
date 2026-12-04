@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -342,6 +343,12 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to delete profile.")
 		return
 	}
+	// The files of its code films (kept on the clip store's disk, no expiry): their rows go with the profile.
+	filmPaths, err := h.q.ListProfileCodeFilmPaths(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to delete profile.")
+		return
+	}
 	n, err := h.q.DeleteProfile(r.Context(), id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to delete profile.")
@@ -350,6 +357,11 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	if n == 0 {
 		writeError(w, http.StatusNotFound, "Profile not found.")
 		return
+	}
+	for _, p := range filmPaths {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("delete code film file %s: %v", p, err)
+		}
 	}
 	// Drop each picture nothing else uses. A failure only leaves a stray
 	// picture behind, so it does not fail the delete.

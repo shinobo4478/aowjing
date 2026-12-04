@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { App, Button, Divider, Form, Grid, Input, Spin, Tabs, Typography } from "antd";
+import { App, Button, Divider, Form, Grid, Input, Select, Spin, Tabs, Typography } from "antd";
 import { getClipStoreInfo, getSettings, updateSettings } from "@/lib/api";
 import type { ClipStoreInfo, Settings } from "@/lib/types";
 import { pageLede, pageTitle } from "@/lib/ui";
@@ -217,6 +217,38 @@ export default function SettingsPage() {
             extra="Applies to clips made from now on; a clip can be renewed from its card. Empty = 30."
           >
             <Input inputMode="numeric" autoComplete="off" placeholder="30" />
+          </Form.Item>
+          {saveButton}
+        </div>
+      ),
+    },
+    {
+      key: "codefilms",
+      label: "Code films",
+      forceRender: true,
+      children: (
+        <div style={{ maxWidth: 520 }}>
+          <SectionHead title="Code films">
+            ฟิล์มที่ทำเสร็จนอกแอปด้วย Lemo-Opuscar นำเข้าได้จากหน้า Profile → Code films
+          </SectionHead>
+          <Form.Item
+            label="โฟลเดอร์รากของฟิล์ม · Film root folder"
+            name="codeFilmRoot"
+            extra="โฟลเดอร์บนเครื่องของคุณที่เก็บโฟลเดอร์ฟิล์มไว้ เช่น H:\Workspace\opuscar-project (เบราว์เซอร์ไม่บอก path เต็มตอนเลือกโฟลเดอร์ จึงจดไว้ที่นี่ ใช้แสดงที่หน้าฟิล์ม และเฟสถัดไปจะใช้รัน build.sh)"
+          >
+            <Input autoComplete="off" placeholder="H:\Workspace\opuscar-project" />
+          </Form.Item>
+          <Form.Item
+            label="ประกาศเนื้อหาสังเคราะห์ตอนโพสต์ · Altered or synthetic content"
+            name="youtubeSynthetic"
+            extra="ค่าเริ่มต้นของช่องติ๊กในหน้าต่างโพสต์ฟิล์มขึ้น YouTube (ส่งเป็น containsSyntheticMedia) เปลี่ยนได้ทุกครั้งที่โพสต์"
+          >
+            <Select
+              options={[
+                { value: "", label: "ติ๊กไว้ (ประกาศ)" },
+                { value: "off", label: "ไม่ติ๊ก" },
+              ]}
+            />
           </Form.Item>
           {saveButton}
         </div>

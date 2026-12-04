@@ -14,7 +14,7 @@ import (
 const createYouTubeUpload = `-- name: CreateYouTubeUpload :one
 INSERT INTO youtube_uploads (generation_id, channel_id, youtube_video_id, privacy, title)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, generation_id, channel_id, youtube_video_id, privacy, title, created_at
+RETURNING id, generation_id, channel_id, youtube_video_id, privacy, title, created_at, code_film_version_id, synthetic
 `
 
 type CreateYouTubeUploadParams struct {
@@ -42,12 +42,14 @@ func (q *Queries) CreateYouTubeUpload(ctx context.Context, arg CreateYouTubeUplo
 		&i.Privacy,
 		&i.Title,
 		&i.CreatedAt,
+		&i.CodeFilmVersionID,
+		&i.Synthetic,
 	)
 	return i, err
 }
 
 const listYouTubeUploadsByProfile = `-- name: ListYouTubeUploadsByProfile :many
-SELECT yu.id, yu.generation_id, yu.channel_id, yu.youtube_video_id, yu.privacy, yu.title, yu.created_at FROM youtube_uploads yu
+SELECT yu.id, yu.generation_id, yu.channel_id, yu.youtube_video_id, yu.privacy, yu.title, yu.created_at, yu.code_film_version_id, yu.synthetic FROM youtube_uploads yu
 JOIN generations g ON g.id = yu.generation_id
 WHERE g.profile_id = $1
 ORDER BY yu.created_at DESC
@@ -70,6 +72,8 @@ func (q *Queries) ListYouTubeUploadsByProfile(ctx context.Context, profileID pgt
 			&i.Privacy,
 			&i.Title,
 			&i.CreatedAt,
+			&i.CodeFilmVersionID,
+			&i.Synthetic,
 		); err != nil {
 			return nil, err
 		}

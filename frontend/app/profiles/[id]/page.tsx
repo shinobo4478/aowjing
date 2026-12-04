@@ -20,6 +20,7 @@ import type { Profile } from "@/lib/types";
 import { mobileModal } from "@/lib/ui";
 import { applyCover, coverErrorMessage } from "../CoverField";
 import ProfileForm from "../ProfileForm";
+import CodeFilmsSection from "./CodeFilmsSection";
 import ChannelsSection from "./ChannelsSection";
 import GenerationsSection from "./GenerationsSection";
 import ProfileSlate from "./ProfileSlate";
@@ -27,11 +28,12 @@ import PromptTemplatesSection from "./PromptTemplatesSection";
 import CastSection from "./CastSection";
 import VideosSection from "./VideosSection";
 
-type SectionKey = "videos" | "generations" | "templates" | "cast" | "channels";
+type SectionKey = "videos" | "films" | "generations" | "templates" | "cast" | "channels";
 
 // The profile's home is a set of huge buttons; each opens its own inner page (?tab=<key>).
 const SECTIONS: { key: SectionKey; icon: string; title: string; sub: string; from: string; to: string }[] = [
   { key: "videos", icon: "🎬", title: "Videos", sub: "สร้างและแก้วิดีโอ ร่างด้วย AI Workflow", from: "#7c3aed", to: "#2563eb" },
+  { key: "films", icon: "🎥", title: "Code films", sub: "ฟิล์มสำเร็จจาก Lemo-Opuscar: นำเข้า ดู และโพสต์", from: "#1e3a8a", to: "#db2777" },
   { key: "generations", icon: "🎞️", title: "Generations", sub: "คลิปที่สร้างแล้ว ราคา และสถานะ", from: "#0ea5e9", to: "#14b8a6" },
   { key: "templates", icon: "📝", title: "Prompt templates", sub: "แม่แบบพรอมต์สำหรับสร้างคลิป", from: "#f59e0b", to: "#ef4444" },
   { key: "cast", icon: "🎭", title: "Cast library", sub: "คลังตัวละครที่ใช้ซ้ำหลายเรื่อง", from: "#ec4899", to: "#8b5cf6" },
@@ -109,9 +111,9 @@ export default function ProfileDetailPage({
 
   // The one back button, above the breadcrumb: an open video goes back to the list of videos, an inner page to the
   // profile home, the home to the list of profiles.
-  const openVideo = section?.key === "videos" && !!search.get("video");
+  const openVideo = (section?.key === "videos" && !!search.get("video")) || (section?.key === "films" && !!search.get("film"));
   function back() {
-    if (openVideo) router.replace(`${pathname}?tab=videos`);
+    if (openVideo) router.replace(`${pathname}?tab=${section?.key}`);
     else router.push(section ? pathname : "/profiles");
   }
 
@@ -192,6 +194,7 @@ export default function ProfileDetailPage({
             narratorVoice={profile.narratorVoice}
           />
         )}
+        {section?.key === "films" && <CodeFilmsSection profileId={id} />}
         {section?.key === "generations" && <GenerationsSection profileId={id} refreshTick={genTick} />}
         {section?.key === "templates" && (
           <PromptTemplatesSection

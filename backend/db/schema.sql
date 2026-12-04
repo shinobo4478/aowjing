@@ -545,3 +545,61 @@ CREATE TABLE IF NOT EXISTS workflows (
 );
 
 CREATE INDEX IF NOT EXISTS workflows_profile_id_idx ON workflows (profile_id);
+
+-- A "code film": a finished short film made OUTSIDE this app (the Lemo-Opuscar Claude
+-- Code plugin renders it in code, mixes the sound and burns in the subtitles). Phase 1
+-- only imports, plays and posts it. `folder` is the film's folder name (e.g.
+-- "mars-water"); with the Settings key codeFilmRoot it says where the source lives on
+-- the owner's machine (phase 2 runs its build.sh there). `status` is 'ready' for an
+-- imported film; phase 2 adds 'building' / 'failed'. One film per folder per profile:
+-- importing the same folder again adds a VERSION.
+CREATE TABLE IF NOT EXISTS code_films (
+    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    profile_id uuid        NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
+    folder     text        NOT NULL,
+    title      text        NOT NULL,
+    status     text        NOT NULL DEFAULT 'ready',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (profile_id, folder)
+);
+
+-- One import (later: one rebuild) of a code film. The mp4 is kept on the clip store's
+-- disk with NO expiry (owner's decision 2026-12-04: a film is finished work); the
+-- poster and the text files are kept in the row. `source` says how the version came
+-- ('import'; phase 2: 'build'); build_log, loudness_lufs and readcheck are filled by
+-- phase 2's build job and stay empty for an import.
+CREATE TABLE IF NOT EXISTS code_film_versions (
+    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    film_id       uuid        NOT NULL REFERENCES code_films (id) ON DELETE CASCADE,
+    number        integer     NOT NULL,
+    source        text        NOT NULL DEFAULT 'import',
+    video_path    text        NOT NULL,
+    video_name    text        NOT NULL,
+    size_bytes    bigint      NOT NULL,
+    duration_ms   integer     NOT NULL DEFAULT 0,
+    width         integer     NOT NULL DEFAULT 0,
+    height        integer     NOT NULL DEFAULT 0,
+    poster        bytea,
+    poster_type   text        NOT NULL DEFAULT '',
+    srt           text        NOT NULL DEFAULT '',
+    srt_name      text        NOT NULL DEFAULT '',
+    treatment     text        NOT NULL DEFAULT '',
+    facts         text        NOT NULL DEFAULT '',
+    credits       text        NOT NULL DEFAULT '',
+    build_log     text        NOT NULL DEFAULT '',
+    loudness_lufs double precision,
+    readcheck     text        NOT NULL DEFAULT '',
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (film_id, number)
+);
+
+-- A YouTube upload is of a generation OR of a code film version (exactly one).
+ALTER TABLE youtube_uploads
+    ALTER COLUMN generation_id DROP NOT NULL,
+    ADD COLUMN IF NOT EXISTS code_film_version_id uuid REFERENCES code_film_versions (id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS synthetic boolean;
+ALTER TABLE youtube_uploads DROP CONSTRAINT IF EXISTS youtube_uploads_one_source;
+ALTER TABLE youtube_uploads
+    ADD CONSTRAINT youtube_uploads_one_source CHECK (num_nonnulls(generation_id, code_film_version_id) = 1);
+CREATE INDEX IF NOT EXISTS youtube_uploads_code_film_version_id_idx ON youtube_uploads (code_film_version_id) WHERE code_film_version_id IS NOT NULL;

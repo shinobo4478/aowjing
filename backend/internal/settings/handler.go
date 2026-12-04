@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/shinobo4478/aowjing/backend/internal/clipstore"
+	"github.com/shinobo4478/aowjing/backend/internal/codefilms"
 	"github.com/shinobo4478/aowjing/backend/internal/database/sqlc"
 	"github.com/shinobo4478/aowjing/backend/internal/spendcap"
 )
@@ -36,7 +37,10 @@ import (
 //     "today" starts at the owner's midnight (see internal/spendcap).
 //   - clipStoreDir / clipRetentionDays: the folder finished clips are copied to (empty = the
 //     server's default) and how many days a copy is kept (empty = 30); see internal/clipstore.
-var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", "geminiApiKey", "geminiBalanceUsd", "geminiBalanceAt", clipstore.SettingDir, clipstore.SettingDays}
+//   - codeFilmRoot / youtubeSynthetic: the folder holding the code film folders on the owner's
+//     machine (recorded for phase 2's build) and whether "altered or synthetic content" starts
+//     ticked when a code film is posted ("off" = unticked); see internal/codefilms.
+var knownKeys = []string{"falApiKey", "falBillingKey", "scriptModel", "translateModel", "dailyCapUsd", "dailyCapTz", "geminiApiKey", "geminiBalanceUsd", "geminiBalanceAt", clipstore.SettingDir, clipstore.SettingDays, codefilms.SettingRoot, codefilms.SettingSynthetic}
 
 type Handler struct {
 	q     *sqlc.Queries
