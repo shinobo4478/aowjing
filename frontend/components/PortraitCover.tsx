@@ -131,9 +131,12 @@ export default function PortraitCover({
   bandTitle,
   bigBand,
   corner,
+  src,
 }: {
   id: string;
   imageId: string;
+  /** A picture URL to show instead of a stored picture (a code film's poster). */
+  src?: string;
   meta?: BandMeta;
   onBandClick?: () => void;
   bandTitle?: string;
@@ -146,7 +149,7 @@ export default function PortraitCover({
       {corner != null && <GlassChip big={bigBand}>{corner}</GlassChip>}
     </>
   );
-  if (!imageId) {
+  if (!imageId && !src) {
     return (
       <div style={{ aspectRatio: COVER_ASPECT, overflow: "hidden", position: "relative" }}>
         <Stripe color={tapeColor(id)} size={14} style={{ width: "100%", height: "100%" }} />
@@ -160,7 +163,7 @@ export default function PortraitCover({
         {/* The API serves it with the session cookie and it is a picture of unknown size, so next/image cannot optimize it. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={imageSrc(imageId)}
+          src={src || imageSrc(imageId)}
           alt=""
           style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 25%", display: "block" }}
         />

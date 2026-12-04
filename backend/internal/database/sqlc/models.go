@@ -37,6 +37,40 @@ type Channel struct {
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
 
+type CodeFilm struct {
+	ID        pgtype.UUID        `json:"id"`
+	ProfileID pgtype.UUID        `json:"profile_id"`
+	Folder    string             `json:"folder"`
+	Title     string             `json:"title"`
+	Status    string             `json:"status"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+type CodeFilmVersion struct {
+	ID           pgtype.UUID        `json:"id"`
+	FilmID       pgtype.UUID        `json:"film_id"`
+	Number       int32              `json:"number"`
+	Source       string             `json:"source"`
+	VideoPath    string             `json:"video_path"`
+	VideoName    string             `json:"video_name"`
+	SizeBytes    int64              `json:"size_bytes"`
+	DurationMs   int32              `json:"duration_ms"`
+	Width        int32              `json:"width"`
+	Height       int32              `json:"height"`
+	Poster       []byte             `json:"poster"`
+	PosterType   string             `json:"poster_type"`
+	Srt          string             `json:"srt"`
+	SrtName      string             `json:"srt_name"`
+	Treatment    string             `json:"treatment"`
+	Facts        string             `json:"facts"`
+	Credits      string             `json:"credits"`
+	BuildLog     string             `json:"build_log"`
+	LoudnessLufs *float64           `json:"loudness_lufs"`
+	Readcheck    string             `json:"readcheck"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
 type Generation struct {
 	ID               pgtype.UUID        `json:"id"`
 	ProfileID        pgtype.UUID        `json:"profile_id"`
@@ -259,11 +293,13 @@ type YoutubeAccount struct {
 }
 
 type YoutubeUpload struct {
-	ID             pgtype.UUID        `json:"id"`
-	GenerationID   pgtype.UUID        `json:"generation_id"`
-	ChannelID      pgtype.UUID        `json:"channel_id"`
-	YoutubeVideoID string             `json:"youtube_video_id"`
-	Privacy        string             `json:"privacy"`
-	Title          string             `json:"title"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	ID                pgtype.UUID        `json:"id"`
+	GenerationID      pgtype.UUID        `json:"generation_id"`
+	ChannelID         pgtype.UUID        `json:"channel_id"`
+	YoutubeVideoID    string             `json:"youtube_video_id"`
+	Privacy           string             `json:"privacy"`
+	Title             string             `json:"title"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	CodeFilmVersionID pgtype.UUID        `json:"code_film_version_id"`
+	Synthetic         *bool              `json:"synthetic"`
 }

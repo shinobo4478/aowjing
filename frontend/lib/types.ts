@@ -480,6 +480,10 @@ export interface Settings {
   /** Folder finished clips are copied to ("" = the server's default) and days a copy is kept ("" = 30). */
   clipStoreDir: string;
   clipRetentionDays: string;
+  /** Folder on the owner's machine that holds the code film folders ("" = not set), and whether
+   *  "altered or synthetic content" starts ticked when a code film is posted ("off" = unticked). */
+  codeFilmRoot: string;
+  youtubeSynthetic: string;
 }
 
 /** What the server says about the clip store (GET /settings, `clipStore`). */
@@ -944,4 +948,79 @@ export interface Workflow {
   state: Partial<WorkflowState>;
   createdAt: string;
   updatedAt: string;
+}
+
+// --- Code films: finished films made outside the app (Lemo-Opuscar), imported, played, posted ---
+
+export interface CodeFilmSummary {
+  id: string;
+  folder: string;
+  title: string;
+  /** "ready" for an imported film; phase 2 (rebuild) adds "building" / "failed". */
+  status: string;
+  updatedAt: string;
+  versionNumber: number;
+  durationMs: number;
+  width: number;
+  height: number;
+  sizeBytes: number;
+  /** API paths (prefix API_BASE); posterUrl is "" when the film has no poster. */
+  videoUrl: string;
+  posterUrl: string;
+  uploadCount: number;
+}
+
+export interface CodeFilmVersion {
+  id: string;
+  number: number;
+  /** "import" (phase 2: "build"). */
+  source: string;
+  videoName: string;
+  sizeBytes: number;
+  durationMs: number;
+  width: number;
+  height: number;
+  /** "" when the stored file is gone from the disk (fileMissing). */
+  videoUrl: string;
+  fileMissing: boolean;
+  posterUrl: string;
+  srtUrl: string;
+  srtName: string;
+  srt: string;
+  treatment: string;
+  logline: string;
+  facts: string;
+  sources: string[] | null;
+  credits: string;
+  buildLog: string;
+  loudnessLufs: number | null;
+  readcheck: string;
+  createdAt: string;
+}
+
+export interface CodeFilmUpload {
+  id: string;
+  versionNumber: number;
+  channelName: string;
+  youtubeVideoId: string;
+  url: string;
+  privacy: string;
+  title: string;
+  synthetic: boolean | null;
+  createdAt: string;
+}
+
+export interface CodeFilm {
+  id: string;
+  profileId: string;
+  folder: string;
+  title: string;
+  status: string;
+  /** codeFilmRoot + folder ("" while Settings has no root): where the film's source lives. */
+  sourceDir: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Newest first. */
+  versions: CodeFilmVersion[];
+  uploads: CodeFilmUpload[];
 }

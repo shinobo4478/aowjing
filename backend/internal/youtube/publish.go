@@ -20,6 +20,18 @@ type videoMeta struct {
 	Title       string
 	Description string
 	Privacy     string // "private" | "unlisted" | "public"
+	// Synthetic, when set, is sent as status.containsSyntheticMedia: YouTube's
+	// "altered or synthetic content" disclosure (settable on videos.insert since 2024-10-30).
+	Synthetic *bool
+}
+
+// statusPart is the "status" object of the upload's metadata.
+func (m videoMeta) statusPart() map[string]any {
+	s := map[string]any{"privacyStatus": m.Privacy}
+	if m.Synthetic != nil {
+		s["containsSyntheticMedia"] = *m.Synthetic
+	}
+	return s
 }
 
 // downloadVideo fetches the generator's output URL into memory.
@@ -51,9 +63,7 @@ func uploadVideo(ctx context.Context, client *http.Client, meta videoMeta, video
 			"title":       meta.Title,
 			"description": meta.Description,
 		},
-		"status": map[string]any{
-			"privacyStatus": meta.Privacy,
-		},
+		"status": meta.statusPart(),
 	})
 
 	var body bytes.Buffer

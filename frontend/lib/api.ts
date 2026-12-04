@@ -6,6 +6,8 @@
 
 import type {
   Channel,
+  CodeFilm,
+  CodeFilmSummary,
   ChannelInput,
   Dashboard,
   FalCosts,
@@ -1110,4 +1112,76 @@ export function setVideoProduct(id: string, productId: string) {
     method: "PUT",
     body: JSON.stringify({ productId }),
   });
+}
+
+// --- Code films (finished films made outside the app, see internal/codefilms) ---
+
+export function listCodeFilms(profileId: string) {
+  return request<{ films: CodeFilmSummary[] }>(
+    `/code-films?profileId=${encodeURIComponent(profileId)}`,
+  ).then((r) => r.films);
+}
+
+export function getCodeFilm(id: string) {
+  return request<{ film: CodeFilm }>(`/code-films/${id}`).then((r) => r.film);
+}
+
+/** The files picked from a film folder; only `video` is required. */
+export interface CodeFilmFiles {
+  video: File;
+  poster?: File;
+  srt?: File;
+  treatment?: File;
+  facts?: File;
+  credits?: File;
+}
+
+/** Imports a film folder (multipart). The same folder again adds a version. */
+export function importCodeFilm(profileId: string, folder: string, files: CodeFilmFiles) {
+  const form = new FormData();
+  form.append("profileId", profileId);
+  form.append("folder", folder);
+  for (const [field, file] of Object.entries(files)) {
+    if (file) form.append(field, file, file.name);
+  }
+  return request<{ film: CodeFilm }>("/code-films", { method: "POST", body: form, headers: {} }).then(
+    (r) => r.film,
+  );
+}
+
+export function renameCodeFilm(id: string, title: string) {
+  return request<{ film: CodeFilm }>(`/code-films/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  }).then((r) => r.film);
+}
+
+export function deleteCodeFilm(id: string) {
+  return request<void>(`/code-films/${id}`, { method: "DELETE" });
+}
+
+export function getCodeFilmPostDraft(id: string, versionId: string) {
+  return request<{ versionId: string; title: string; description: string; synthetic: boolean }>(
+    `/code-films/${id}/post-draft?versionId=${encodeURIComponent(versionId)}`,
+  );
+}
+
+export function publishCodeFilm(input: {
+  filmId: string;
+  versionId: string;
+  channelId: string;
+  title: string;
+  description: string;
+  privacy: YouTubePrivacy;
+  synthetic: boolean;
+}) {
+  return request<{ videoId: string; url: string }>("/youtube/publish-film", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+/** A code film API path ("/code-films/…") as a URL the browser can load (the session cookie authorises it). */
+export function codeFilmSrc(path: string) {
+  return path ? `${API_BASE}${path}` : "";
 }
