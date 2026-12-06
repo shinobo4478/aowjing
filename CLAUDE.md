@@ -3,14 +3,19 @@
 Personal-use content management system for creating and distributing AI-generated
 video content across multiple channels/profiles and social platforms. Deployed to cloud.
 
-## Current state & how we work (read this first; updated 2026-12-05)
+## Current state & how we work (read this first; updated 2026-12-06)
 
-**What exists:** profiles with a video style (3d / 2d / realistic), a cast and product pictures; a Videos tab where a video is an
-ordered list of shots, each with a Thai/English prompt pair, a starting and an end picture, a Thai narration, a voice-over, a
-length, and clips made on fal (Kling / Veo); "Draft with AI" (general / product / film / explainer, optionally from the owner's
-source material), "ให้ AI แก้ช็อตนี้", "ตรวจด้วย AI", the scene kept once on the video, pictures kept when a dialog closes,
-play-the-whole-video, and one-click zip export. Posting to YouTube, the Shopee catalog, the dashboard, the daily spending limit, Code films (finished films made with Lemo-Opuscar: import, watch, post, rebuild, and edit by asking Claude Code from the web) and
-the credit pill are done. Each feature has its own section below with what is VERIFIED and what is NOT (the "Not verified" lines are
+**What exists:** profiles with a **generator** (text / fal / google) and a video style (3d / 2d / realistic), a **cast library**, a style frame,
+look notes, tone and pacing; a Videos tab where a video is an ordered list of shots (or ONE shot told as timed **beats** that cut inside a
+clip), each with a Thai/English prompt pair, a starting and an end picture, a Thai narration or spoken line, a length, who is in it, and clips
+made by a **video model chosen per video**: fal (Kling v3, Kling 4.0, Veo 3.1, Seedance 2.0), talking shots (Fabric / OmniHuman lip-sync) or
+**Google Gemini Omni 1.2 Flash** (own key and bill, reference pictures, spoken Thai lines, clips stored on disk with an expiry).
+"Draft with AI" (general / product / film / explainer / review (UGC) / single take, optionally from the owner's source material, with
+"ทำต่อทีละขั้น (Workflow)" for a step-by-step Caster → scene → pictures → clips run on every style), "ให้ AI แก้ช็อตนี้", "ตรวจด้วย AI", the
+fit of a draft to its cast, the scene and its sound kept once on the video, pictures kept when a dialog closes, play-the-whole-video and
+one-click zip export. Posting to YouTube, the Shopee catalog (manual; no API yet), the dashboard, the daily spending limit, the credit pills
+(fal, Gemini), Code films (finished films made with Lemo-Opuscar: import, watch, post, rebuild, and edit by asking Claude Code from the web)
+are done. Each feature has its own section below with what is VERIFIED and what is NOT (the "Not verified" lines are
 the real to-do for the owner: most were only tried with the fake model).
 
 **Where to look:** Draft / modes / prompts → "Realistic style and the Cast", "Prompt rules…", "Explainer draft", "2D drafts…",
@@ -43,12 +48,15 @@ Editor/export → "Shot card sections…", "Play the whole video and hand the cl
 - *Starting from another machine:* clone, read this file; no secrets are in the repo (the fal key is entered in the app's Settings); a new database from `db/schema.sql` has every
   table and column.
 
+**Waiting for the owner (2026-12-06):** (1) mars-water's English change: ask a follow-up in the app (add `asr` to v6 and v13, fit the VO table), have the assistant fix the two files, or Revert #1 (see "First real edit"); (2) the ElevenLabs deadline below (26 days left); (3) the real-money tests in the list below.
+
 **Dev database:** (the app runs every feature against it) every `ALTER TABLE` / `CREATE TABLE` named in the sections below has been applied to the owner's dev DB (the last
-ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new database from `db/schema.sql` has them all.
+ones: the Code films phase 3 block at the end of `db/schema.sql`, `code_film_edits` and `code_film_edits.auth`, 2026-12-04). A new database from `db/schema.sql` has them all.
 
 **Open items (the one list):**
-- *Merged by the owner, not yet tried with real money: the Workflow* (see its section): try it on a realistic profile with real money (the app asks at
-  every paid step): is the proposed cast sensible, do the cast and scene pictures keep the shots consistent, what does one whole run cost.
+- *The Workflow (one Draft dialog, every style) is tried with real money only on realistic profiles* (see its section): on 3d / 2d, and for the
+  whole path (is the proposed cast sensible, do the cast and scene pictures keep the shots consistent, what does one whole run cost), the app
+  asks at every paid step.
 - *Owner to try, with real money, the app asks first:* a talking shot (see "Talking shots": the first test is in its NOT-verified list); a real Explainer draft (Thai-only narration, starts with a Thai word, within the
   budget) with source material; "ให้ AI แก้ช็อตนี้" on a bad shot (e.g. shot 3 of "ลดน้ำหนักแต่น้ำหนักขึ้น"); "ตรวจด้วย AI" on a real draft
   (does it find real problems or invent them?); a real voice-over, to measure real seconds against the 11 characters/second guess
@@ -58,13 +66,13 @@ ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new datab
   profile should normally have it off (profile form).
 - *Deadline:* ElevenLabs "Default" voices (Rachel, Sarah, Roger, Chris) expire **2026-12-31**; test an Infinity/library voice through the
   custom voice field and keep the narrator a setting.
-- **Gemini Omni PoC DONE 2026-12-01** (results in its own section below: the cat test and the timecode-cut test passed, about $1.26); the owner's own Thai product-review PoC also passed (2026-12-01); **next order: P1 clip storage → ask the owner for his exact Thai prompt text and the yes to a Google key in Settings → P3a Omni as a model → P3b spoken line per beat → P4** (details in "NEXT STEPS" at the top of the plan doc). **Plan (written 2026-11-30) in `docs/plan-clip-storage-and-gemini-omni.md`:** P1 store clips with a 30-day expiry on local disk (if the effort is small enough),
-  P2 PoC of Gemini Omni 1.2 Flash with the owner's own Google API key (a script, about $2-3, ask first; the key is never sent to the assistant, it is read from the
-  `GEMINI_API_KEY` environment variable), P3 Omni as a video model (reference pictures of the characters in the shot, 9:16, no audio switch, about $0.07/s), P4 Draft/Workflow
-  use the references. Decisions made: local disk, 30 days; the owner is creating the Google account and key.
+- **Gemini Omni (built 2026-12-01..03; the plan is in `docs/plan-clip-storage-and-gemini-omni.md`, kept as the record):** P1 clip storage, P3 Omni as a video
+  model, spoken lines per beat, product and cast references, review / single take / explainer on Omni and the sound of a place are all built; see their sections.
+  Still open: the real Google bill against the $0.07/s estimate, Omni's natural speaking speed (11 characters/second is a floor), whether a character
+  and a place hold across two shots in `refonly` mode, and a real review draft from a real model.
 - *Backlog, nobody asked yet:* pronunciation dictionary per profile and an ElevenLabs `stability` option (only if voices stay off);
   captions (SRT; check whether fal has a speech-to-text endpoint first); LLM and voice costs are not in the daily limit or the dashboard;
-  YouTube statistics (Phase 2 item 4); Shopee Phase 3B (blocked on an Affiliate account); a single joined video file (needs ffmpeg: ask).
+  YouTube statistics (Phase 2 item 4); Shopee Phase 3B (blocked on an Affiliate account: see its notes under Phase B); a single joined video file (needs ffmpeg: ask).
 - *Before go-live (owner postponed it):* clear the dev test rows (targeted, by id), rotate the leaked Google OAuth secret, login rate
   limiting, DEPLOY.md is stale on "thumbnails in R2" (images are in Postgres).
 
@@ -131,6 +139,8 @@ ones: `keyframes.context`, `videos.scene` / `scene_th`, 2026-11-29). A new datab
   (`AI_FAKE_FAL=1`) stands in for local dev without a key.
 - The worker picks the generator per generation from the profile's
   `provider` field.
+- `GeminiOmniGenerator` (Gemini Omni 1.2 Flash): a third provider, `google`, with its own key and bill; the clip comes back as bytes and is kept in the
+  clip store (see "Gemini Omni 1.2 Flash as a video model" and "The Generator decides the video models"). The fal generator is frozen.
 - Provider credentials (API keys/tokens) live in ONE central Settings
   table/screen, global — never duplicated per Profile. The fal.ai key is
   read fresh from that store on each run.
@@ -200,6 +210,18 @@ auto-fetch product info, affiliate short links with the upload id as subId,
 conversion stats. Also not built because nothing consumes it yet: a Facebook
 caption renderer (sits beside `internal/youtube/block.go` when Facebook is
 connected).
+
+**What the owner needs to know before signing up (research 2026-12-05, from Shopee's own terms and help pages; nothing was tried on a real account):**
+- *Account:* register at the Shopee Affiliate programme (TH), finish the registration (profile, channels, payout details) within 3 months; payout
+  every 2 weeks, minimum 100 baht. Email or Google sign-up exists, but a phone number may still be asked later (verification, payout). The
+  owner was advised to use a SEPARATE account from the one that buys: no commission is paid on purchases made through one's own link (terms 7.7).
+- *Rules that touch this app (terms of 20 Jan 2026):* promote only from one's own channels (8.1; a Facebook one must be a Fan Page); no bots, no
+  scraping (8.5), no clickbait, no brand keywords as ad keywords; product claims must obey the FDA and consumer-protection rules (8.2); content
+  must show real creative effort (8.8: a bare re-post of the catalog does not qualify); the partnership may not be announced publicly without
+  Shopee's approval (10.3). The affiliate disclosure line the app already adds fits these rules.
+- *Open API:* its documentation (affiliate.shopee.co.th/open_api) is behind the affiliate login, so it has NOT been read. Third-party repos describe a
+  GraphQL endpoint with SHA-256 signing; that is unverified and must not be coded from. Next step when the account exists: read the real docs,
+  then write the client (credentials in Settings, like the other keys).
 
 ## Phase 4 scope — Video studio (3 styles) — approved and largely built (items below; later sections hold the newer work)
 
@@ -287,7 +309,7 @@ Order of work (each a small PR):
    Adding a style = a constant + a recipe entry in `studio.go` + an option in
    `frontend/lib/types.ts`. The audio route joins the recipe with item 5.
 3. Shots: a generation that is a set of ordered clips. **Design agreed with
-   the owner (2026-11-26), not built yet:**
+   the owner (2026-11-26); built since (the design is kept as the record, the sections below hold what changed):**
    - A **Video** (belongs to a Profile) is an ordered list of **shots**. The
      owner chooses how many shots (1–12) and **each shot's length** (3–15 s,
      fal's range); the total length and total price are shown. Each shot has its
@@ -934,7 +956,7 @@ repriced and relabelled clips already made, and one video could not mix models. 
   "N rendering" tag that links to its Generations tab (from the shared poll `app/useRunning.ts`; picture requests are not
   counted). The card has a cover: the profile's cover picture with the tape stripe under it, or the stripe alone (see "Profile cover
   pictures and product thumbnails"). The default layout is **Cards** (a remembered choice wins; the key is only set once the owner toggles).
-  A profile's tabs are Videos (the first and the default), Generations, Prompt templates, Cast, Channels (changed 2026-11-29; a link with ?tab= still opens that tab).
+  A profile's tabs were Videos, Generations, Prompt templates, Cast, Channels (2026-11-29); since 2026-12-01 the profile page is a home of big buttons (Videos, Generations, Prompt templates, Cast library, Channels, Code films) and a link with ?tab= still opens that tab (see "Profile screens").
 - No schema change for any of this.
 
 ## The scene is kept once on the video (built 2026-11-29)
@@ -1041,7 +1063,7 @@ model, instead of by the video's model. Thai lip-sync is NOT confirmed by any ve
   **Fabric 736×1312 (0.5610)**. So a Fabric take is about 1.8% narrower than a Kling one: next to it, in an editor whose canvas follows the first
   clip, it shows thin black side bars (the owner noticed). It is NOT cropped: the person sits at the same place in frame as in the picture (the lip-sync
   model re-scales the picture to its own pixel grid). In CapCut: set the canvas to 9:16 and fill each clip (the three are within 2%, under 1% is cut
-  from the sides). **Idea, not built (ask the owner):** make every generated picture exactly 9:16 (768×1344 → 756×1344, a 6 px crop each side with the
+  from the sides). **Idea, built later (2026-11-29, see "The frame shape belongs to the video"):** make every generated picture exactly 9:16 (768×1344 → 756×1344, a 6 px crop each side with the
   standard library, no resampling), then Kling clips are 9:16 too and all three models land within 0.3% of each other; existing pictures stay as they are.
 - **NOT verified (needs real money, the app asks first):** that the uploaded link then works for a real clip, that either model speaks Thai well
   (the whole point), whether OmniHuman's `prompt` steers gestures (fal's page only says "guide the video generation"), the real prices
@@ -1356,9 +1378,10 @@ Frontend only, no API or schema change.
 
 ## Workflow: idea → draft → cast → scene → shot pictures → (owner presses) clips (built 2026-11-29, realistic profiles first)
 
-A semi-manual pipeline around a draft, meant to be automated later. **Only fal profiles with the realistic style** can start one (the API
-refuses others). Merged by the owner after their review (2026-11-29).
-- **Start:** Videos tab → "New workflow" (realistic profiles only): an idea / topic / synopsis, format (general or film), shots, seconds →
+A semi-manual pipeline around a draft, meant to be automated later. **Any fal or google profile can start one since PR 5 (every style; only realistic was tried
+on real models), and since 2026-12-02 it starts from the single "Draft with AI" dialog (the tick "ทำต่อทีละขั้น (Workflow)") or from a video's own page**; the text
+below was written for the first version (realistic only, its own "New workflow" button) and is kept for the steps. Merged by the owner after their review (2026-11-29).
+- **Start:** (first version) Videos tab → "New workflow" (realistic profiles only): an idea / topic / synopsis, format (general or film), shots, seconds →
   confirm (a few cents of AI writing) → `POST /videos/draft` (an ordinary video) then `POST /workflows {profileId, videoId, idea}` → the
   page `/profiles/{id}/workflow/{wid}`. Videos made by a workflow show a "Workflow" button in the list and cards.
 - **The page** is five numbered steps; the first unfinished one is **current** and its frame has a light running round it
@@ -1368,7 +1391,7 @@ refuses others). Merged by the owner after their review (2026-11-29).
   2. **Caster:** `POST /workflows/{id}/propose-cast` (LLM, `scriptwriter/proposals.go`) proposes 1–4 subjects (hero / costar / prop / place,
      name, an English note, an English picture prompt + Thai) that the story needs and the profile does not already have; "make pictures" =
      2 candidates per member via `POST /keyframes` (context `wf:<wid>:cast:<i>`); the owner ticks members and picks one candidate each;
-     "add to cast" creates the members on the profile and attaches the chosen picture
+     "add to cast" creates the members on the VIDEO's cast (first version: on the profile; see "The cast belongs to the video") and attaches the chosen picture
      (`POST /profiles/{id}/cast/{castId}/images/existing`, a picture that is already stored); or skip (the profile's own cast is used).
   3. **Scene:** options = the draft's own scene + (optionally) 2 AI-proposed places (`propose-scenes`); 1 picture each (context
      `wf:<wid>:scene:<i>`, the place only); the owner picks one: its text becomes the video's scene (`PUT /videos/{id}/scene`) and its
@@ -1556,10 +1579,10 @@ Owner's call: trust the prompt of his own PoC (a 10 s Thai UGC product review, 3
 - **Registry (`studio/models.go`):** `gemini-omni-1.2` "Gemini Omni 1.2 Flash (720p)", wire `omni`, 3-15 s (default 10), $0.07/s (estimate: 5,792 tokens/s x $12/M; the Google bill is NOT read yet), 9:16 or 16:9 only, sound fixed on, `MultiPrompt` (beats), no end picture, new fields `Google` (not on fal: no fal price check, no fal request id), `ReferenceImages` 5, `SpokenLines`. `GET /studio/pricing` returns `google`, `referenceImages`, `spokenLines`. (Since the Generator restructure below, a google profile's clips are stored with `provider = 'google'`, and the limit and dashboard count both.)
 - **Generator (`generate/gemini_omni.go`):** `POST /v1beta/interactions` (`background: true`, `input` = first frame, reference pictures, ONE text part; `response_format {type video, aspect_ratio, duration "Ns", resolution}`), polls every 5 s up to 20 min, the video arrives as base64 -> `Result.Data`. Errors are plain sentences (429 = too many requests or prepaid balance used up, 403 = check the key, a text-only answer = what Google said). Cost = video output tokens x $12/M + input tokens x $1.50/M from `usage` (read loosely; falls back to seconds x 5,792), saved in `generations.cost_usd` (no fal billing lookup).
 - **The prompt it writes (`OmniPrompt`):** "Image 1 is the first frame of the clip. Images 2-4 show "Name", the lead character (note). Image 5 shows ... Keep each of them looking exactly like its picture(s)." then, for a shot told as beats, timecodes: `[0-3s] <beat> The person says in Thai: "<line>"` / `[3-7s] ...` and "Hard cut between the timed parts; no cut inside a part."; for an ordinary shot the prompt and the shot's narration as the spoken line. The wording of the spoken-line sentence is my guess shaped on the owner's storyboard (he pasted it as Thai shots with ภาพ / บทพูด); if Omni reads it badly, change `OmniPrompt` only.
-- **Reference pictures (`generations/omni.go`):** the pictures of the VIDEO's cast (lead first, then others, then props; up to 3 per member, 5 in all; the style frame is not sent). Which members are in THIS shot is not stored yet (the plan's `video_shots.cast_ids`), so every member is offered: keep the cast of a video small. **A real product has no link to a video yet: to put the product in the clip, add it to the video's Cast as a "prop" with its real pictures** (Cast box, or import from the library).
+- **Reference pictures (`generations/omni.go`):** the pictures of the VIDEO's cast (lead first, then others, then props; up to 3 per member, 5 in all; the style frame is not sent). Which members are in THIS shot is now `video_shots.cast_ids` (see "Who is in each shot decides the pictures"; NULL = everyone, so keep a video's cast small). **A catalog product is linked to a video (`videos.product_id`, see "the review format … a product linked to a video") and its first 2 pictures go as references; the old way (a "prop" in the cast) still works.**
 - **Spoken lines:** a beat has `say` (Thai, <= 200 characters, no digits: write numbers in Thai words, e.g. ร้อยเจ็ดสิบสี่บาท; Latin brand names are allowed); the beats editor shows a "🗣 พูด" box only on a model with `spokenLines`. A shot without beats speaks its narration (`narration_th`) on Omni.
 - **Result storage:** there is no fal link. The runner keeps the bytes in the clip store (see "Stored clips"), sets `output` to the route `/generations/{id}/video` and `stored_until`; if they cannot be kept the attempt is marked failed (the money is spent: the log says so). `clipSrc` plays it. After expiry the clip is gone for good (there is no provider link to fall back to).
-- **Verified:** unit tests (the prompt, a fake Google: request body and polling, errors, cost shapes, spoken-line rules) and `TestOmniClipAgainstPostgres` (throwaway DB, dropped): the Runner sends the first frame, the cast picture and the timecoded prompt with the Thai line to a FAKE Google, keeps the bytes, and the row ends succeeded with provider fal, route output, stored copy and cost. `go test ./...`, `tsc`. **NOT verified:** a real call (the exact JSON of `usage`, the field names `steps[].content[]` were taken from the PoC script), the screen, a clip made through the app, the real bill.
+- **Verified:** unit tests (the prompt, a fake Google: request body and polling, errors, cost shapes, spoken-line rules) and `TestOmniClipAgainstPostgres` (throwaway DB, dropped): the Runner sends the first frame, the cast picture and the timecoded prompt with the Thai line to a FAKE Google, keeps the bytes, and the row ends succeeded with route output, stored copy and cost (its provider was 'fal' when this was written; since the Generator restructure it is 'google'). `go test ./...`, `tsc`. **NOT verified:** a real call (the exact JSON of `usage`, the field names `steps[].content[]` were taken from the PoC script), the screen, a clip made through the app, the real bill.
 
 - **Settings are grouped by provider (2026-12-01):** tabs **fal.ai** (API key, billing key), **Google** (Gemini key, optional balance), AI models, Spending, Storage, Voice.
 - **Credits in the menu bar:** one framed pill with **fal** (as before) and **Gemini** (shown once a Google key is saved). Google has no known balance API, so Gemini shows the balance the owner TYPES in Settings -> Google minus what the app recorded spending on Gemini clips after it was typed (`GET /credits/gemini`, settings `geminiBalanceUsd`, `geminiBalanceAt` stamped by the server; marked ~ as an estimate); with no balance typed it shows "ใช้ $X" (recorded spend). Not seen on screen yet; `TestGeminiCreditAgainstPostgres` covers the arithmetic.
