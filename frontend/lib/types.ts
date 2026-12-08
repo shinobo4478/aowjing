@@ -976,6 +976,8 @@ export interface CodeFilmSummary {
   /** API paths (prefix API_BASE); posterUrl is "" when the film has no poster. */
   videoUrl: string;
   posterUrl: string;
+  /** The Shorts cover (cover.jpg); "" when the film has none. */
+  coverUrl: string;
   uploadCount: number;
 }
 
@@ -993,6 +995,7 @@ export interface CodeFilmVersion {
   videoUrl: string;
   fileMissing: boolean;
   posterUrl: string;
+  coverUrl: string;
   srtUrl: string;
   srtName: string;
   srt: string;

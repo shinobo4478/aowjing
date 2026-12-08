@@ -1133,6 +1133,7 @@ export function getCodeFilm(id: string) {
 export interface CodeFilmFiles {
   video: File;
   poster?: File;
+  cover?: File;
   srt?: File;
   treatment?: File;
   facts?: File;

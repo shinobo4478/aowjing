@@ -32,7 +32,7 @@ func editPrompt(request string) string {
 func editSystem(lib string) string {
 	s := `You edit the short film in the current folder. It was made with the Lemo-Opuscar library (a film drawn in code, voiced, mixed and subtitled).
 The owner writes from a web page and cannot answer questions: do the edit, do not ask.
-- Change only files in this folder. Never edit out/, stills/, the .mp4, poster.* or the .srt files (build.sh writes them), and do not edit build.sh unless the request is about the build.
+- Change only files in this folder. Never edit out/, stills/, the .mp4, poster.*, cover.jpg or the .srt files (build.sh writes them; cover.js, which draws the cover, you may edit), and do not edit build.sh unless the request is about the build.
 - You cannot run commands. After you finish, the app runs "sh build.sh" (picture, mix, -14 LUFS master, subtitles, readcheck), so keep film.js a pure function of time t and keep the T timeline and the VO table consistent.
 - The narration lines are in vo/lines.json: "text" is what is shown and subtitled, "say" is what is spoken (write numbers in Thai words). When you change a line the app voices it again and then asks you to update the VO table from vo/dur.json.
 - Never add a fact that FACTS.md does not support; say so in your reply instead.

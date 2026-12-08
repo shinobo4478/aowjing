@@ -619,6 +619,10 @@ ALTER TABLE code_films
     ADD COLUMN IF NOT EXISTS build_finished_at timestamptz;
 ALTER TABLE code_film_versions ADD COLUMN IF NOT EXISTS folder_changes text NOT NULL DEFAULT '';
 
+-- Code films: a cover image (2026-12-08). A Comet Chalk film ships cover.jpg, the 1080x1920 Shorts cover
+-- (build.sh draws it from cover.js), beside poster.jpg (a frame of the film). Both are kept in the version's row.
+ALTER TABLE code_film_versions ADD COLUMN IF NOT EXISTS cover bytea, ADD COLUMN IF NOT EXISTS cover_type text NOT NULL DEFAULT '';
+
 -- Code films phase 3 (2026-12-04): edit a film from the web. Each request runs Claude Code headless
 -- (`claude -p`, restricted to file tools) in codeFilmRoot + folder, then the phase 2 build; the result is a
 -- new version (version_id). kind 'revert' puts the folder back as it was before another edit (reverts_id)

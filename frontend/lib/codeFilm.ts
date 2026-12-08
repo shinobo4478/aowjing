@@ -14,6 +14,7 @@ export interface FilmPick<F extends PickedFile> {
   folder: string;
   video?: F;
   poster?: F;
+  cover?: F;
   srt?: F;
   treatment?: F;
   facts?: F;
@@ -46,6 +47,7 @@ export function pickFilmFiles<F extends PickedFile>(files: F[]): FilmPick<F> {
     folder,
     video,
     poster: named("poster.jpg", "poster.jpeg", "poster.png"),
+    cover: named("cover.jpg", "cover.jpeg", "cover.png"),
     srt,
     treatment: named("treatment.md"),
     facts: named("facts.md"),

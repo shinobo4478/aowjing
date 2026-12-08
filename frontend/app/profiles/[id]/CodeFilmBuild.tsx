@@ -147,7 +147,7 @@ export default function BuildPanel({ film, onFinished }: { film: CodeFilm; onFin
           description={
             <div style={{ maxWidth: 320 }}>
               รัน build.sh ในโฟลเดอร์ {film.sourceDir} บนเครื่องนี้ ไม่เสียเงิน ใช้เวลาหลายนาที ไฟล์ {film.folder}.mp4,
-              poster และ .srt ในโฟลเดอร์จะถูกเขียนทับ ได้ผลเป็นเวอร์ชันใหม่ (เวอร์ชันเดิมยังอยู่)
+              poster, cover.jpg และ .srt ในโฟลเดอร์จะถูกเขียนทับ ได้ผลเป็นเวอร์ชันใหม่ (เวอร์ชันเดิมยังอยู่)
               {voice && " · VOICE=1 อัดเสียงพากย์ใหม่ด้วย edge-tts (ต้องต่อเน็ต ฟรี) แล้วตรวจเสียงพูดไทยก่อน"}
             </div>
           }

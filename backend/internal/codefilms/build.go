@@ -399,8 +399,13 @@ type fileStamp struct {
 
 const maxSnapshotFiles = 20000
 
+// isCoverPicture: the name (lower case) of the cover picture build.sh draws. cover.js is source.
+func isCoverPicture(name string) bool {
+	return name == "cover.jpg" || name == "cover.jpeg" || name == "cover.png"
+}
+
 // snapshot records the size and time of the folder's SOURCE files: everything except what
-// build.sh writes (out/, stills/, the top-level .mp4, poster and .srt files, and vo/ when
+// build.sh writes (out/, stills/, the top-level .mp4, poster, cover picture and .srt files, and vo/ when
 // the narration is voiced again) and caches (.git, node_modules, __pycache__).
 func snapshot(dir, folder string, voice bool) map[string]fileStamp {
 	m := map[string]fileStamp{}
@@ -446,7 +451,7 @@ func walkSource(dir string, skipVoice bool, fn func(rel string, info fs.FileInfo
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		if top && (strings.HasSuffix(name, ".mp4") || strings.HasSuffix(name, ".srt") || strings.HasPrefix(name, "poster.")) {
+		if top && (strings.HasSuffix(name, ".mp4") || strings.HasSuffix(name, ".srt") || strings.HasPrefix(name, "poster.") || isCoverPicture(name)) {
 			return nil
 		}
 		info, err := d.Info()

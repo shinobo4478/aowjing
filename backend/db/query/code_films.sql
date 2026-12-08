@@ -24,7 +24,7 @@ DELETE FROM code_films WHERE id = $1;
 -- name: ListCodeFilms :many
 SELECT f.*,
        v.id AS version_id, v.number AS version_number, v.duration_ms, v.width, v.height, v.size_bytes,
-       (v.poster IS NOT NULL)::boolean AS has_poster,
+       (v.poster IS NOT NULL)::boolean AS has_poster, (v.cover IS NOT NULL)::boolean AS has_cover,
        (SELECT COUNT(*) FROM youtube_uploads u JOIN code_film_versions x ON x.id = u.code_film_version_id
         WHERE x.film_id = f.id)::bigint AS upload_count
 FROM code_films f
@@ -40,14 +40,14 @@ SELECT (COALESCE(MAX(number), 0) + 1)::integer FROM code_film_versions WHERE fil
 -- name: CreateCodeFilmVersion :one
 INSERT INTO code_film_versions (film_id, number, source, video_path, video_name, size_bytes, duration_ms,
     width, height, poster, poster_type, srt, srt_name, treatment, facts, credits,
-    build_log, loudness_lufs, readcheck, folder_changes)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+    build_log, loudness_lufs, readcheck, folder_changes, cover, cover_type)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 RETURNING id, film_id, number, created_at;
 
--- Versions without the poster bytes (the page lists them; the poster has its own route).
+-- Versions without the poster and cover bytes (the page lists them; each picture has its own route).
 -- name: ListCodeFilmVersions :many
 SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height,
-       (poster IS NOT NULL)::boolean AS has_poster, srt, srt_name, treatment, facts, credits,
+       (poster IS NOT NULL)::boolean AS has_poster, (cover IS NOT NULL)::boolean AS has_cover, srt, srt_name, treatment, facts, credits,
        build_log, loudness_lufs, readcheck, folder_changes, created_at
 FROM code_film_versions WHERE film_id = $1 ORDER BY number DESC;
 

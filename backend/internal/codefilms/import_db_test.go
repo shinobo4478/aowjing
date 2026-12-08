@@ -33,7 +33,7 @@ func importBody(t *testing.T, profileID, folder string, video []byte, extra map[
 		_, _ = fw.Write(video)
 	}
 	for field, content := range extra {
-		name := map[string]string{"poster": "poster.jpg", "srt": "subtitles_th.srt", "treatment": "TREATMENT.md", "facts": "FACTS.md", "credits": "CREDITS"}[field]
+		name := map[string]string{"poster": "poster.jpg", "cover": "cover.jpg", "srt": "subtitles_th.srt", "treatment": "TREATMENT.md", "facts": "FACTS.md", "credits": "CREDITS"}[field]
 		fw, _ := mw.CreateFormFile(field, name)
 		_, _ = io.WriteString(fw, content)
 	}
@@ -117,7 +117,7 @@ func TestCodeFilmAgainstPostgres(t *testing.T) {
 
 	film := testMP4(60000, 1080, 1920, 0)
 	extra := map[string]string{
-		"poster": string(jpegBytes), "srt": "\ufeff1\r\n00:00:00,500 --> 00:00:03,047\r\nดาวสีแดง\r\n",
+		"poster": string(jpegBytes), "cover": string(jpegBytes), "srt": "\ufeff1\r\n00:00:00,500 --> 00:00:03,047\r\nดาวสีแดง\r\n",
 		"treatment": treatmentSample, "facts": factsSample, "credits": creditsSample,
 	}
 	code, out := post(importBody(t, profileID, "mars-water", film, extra))
@@ -167,6 +167,10 @@ func TestCodeFilmAgainstPostgres(t *testing.T) {
 	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/jpeg" || len(body) != len(jpegBytes) {
 		t.Fatalf("poster: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
 	}
+	res, body = get(strip(v["coverUrl"].(string)))
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/jpeg" || len(body) != len(jpegBytes) {
+		t.Fatalf("cover: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
 	res, body = get(strip(v["srtUrl"].(string)))
 	if res.StatusCode != 200 || !strings.Contains(res.Header.Get("Content-Disposition"), "subtitles_th.srt") || !strings.Contains(string(body), "ดาวสีแดง") {
 		t.Fatalf("srt: %d %s", res.StatusCode, res.Header.Get("Content-Disposition"))
@@ -198,7 +202,7 @@ func TestCodeFilmAgainstPostgres(t *testing.T) {
 		Films []filmSummaryDTO `json:"films"`
 	}
 	_ = json.Unmarshal(body, &list)
-	if len(list.Films) != 1 || list.Films[0].VersionNumber != 2 || list.Films[0].DurationMs != 30000 || list.Films[0].PosterURL != "" {
+	if len(list.Films) != 1 || list.Films[0].VersionNumber != 2 || list.Films[0].DurationMs != 30000 || list.Films[0].PosterURL != "" || list.Films[0].CoverURL != "" {
 		t.Fatalf("list: %+v", list.Films)
 	}
 

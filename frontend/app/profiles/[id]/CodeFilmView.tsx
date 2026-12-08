@@ -214,6 +214,23 @@ export default function CodeFilmView({
                     },
                   ]
                 : []),
+              ...(v.coverUrl
+                ? [
+                    {
+                      key: "cover",
+                      label: "Cover",
+                      children: (
+                        <ZoomableImage
+                          src={codeFilmSrc(v.coverUrl)}
+                          alt={`cover ${film.title}`}
+                          width={72}
+                          height={128}
+                          downloadName={`${film.folder}-cover`}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
               {
                 key: "status",
                 label: "สถานะ",
