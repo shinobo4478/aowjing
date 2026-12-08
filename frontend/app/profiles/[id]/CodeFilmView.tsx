@@ -197,23 +197,6 @@ export default function CodeFilmView({
                   </Space>
                 ),
               },
-              ...(v.posterUrl
-                ? [
-                    {
-                      key: "poster",
-                      label: "Poster",
-                      children: (
-                        <ZoomableImage
-                          src={codeFilmSrc(v.posterUrl)}
-                          alt={`poster ${film.title}`}
-                          width={vertical ? 72 : 128}
-                          height={vertical ? 128 : 72}
-                          downloadName={`${film.folder}-poster`}
-                        />
-                      ),
-                    },
-                  ]
-                : []),
               ...(v.coverUrl
                 ? [
                     {
