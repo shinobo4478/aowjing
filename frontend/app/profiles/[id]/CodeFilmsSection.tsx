@@ -116,7 +116,7 @@ export default function CodeFilmsSection({ profileId }: { profileId: string }) {
                   <PortraitCover
                     id={profileId}
                     imageId=""
-                    src={codeFilmSrc(f.posterUrl)}
+                    src={codeFilmSrc(f.coverUrl || f.posterUrl)}
                     meta={[`v${f.versionNumber}`, formatFilmLength(f.durationMs)]}
                     corner={
                       <Tooltip title={formatFull(f.updatedAt)}>
