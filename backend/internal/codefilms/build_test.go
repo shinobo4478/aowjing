@@ -96,7 +96,7 @@ func TestFilesFromDirUsesTheImportRules(t *testing.T) {
 	files := map[string]string{
 		"Mars-Water.MP4": "film", "bigger.mp4": strings.Repeat("x", 100), "out/video.mp4": "picture only",
 		"POSTER.jpg": string(jpegBytes), "a.srt": "1", "subtitles_th.srt": "2", "TREATMENT.md": "# T — Treatment\n",
-		"facts.md": "f", "CREDITS": "c",
+		"facts.md": "f", "CREDITS": "c", "Cover.JPG": string(jpegBytes), "cover.js": "source, not a picture",
 	}
 	for name, s := range files {
 		p := filepath.Join(dir, filepath.FromSlash(name))
@@ -108,7 +108,7 @@ func TestFilesFromDirUsesTheImportRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closer.Close()
-	if in.VideoName != "Mars-Water.MP4" || in.SrtName != "subtitles_th.srt" || in.PosterName != "POSTER.jpg" ||
+	if in.VideoName != "Mars-Water.MP4" || in.SrtName != "subtitles_th.srt" || in.PosterName != "POSTER.jpg" || in.CoverName != "Cover.JPG" || len(in.Cover) != len(jpegBytes) ||
 		in.TreatmentName != "TREATMENT.md" || in.FactsName != "facts.md" || in.CreditsName != "CREDITS" || string(in.Credits) != "c" {
 		t.Fatalf("picked: %+v", in)
 	}

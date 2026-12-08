@@ -54,6 +54,7 @@ export default function CodeFilmsSection({ profileId }: { profileId: string }) {
       const film = await importCodeFilm(profileId, pick.folder, {
         video: pick.video,
         poster: pick.poster,
+        cover: pick.cover,
         srt: pick.srt,
         treatment: pick.treatment,
         facts: pick.facts,
@@ -183,6 +184,7 @@ export default function CodeFilmsSection({ profileId }: { profileId: string }) {
             <ul style={{ paddingInlineStart: 20, marginBottom: 12 }}>
               <FileLine label="ฟิล์ม (.mp4)" file={pick.video} required />
               <FileLine label="Poster" file={pick.poster} />
+              <FileLine label="Cover" file={pick.cover} />
               <FileLine label="ซับไตเติล (.srt)" file={pick.srt} />
               <FileLine label="TREATMENT.md" file={pick.treatment} />
               <FileLine label="FACTS.md" file={pick.facts} />

@@ -19,6 +19,8 @@ const mars = [
   f("mars-water/mars-water.mp4", 8_956_089),
   f("mars-water/out/video.mp4", 20_000_000),
   f("mars-water/poster.jpg"),
+  f("mars-water/cover.jpg"),
+  f("mars-water/cover.js"),
   f("mars-water/storyboard.jpg"),
   f("mars-water/subtitles_th.srt"),
   f("mars-water/stills/t_0.00.jpg"),
@@ -29,6 +31,7 @@ const name = (x) => x?.webkitRelativePath ?? null;
 check("folder", p.folder, "mars-water");
 check("the finished film, not out/video.mp4", name(p.video), "mars-water/mars-water.mp4");
 check("poster", name(p.poster), "mars-water/poster.jpg");
+check("cover.jpg, never cover.js", name(p.cover), "mars-water/cover.jpg");
 check("srt", name(p.srt), "mars-water/subtitles_th.srt");
 check("treatment / facts / credits", [name(p.treatment), name(p.facts), name(p.credits)], [
   "mars-water/TREATMENT.md",
@@ -48,7 +51,7 @@ const other = pickFilmFiles([
 check("largest top-level mp4", name(other.video), "moon/final.mp4");
 check("other mp4 listed", other.otherVideos.map(name), ["moon/a.mp4"]);
 check("Thai subtitles preferred", name(other.srt), "moon/subtitles_th.srt");
-check("missing files are undefined", [other.poster, other.treatment, other.credits], [undefined, undefined, undefined]);
+check("missing files are undefined", [other.poster, other.cover, other.treatment, other.credits], [undefined, undefined, undefined, undefined]);
 check("an empty pick", pickFilmFiles([]).video, undefined);
 
 check("length", formatFilmLength(60000), "1:00");

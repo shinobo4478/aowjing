@@ -96,6 +96,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Post("/{id}/edits/{editId}/revert", h.revertEdit)
 	r.Get("/{id}/versions/{vid}/video", h.video)
 	r.Get("/{id}/versions/{vid}/poster", h.poster)
+	r.Get("/{id}/versions/{vid}/cover", h.cover)
 	r.Get("/{id}/versions/{vid}/subtitles", h.subtitles)
 	return r
 }
@@ -124,6 +125,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.HasPoster {
 			out[i].PosterURL = versionURL(id, vid, "poster")
+		}
+		if f.HasCover {
+			out[i].CoverURL = versionURL(id, vid, "cover")
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"films": out})
@@ -183,6 +187,9 @@ func (h *Handler) filmDetail(ctx context.Context, film sqlc.CodeFilm) (filmDTO, 
 		}
 		if v.HasPoster {
 			vd.PosterURL = versionURL(id, vid, "poster")
+		}
+		if v.HasCover {
+			vd.CoverURL = versionURL(id, vid, "cover")
 		}
 		if v.Srt != "" {
 			vd.SrtURL = versionURL(id, vid, "subtitles")
@@ -254,7 +261,7 @@ func (h *Handler) importFilm(w http.ResponseWriter, r *http.Request) {
 	}{
 		{"treatment", maxTextBytes, &in.TreatmentName, &in.Treatment}, {"facts", maxTextBytes, &in.FactsName, &in.Facts},
 		{"credits", maxTextBytes, &in.CreditsName, &in.Credits}, {"srt", maxSrtBytes, &in.SrtName, &in.Srt},
-		{"poster", maxPosterBytes, &in.PosterName, &in.Poster},
+		{"poster", maxPosterBytes, &in.PosterName, &in.Poster}, {"cover", maxPosterBytes, &in.CoverName, &in.Cover},
 	} {
 		f, fh, err := r.FormFile(p.field)
 		if err != nil {
@@ -414,6 +421,20 @@ func (h *Handler) poster(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(v.Poster)
 }
 
+func (h *Handler) cover(w http.ResponseWriter, r *http.Request) {
+	v, ok := h.loadVersion(w, r)
+	if !ok {
+		return
+	}
+	if len(v.Cover) == 0 {
+		writeError(w, http.StatusNotFound, "This version has no cover.")
+		return
+	}
+	w.Header().Set("Content-Type", v.CoverType)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(v.Cover)
+}
+
 func (h *Handler) subtitles(w http.ResponseWriter, r *http.Request) {
 	v, ok := h.loadVersion(w, r)
 	if !ok {
@@ -547,6 +568,7 @@ type filmSummaryDTO struct {
 	SizeBytes     int64  `json:"sizeBytes"`
 	VideoURL      string `json:"videoUrl"`
 	PosterURL     string `json:"posterUrl"`
+	CoverURL      string `json:"coverUrl"`
 	UploadCount   int    `json:"uploadCount"`
 }
 
@@ -587,6 +609,7 @@ type versionDTO struct {
 	VideoURL      string   `json:"videoUrl"`
 	FileMissing   bool     `json:"fileMissing"`
 	PosterURL     string   `json:"posterUrl"`
+	CoverURL      string   `json:"coverUrl"`
 	SrtURL        string   `json:"srtUrl"`
 	SrtName       string   `json:"srtName"`
 	Srt           string   `json:"srt"`

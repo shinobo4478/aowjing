@@ -122,8 +122,8 @@ func (q *Queries) CreateCodeFilmUpload(ctx context.Context, arg CreateCodeFilmUp
 const createCodeFilmVersion = `-- name: CreateCodeFilmVersion :one
 INSERT INTO code_film_versions (film_id, number, source, video_path, video_name, size_bytes, duration_ms,
     width, height, poster, poster_type, srt, srt_name, treatment, facts, credits,
-    build_log, loudness_lufs, readcheck, folder_changes)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+    build_log, loudness_lufs, readcheck, folder_changes, cover, cover_type)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 RETURNING id, film_id, number, created_at
 `
 
@@ -148,6 +148,8 @@ type CreateCodeFilmVersionParams struct {
 	LoudnessLufs  *float64    `json:"loudness_lufs"`
 	Readcheck     string      `json:"readcheck"`
 	FolderChanges string      `json:"folder_changes"`
+	Cover         []byte      `json:"cover"`
+	CoverType     string      `json:"cover_type"`
 }
 
 type CreateCodeFilmVersionRow struct {
@@ -179,6 +181,8 @@ func (q *Queries) CreateCodeFilmVersion(ctx context.Context, arg CreateCodeFilmV
 		arg.LoudnessLufs,
 		arg.Readcheck,
 		arg.FolderChanges,
+		arg.Cover,
+		arg.CoverType,
 	)
 	var i CreateCodeFilmVersionRow
 	err := row.Scan(
@@ -416,7 +420,7 @@ func (q *Queries) GetCodeFilmEditSnapshot(ctx context.Context, id pgtype.UUID) (
 }
 
 const getCodeFilmVersion = `-- name: GetCodeFilmVersion :one
-SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height, poster, poster_type, srt, srt_name, treatment, facts, credits, build_log, loudness_lufs, readcheck, created_at, folder_changes FROM code_film_versions WHERE id = $1 AND film_id = $2
+SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height, poster, poster_type, srt, srt_name, treatment, facts, credits, build_log, loudness_lufs, readcheck, created_at, folder_changes, cover, cover_type FROM code_film_versions WHERE id = $1 AND film_id = $2
 `
 
 type GetCodeFilmVersionParams struct {
@@ -450,6 +454,8 @@ func (q *Queries) GetCodeFilmVersion(ctx context.Context, arg GetCodeFilmVersion
 		&i.Readcheck,
 		&i.CreatedAt,
 		&i.FolderChanges,
+		&i.Cover,
+		&i.CoverType,
 	)
 	return i, err
 }
@@ -604,7 +610,7 @@ func (q *Queries) ListCodeFilmUploads(ctx context.Context, filmID pgtype.UUID) (
 
 const listCodeFilmVersions = `-- name: ListCodeFilmVersions :many
 SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height,
-       (poster IS NOT NULL)::boolean AS has_poster, srt, srt_name, treatment, facts, credits,
+       (poster IS NOT NULL)::boolean AS has_poster, (cover IS NOT NULL)::boolean AS has_cover, srt, srt_name, treatment, facts, credits,
        build_log, loudness_lufs, readcheck, folder_changes, created_at
 FROM code_film_versions WHERE film_id = $1 ORDER BY number DESC
 `
@@ -621,6 +627,7 @@ type ListCodeFilmVersionsRow struct {
 	Width         int32              `json:"width"`
 	Height        int32              `json:"height"`
 	HasPoster     bool               `json:"has_poster"`
+	HasCover      bool               `json:"has_cover"`
 	Srt           string             `json:"srt"`
 	SrtName       string             `json:"srt_name"`
 	Treatment     string             `json:"treatment"`
@@ -633,7 +640,7 @@ type ListCodeFilmVersionsRow struct {
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 }
 
-// Versions without the poster bytes (the page lists them; the poster has its own route).
+// Versions without the poster and cover bytes (the page lists them; each picture has its own route).
 func (q *Queries) ListCodeFilmVersions(ctx context.Context, filmID pgtype.UUID) ([]ListCodeFilmVersionsRow, error) {
 	rows, err := q.db.Query(ctx, listCodeFilmVersions, filmID)
 	if err != nil {
@@ -655,6 +662,7 @@ func (q *Queries) ListCodeFilmVersions(ctx context.Context, filmID pgtype.UUID) 
 			&i.Width,
 			&i.Height,
 			&i.HasPoster,
+			&i.HasCover,
 			&i.Srt,
 			&i.SrtName,
 			&i.Treatment,
@@ -703,12 +711,12 @@ func (q *Queries) ListCodeFilmVideoPaths(ctx context.Context, filmID pgtype.UUID
 const listCodeFilms = `-- name: ListCodeFilms :many
 SELECT f.id, f.profile_id, f.folder, f.title, f.status, f.created_at, f.updated_at, f.build_log, f.build_error, f.build_voice, f.build_started_at, f.build_finished_at,
        v.id AS version_id, v.number AS version_number, v.duration_ms, v.width, v.height, v.size_bytes,
-       (v.poster IS NOT NULL)::boolean AS has_poster,
+       (v.poster IS NOT NULL)::boolean AS has_poster, (v.cover IS NOT NULL)::boolean AS has_cover,
        (SELECT COUNT(*) FROM youtube_uploads u JOIN code_film_versions x ON x.id = u.code_film_version_id
         WHERE x.film_id = f.id)::bigint AS upload_count
 FROM code_films f
 JOIN LATERAL (
-    SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height, poster, poster_type, srt, srt_name, treatment, facts, credits, build_log, loudness_lufs, readcheck, created_at, folder_changes FROM code_film_versions cv WHERE cv.film_id = f.id ORDER BY cv.number DESC LIMIT 1
+    SELECT id, film_id, number, source, video_path, video_name, size_bytes, duration_ms, width, height, poster, poster_type, srt, srt_name, treatment, facts, credits, build_log, loudness_lufs, readcheck, created_at, folder_changes, cover, cover_type FROM code_film_versions cv WHERE cv.film_id = f.id ORDER BY cv.number DESC LIMIT 1
 ) v ON true
 WHERE f.profile_id = $1
 ORDER BY f.updated_at DESC
@@ -734,6 +742,7 @@ type ListCodeFilmsRow struct {
 	Height          int32              `json:"height"`
 	SizeBytes       int64              `json:"size_bytes"`
 	HasPoster       bool               `json:"has_poster"`
+	HasCover        bool               `json:"has_cover"`
 	UploadCount     int64              `json:"upload_count"`
 }
 
@@ -767,6 +776,7 @@ func (q *Queries) ListCodeFilms(ctx context.Context, profileID pgtype.UUID) ([]L
 			&i.Height,
 			&i.SizeBytes,
 			&i.HasPoster,
+			&i.HasCover,
 			&i.UploadCount,
 		); err != nil {
 			return nil, err

@@ -102,6 +102,8 @@ type CodeFilmVersion struct {
 	Readcheck     string             `json:"readcheck"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	FolderChanges string             `json:"folder_changes"`
+	Cover         []byte             `json:"cover"`
+	CoverType     string             `json:"cover_type"`
 }
 
 type Generation struct {
